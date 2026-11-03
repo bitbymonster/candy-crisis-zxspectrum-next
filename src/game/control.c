@@ -24,8 +24,23 @@ signed char tempGrid[kGridAcross][kGridDown];
 
 /* s_b is at the start of a 256-byte page, followed by two more pages that the Z80 code's chain
  * test uses (control_asm.asm: its "seen" marks, and a cluster's cells), so that a cell's
- * address is the page and its index; the pages are found in s_space when first used */
+ * address is the page and its index.  On the Next they are in bank 5 past the tile patterns
+ * (src/next_mem.h AI_PAGES), mapped at 0x4000-0x7fff in place of game code for a search
+ * (AI_ON, AI_OFF: nothing a search calls is in that code); elsewhere, in s_space, the pages
+ * found there when first used. */
+#ifdef __Z88DK_ZXNEXT__
+#include <arch/zxn.h>
+#include "next_mem.h"
+static uint8_t s_mmu2, s_mmu3;
+#define AI_ON() do { s_mmu2 = ZXN_READ_REG( 0x52 ); s_mmu3 = ZXN_READ_REG( 0x53 ); \
+                     ZXN_NEXTREG( 0x52, 10 ); ZXN_NEXTREG( 0x53, 11 ); } while( 0 )
+#define AI_OFF() do { ZXN_NEXTREGA( 0x52, s_mmu2 ); ZXN_NEXTREGA( 0x53, s_mmu3 ); } while( 0 )
+#define s_space ( (unsigned char *)AI_PAGES )
+#else
+#define AI_ON() ( (void)0 )
+#define AI_OFF() ( (void)0 )
 static unsigned char s_space[3 * 256 + 255];
+#endif
 signed char *g_ai_board; /* (s_b) */
 #define s_b g_ai_board
 
@@ -381,6 +396,7 @@ void ChooseAIDestination( int player )
 	shouldTry[0][leftRotate]			  = false;
 	shouldTry[kGridAcross-1][rightRotate] = false;
 	
+	AI_ON( ); /* (port: the search's pages) */
 	s_clusters( grid[player] ); /* (port: for TestAIDestination's s_pops) */
 		
 	for( testX = 0; testX < kGridAcross; testX++ )
@@ -408,6 +424,7 @@ void ChooseAIDestination( int player )
 	}
 	
 	s_clusters_ready = 0; /* (port) */
+	AI_OFF( );
 	currentBest = RandomBefore( currentBest + 1 );
 	destinationX[player] = bestX[currentBest];
 	destinationR[player] = bestR[currentBest];
@@ -493,8 +510,10 @@ int32_t TestAIDestination( int player, int testX, int testR )
  *
  * s_b's columns are PAD_DOWN long: cell (x, y) is at (x + 1) * PAD_DOWN + y + 2; up is -1, down
  * +1, left -PAD_DOWN, right +PAD_DOWN. */
-static uint8_t s_stack[kGridAcross * kGridDown], s_members[kGridAcross * kGridDown];
-static uint8_t s_seen[PAD_SIZE];
+static uint8_t s_stack[kGridAcross * kGridDown];
+#ifndef __SDCC
+static uint8_t s_members[kGridAcross * kGridDown], s_seen[PAD_SIZE]; /* (s_test in C's) */
+#endif
 
 /* A board into s_b (whose border, sentinels, no search writes) */
 static void s_load_board( signed char board[kGridAcross][kGridDown] )
@@ -715,8 +734,12 @@ static int32_t s_score( void )
 
 int32_t ScoreTemporaryGrid( void ) /* (port: int32_t) */
 {
+	int32_t result;
+	AI_ON( );
 	s_load( );
-	return s_score( );
+	result = s_score( );
+	AI_OFF( );
+	return result;
 }
 
 /* (as the original's, below, which pops the clusters of 4 or more one at a time in the order it
@@ -813,9 +836,11 @@ static int s_test( void )
 int TestTemporaryGrid( void )
 {
 	int chains;
+	AI_ON( );
 	s_load( );
 	chains = s_test( );
 	s_store( );
+	AI_OFF( );
 	return chains;
 }
 
@@ -948,6 +973,7 @@ int BestColor( int player, int blobX, int blobY )
 //	char C[] = {' ', '*', '@', '.', '=', '+', 'o', 'J'};	
 
 
+	AI_ON( ); /* (port: the search's pages) */
 	for( color = kFirstBlob; color <= kLastBlob; color++ )
 	{		
 		/* (port: as in TestAIDestination: the original's tempGrid as s_b) */
@@ -969,6 +995,7 @@ int BestColor( int player, int blobX, int blobY )
 		}
 	}
 		
+	AI_OFF( );
 	return bestColor;
 }
 

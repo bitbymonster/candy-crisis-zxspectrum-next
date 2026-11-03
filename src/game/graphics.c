@@ -85,10 +85,9 @@ void DrawSpriteBlobs( int player, int type )
 
 void CleanSpriteArea( int player, MRect *myRect )
 {
-	/* (port: the original copies the board's picture over its sprites' surface here; the
-	 * Next's sprites leave nothing behind) */
-	(void)player;
-	(void)myRect;
+	/* (port: the original copies the board's picture over its sprites' surface here: the
+	 * sprites drawn there go) */
+	DrawCleanSprites( player, myRect );
 }
 
 void EraseSpriteBlobs( int player )

@@ -17,9 +17,14 @@ for line in open(sys.argv[1]):
     if m:
         syms[m.group(1)] = int(m.group(2), 16)
 end = syms["__BSS_END_tail"]
-room = 0xffe0 - end
-print(f"{sys.argv[1]}: code {syms['__code_compiler_size']:#x} bytes, BSS ends {end:#06x}, "
-      f"{room} bytes left for the stack")
+room = 0xbfe0 - end  # (main memory is 0x8000-0xbfff: src/next_mem.h)
+print(f"{sys.argv[1]}: main memory's code {syms['__code_compiler_size']:#x} bytes, BSS ends "
+      f"{end:#06x}, {room} bytes left for the stack")
+for bank, org in ((20, 0x0000), (21, 0x4000), (22, 0xc000)):
+    tail = syms.get(f"__BANK_{bank}_tail", org)
+    print(f"  bank {bank} (at {org:#06x}): {tail - org} bytes, {org + 0x4000 - tail} free")
+    if tail > org + 0x4000:
+        sys.exit(f"error: bank {bank} ends at {tail:#x}, past {org + 0x4000:#x}")
 if room < STACK_MIN:
     sys.exit(f"error: only {room} bytes left for the stack (need {STACK_MIN})")
 open(sys.argv[2], "w").write(f"{room}\n")

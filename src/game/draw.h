@@ -14,6 +14,10 @@
  * (SDLU_AcquireSurface).  The surfaces are names only: pointers to draw.c's tokens. */
 extern struct SDL_Surface *g_drawSurface; /* (port.h's SDL_Surface: sdcc takes no typedef twice) */
 
+/* What was drawn into a board's sprite surface (playerSpriteSurface) within rect, gone: the
+ * original's CleanSpriteArea, which copies the board's picture over that surface there */
+void DrawCleanSprites( int player, const MRect *myRect );
+
 /* The score window: the board's top strip, "SCORE" and the score, right aligned */
 void DrawScore( int player, long value );
 

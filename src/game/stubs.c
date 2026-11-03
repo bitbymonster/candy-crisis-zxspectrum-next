@@ -6,6 +6,8 @@
 #include "tutorial.h"
 #include "pause.h"
 #include "blitter.h"
+#include "score.h"
+#include "level.h"
 
 void InitSound( void ) {}
 void UpdateSound( void ) {}
@@ -21,4 +23,14 @@ void UpdateBalloon( void ) {}
 void StartBalloon( const char *message ) { (void)message; }
 void EndTutorial( void ) {}
 
-void HandleDialog( int type ) { (void)type; }
+/* (the original's dialogs; for now a continue is always taken, as the original does on a yes:
+ * pause.c HandleDialog's kContinue) */
+void HandleDialog( int type )
+{
+	if( type == kContinueDialog )
+	{
+		displayedScore[0] = score[0] = roundStartScore[0];
+		ShowScore( 0 );
+		BeginRound( true );
+	}
+}

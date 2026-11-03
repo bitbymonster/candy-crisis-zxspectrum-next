@@ -131,6 +131,34 @@ def compose_screen(res, lid):
     return np.asarray(scr)
 
 
+SCREEN_VERSION = 1  # (bump when the screens' conversion changes: the cache below is keyed by it)
+
+
+def cached(cache, key, make):
+    """make()'s bytes, kept in the directory cache under key (a digest), made again when the key
+    changes"""
+    import hashlib
+    import pickle
+    os.makedirs(cache, exist_ok=True)
+    path = os.path.join(cache, hashlib.sha1(key).hexdigest())
+    if os.path.exists(path):
+        return pickle.load(open(path, "rb"))
+    value = make()
+    pickle.dump(value, open(path, "wb"))
+    return value
+
+
+def screen_key(res, lid):
+    """What a level's screen is made from: its pictures and SCREEN_VERSION"""
+    key = f"{SCREEN_VERSION} {lid}".encode()
+    for n in (lid, lid + 1, lid + 2, lid + 5):
+        for ext in (".png", ".jpg"):
+            path = os.path.join(res, f"PICT_{n}{ext}")
+            if os.path.exists(path):
+                key += open(path, "rb").read()
+    return key
+
+
 def screen_asset(rgb, lzsa):
     idx, pal = quantise(rgb)
     cols = idx.T.copy()  # by columns: x * 256 + y
@@ -219,13 +247,100 @@ def blobs_asset(res):
                 for y in range(8):
                     for x in range(0, 8, 2):
                         tiles.append(int(t[y, x]) << 4 | int(t[y, x + 1]))
-    pal_bytes = b"".join(nine_pairs(p) for p in pals)
+    frames = [q[:, f * 16:f * 16 + 16] for f in range(BLOB_FRAMES)]
     # a check picture: every frame in every colour, as the Next will show them
     check = np.zeros((16 * BLOB_COLOURS, BLOB_FRAMES * 16, 3), np.uint8)
     for c, p in enumerate(pals):
         rgb_p = next_image.NEXT_RGB[np.array(p)].astype(np.uint8)
         check[c * 16:c * 16 + 16] = np.where(q[..., None] > 0, rgb_p[q], 255)
-    return bytes(tiles), pal_bytes, check
+    return bytes(tiles), pals, frames, check
+
+
+GRAY_ROW, LIGHT_ROW = 9, 10            # (kGray - 1, kLight - 1: the grays, and their alpha)
+BOMB_TOP_ROW, BOMB_BOTTOM_ROW = 7, 8   # (kBombTop - 1, kBombBottom - 1)
+GRAY_FRAMES = 28
+BOMB_FRAMES = 6                        # (kBombFuse1-3, kBlinkBomb1-3)
+GRAY_BEHIND = np.array([70, 64, 56])   # (what the grays' see-through parts are shown over)
+CHARRED = 0.55                         # (a charred blob's colours, darker by this)
+DIGITS = 41                            # (score.c characterList: A-Z . 0-9 ! " # $)
+
+
+def quantised(frames, n=15):
+    """RGB pixels (a list of (rgb, opaque) arrays) -> (their shade arrays, 1-n, 0 transparent;
+    the n colours as 512-colour indices, darkest first)."""
+    px = np.concatenate([rgb[op] for rgb, op in frames])
+    c, _ = kmeans(px, n)
+    c = c[np.argsort(luma(c))]
+    out = []
+    for rgb, op in frames:
+        q = np.zeros(op.shape, np.uint8)
+        if op.any():
+            q[op] = ((rgb[op][:, None] - c[None]) ** 2).sum(2).argmin(1) + 1
+        out.append(q)
+    return out, [int(i) for i in next_image.nearest512(c)]
+
+
+def tiles_of(q):
+    """A frame of shades (16 high, 16 or 8 wide) -> its 8x8 4-bit tiles, left to right, then
+    top to bottom"""
+    out = bytearray()
+    for ty in range(q.shape[0] // 8):
+        for tx in range(q.shape[1] // 8):
+            t = q[ty * 8:ty * 8 + 8, tx * 8:tx * 8 + 8]
+            for y in range(8):
+                for x in range(0, 8, 2):
+                    out.append(int(t[y, x]) << 4 | int(t[y, x + 1]))
+    return bytes(out)
+
+
+def sprite_of(q):
+    """A 16x16 frame of shades -> a 4-bit sprite pattern (128 bytes, by rows)"""
+    return bytes(int(q[y, x]) << 4 | int(q[y, x + 1]) for y in range(16) for x in range(0, 16, 2))
+
+
+def extras_asset(res):
+    """The grays (row 9, made opaque by their alpha, row 10, over GRAY_BEHIND), the bombs (rows 7
+    and 8) and the digits (PICT_203, its mask PICT_204, at half size).  Returns (gray frames, bomb
+    top frames, bomb bottom frames, the grays' and bombs' palette, digit frames (16 high, 8 wide),
+    the digits' palette)."""
+    rgb, op = scale_blobs(res)
+    img = np.asarray(load(res, "PICT_200")).astype(float)
+    alpha = luma(img[LIGHT_ROW * 24:LIGHT_ROW * 24 + 24]) / 255.0
+    h, w = alpha.shape
+    up = np.repeat(np.repeat(alpha, 2, 0), 2, 1)
+    alpha = up.reshape(h * 2 // 3, 3, w * 2 // 3, 3).mean((1, 3))  # (as scale_blobs shrinks)
+
+    def cell(row, f):
+        return rgb[row * 16:row * 16 + 16, f * 16:f * 16 + 16], op[row * 16:row * 16 + 16, f * 16:f * 16 + 16]
+
+    # (the grays are drawn by their alpha alone, not the mask: SurfaceDrawAlpha; so their colour
+    # is the sheet's own, unmasked, and they are opaque where the alpha shows)
+    raw = np.repeat(np.repeat(img[GRAY_ROW * 24:GRAY_ROW * 24 + 24], 2, 0), 2, 1)
+    raw = raw.reshape(16, 3, w * 2 // 3, 3, 3).mean((1, 3))
+    grays = []
+    for f in range(GRAY_FRAMES):
+        a = alpha[:, f * 16:f * 16 + 16, None]
+        c = raw[:, f * 16:f * 16 + 16]
+        grays.append((c * a + GRAY_BEHIND * (1 - a), a[..., 0] >= 0.25))
+    tops = [cell(BOMB_TOP_ROW, f) for f in range(BOMB_FRAMES)]
+    bottoms = [cell(BOMB_BOTTOM_ROW, f) for f in range(BOMB_FRAMES)]
+    q, gb_pal = quantised(grays + tops + bottoms)
+    gq, tq, bq = q[:GRAY_FRAMES], q[GRAY_FRAMES:GRAY_FRAMES + BOMB_FRAMES], q[GRAY_FRAMES + BOMB_FRAMES:]
+
+    dimg = np.asarray(load(res, "PICT_203")).astype(float)
+    dm = Image.open(os.path.join(res, "PICT_204.png"))
+    black = 0 if sum(dm.getpalette()[:3]) == 0 else 1  # (the mask's opaque index: its black)
+    dmask = (np.asarray(dm) == black).astype(float)
+
+    def half(a):
+        h, w = a.shape[:2]
+        return a.reshape(h // 2, 2, w // 2, 2, *a.shape[2:]).mean((1, 3))
+
+    dcov = half(dmask)
+    drgb = half(dimg * dmask[..., None]) / np.maximum(dcov, 1e-6)[..., None]
+    digits = [(drgb[:, i * 8:i * 8 + 8], dcov[:, i * 8:i * 8 + 8] >= 0.5) for i in range(DIGITS)]
+    dq, d_pal = quantised(digits)
+    return gq, tq, bq, gb_pal, dq, d_pal
 
 
 def loading_screen(res):
@@ -250,12 +365,43 @@ def main():
         defs.append(f"#define ASSET_{name} {len(pack)}UL /* {len(data)} bytes */")
         pack.extend(data)
 
-    tiles, pals, check = blobs_asset(a.res)
-    add("BLOB_TILES", tiles)
-    add("BLOB_PALETTES", pals)
-    defs.append(f"#define BLOB_TILES_SIZE {len(tiles)}")
+    # the tiles: the blobs (4 a frame), the grays (4 a frame), the digits (2 a character, top and
+    # bottom); the 16 palettes, for the tilemap and the sprites alike: the 7 colours, the 7
+    # charred, the grays' and bombs', the digits'; the sprite patterns: blobs, grays, bomb tops,
+    # bomb bottoms
+    tiles, pals, frames, check = blobs_asset(a.res)
+    gq, tq, bq, gb_pal, dq, d_pal = extras_asset(a.res)
+    tiles += b"".join(tiles_of(g) for g in gq) + b"".join(tiles_of(d) for d in dq)
+    charred = [[0] + [int(next_image.nearest512(np.array([next_image.NEXT_RGB[c] * CHARRED]))[0])
+                      for c in pal[1:]] for pal in pals]
+    palettes = pals + charred + [[0] + gb_pal, [0] + d_pal]
+    sprites = b"".join(sprite_of(f) for f in frames + gq + tq + bq)
+    add("TILES", tiles)
+    add("PALETTES", b"".join(nine_pairs(p) for p in palettes))
+    add("SPRITES", sprites)
+    defs += [f"#define TILES_SIZE {len(tiles)}", f"#define SPRITES_SIZE {len(sprites)}",
+             f"#define TILE_GRAY (TILE_BLOB + {BLOB_FRAMES * 4})",
+             f"#define TILE_DIGIT (TILE_GRAY + {GRAY_FRAMES * 4})",
+             f"#define TILES_COUNT (TILE_DIGIT + {DIGITS * 2})",
+             "#define SPR_BLOB 0", f"#define SPR_GRAY {BLOB_FRAMES}", f"#define SPR_BOMB_TOP {BLOB_FRAMES + GRAY_FRAMES}",
+             f"#define SPR_BOMB_BOTTOM {BLOB_FRAMES + GRAY_FRAMES + BOMB_FRAMES}",
+             f"#define SPRITE_PATTERNS {len(sprites) // 128}",
+             "#define PAL_CHARRED 7", "#define PAL_GRAYS 14", "#define PAL_DIGITS 15"]
+    if a.check:  # every extra, as the Next will show them
+        sheet = np.full((16 * 3 + 16, max(GRAY_FRAMES, DIGITS) * 16, 3), 255, np.uint8)
+        gp = next_image.NEXT_RGB[np.array([0] + gb_pal)].astype(np.uint8)
+        for i, g in enumerate(gq):
+            sheet[0:16, i * 16:i * 16 + 16] = np.where(g[..., None] > 0, gp[g], 255)
+        for i, g in enumerate(tq + bq):
+            sheet[16:32, i * 16:i * 16 + 16] = np.where(g[..., None] > 0, gp[g], 255)
+        dp = next_image.NEXT_RGB[np.array([0] + d_pal)].astype(np.uint8)
+        for i, d in enumerate(dq):
+            sheet[32:48, i * 8:i * 8 + 8] = np.where(d[..., None] > 0, dp[d], 255)
+        Image.fromarray(sheet).resize((sheet.shape[1] * 3, sheet.shape[0] * 3), Image.NEAREST).save(
+            os.path.join(a.check, "extras.png"))
     for i, lid in enumerate(LEVEL_IDS):
-        data, idx, pal = screen_asset(compose_screen(a.res, lid), lzsa)
+        data, idx, pal = cached(os.path.join(a.out, "screen_cache"), screen_key(a.res, lid),
+                                lambda: screen_asset(compose_screen(a.res, lid), lzsa))
         add(f"SCREEN_{i}", data)
         if a.check:
             im = Image.fromarray(idx, "P")

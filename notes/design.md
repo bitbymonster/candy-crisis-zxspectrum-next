@@ -233,9 +233,14 @@ blobs would also be harder to read, at 12 pixels on a television.
 
 | Where | What |
 |---|---|
-| 0x0000-0x3fff | s3mplay's volume tables while mixing; otherwise the ROM, or a data window |
-| 0x4000-0x7fff | now bank 5: the tilemap and its patterns (`src/next_mem.h`).  The video reads them from bank 5 whatever is mapped, so these slots can hold s3mplay's tables (which need not be at 0x4000 in bank 5) |
-| 0x8000-0xffff | now the game's code and data, the stack and the IM 2 vectors; later the player too |
+| 0x0000-0x3fff | now game code, bank 20 (`players.c`, ...); the ROM there for each file read |
+| 0x4000-0x7fff | now game code, bank 21 (`zap.c`, ...); bank 5 there while the video writes the tilemap, and for the computer player's search (its pages past the tile patterns) |
+| 0x8000-0xbfff | now main memory: the platform's code, the game's data, the stack, the IM 2 vectors |
+| 0xc000-0xffff | now game code, bank 22 (`control.c`, ...) |
+
+All four slots are full (the banks have 176-648 bytes free, the stack 1.2K): the music (s3mplay
+maps its volume tables at 0x0000-0x3fff while mixing, and has its own code and tables) needs a
+new arrangement, with some code switched in and out (milestone 5).
 | banks | the current song (up to ~70 8K pages), the current level's picture, the blob patterns, fonts, the opponent's frames, the effects, the title pictures (compressed) |
 
 Pictures and fonts compressed: 13 backdrops at 75K each raw.  Only the current level's
@@ -273,6 +278,19 @@ backdrop and opponent need to be unpacked.
 5. **Music in the game**: s3mplay integrated, songs read from the open `.nex` per level.
 6. **The rest**: sound effects, the opponents' faces, title, menus, tutorial, high scores,
    victory pictures, settings file, two players.
+
+## Ideas for later
+
+* **The grays tinted by each level's background** (the user's): the grays are drawn see-through in
+  the original (a colour and an alpha a pixel).  Quantise their pixels by colour and alpha
+  together, keeping each shade's (colour, alpha); then for each level, from the average colour of
+  its boards' background, a gray palette of colour x alpha + average x (1 - alpha), 32 bytes with
+  the level's screen.  The bombs share the palette and are opaque (alpha 1), so unchanged.
+* **The computer player thinking ahead** (the user's): while its piece moves to the destination
+  it has chosen, work out the board it will leave (the pair placed, the chains) and score every
+  placement of the next pair (already known: the Next window) in spare time.  When the piece
+  comes, if the real board is the predicted one, only the shuffle and the pick are left (exact);
+  if not (grays came, or the piece landed elsewhere), search then.
 
 ## Open questions
 

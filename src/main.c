@@ -1,61 +1,71 @@
 /* Candy Crisis for the ZX Spectrum Next.
  *
- * For now (notes/progress.md): a level's screen, with a made-up arrangement of blobs on both
- * boards, to check the screen layout, the pictures, the blob tiles and their palettes. */
+ * For now (notes/progress.md): a one-player game against the computer, from level 1, started
+ * again after it ends; the title, the menus and the music come later. */
 #include <stdint.h>
 
+#include "main.h"
+#include "level.h"
+#include "game.h"
+#include "gameticks.h"
+
 #include "assets.h"
-#include "board.h"
 #include "pack.h"
 #include "video.h"
 
-/* Two boards' worth of blobs, bottom rows first ('.': empty, 1-7: a colour) */
-static const char *const s_demo[2][6] = {
-    {"155223", "152233", "412736", "41.7..", "4.....", "......"},
-    {"771166", "723166", "223344", "2.5544", "..5...", "..5..."},
-};
+#ifdef __Z88DK_ZXNEXT__
+#include <arch/zxn.h>
+#include "next_mem.h"
+#else
+#include <time.h>
+#endif
 
-static uint8_t s_grid[2][GRID_ACROSS][GRID_DOWN];
+void DrawSprites( void ); /* (draw.c) */
 
-static uint8_t s_at(uint8_t p, int8_t x, int8_t y)
+/* (the flow outside play, the port's own, later: src/game/port.h) */
+void PortGameOverScreen( void )
 {
-    if (x < 0 || x >= GRID_ACROSS || y < 1 || y >= GRID_DOWN)
-        return kEmpty;
-    return s_grid[p][x][y];
 }
 
-static void s_show_demo(void)
+void PortTotalVictory( void )
 {
-    for (uint8_t p = 0; p < 2; p++)
-        for (uint8_t r = 0; r < 6; r++)
-            for (uint8_t x = 0; x < GRID_ACROSS; x++) {
-                char c = s_demo[p][r][x];
-                s_grid[p][x][GRID_DOWN - 1 - r] = c == '.' ? kEmpty : (uint8_t)(c - '0');
-            }
-    /* each blob joined to its neighbours of the same colour, as the original's suction */
-    for (uint8_t p = 0; p < 2; p++)
-        for (uint8_t x = 0; x < GRID_ACROSS; x++)
-            for (uint8_t y = 1; y < GRID_DOWN; y++) {
-                uint8_t c = s_grid[p][x][y], s = kNoSuction;
-                if (c != kEmpty) {
-                    if (s_at(p, x, y - 1) == c) s |= kUp;
-                    if (s_at(p, x + 1, y) == c) s |= kRight;
-                    if (s_at(p, x, y + 1) == c) s |= kDown;
-                    if (s_at(p, x - 1, y) == c) s |= kLeft;
-                }
-                board_cell(p, x, y, c, s);
-            }
 }
 
-int main(void)
+int main( void )
 {
-    video_init();
-    if (pack_init())
-        return 1;
-    video_load_screen(ASSET_SCREEN_1);
-    video_load_blobs();
-    s_show_demo();
-    while (!video_frame())
-        ;
-    return 0;
+#ifdef __Z88DK_ZXNEXT__
+	/* (the game's banked code in its place: next_mem.h) */
+	ZXN_NEXTREGA( 0x50, CODE_LOW_PAGE );
+	ZXN_NEXTREGA( 0x51, CODE_LOW_PAGE + 1 );
+	ZXN_NEXTREGA( 0x52, CODE_MID_PAGE );
+	ZXN_NEXTREGA( 0x53, CODE_MID_PAGE + 1 );
+	ZXN_NEXTREGA( 0x56, CODE_HIGH_PAGE );
+	ZXN_NEXTREGA( 0x57, CODE_HIGH_PAGE + 1 );
+#endif
+	video_init( );
+	if( pack_init( ) )
+		return 1;
+	video_load_tiles( );
+#ifdef __Z88DK_ZXNEXT__
+	g_port_seed = ZXN_READ_REG( 0x1f ) * 257UL + 1; /* (the raster line, as things have taken) */
+#else
+	g_port_seed = (uint32_t)time( NULL );
+#endif
+	GameInit( );
+	for( ;; )
+	{
+		InitGame( kPlayerControl, kAIControl );
+		level = 1;
+		showStartMenu = false;
+		BeginRound( true );
+		while( !showStartMenu )
+		{
+			GameTick( );
+			DrawSprites( );
+			if( video_frame( ) )
+				return 0;
+			g_ticks++;
+			g_port_seed += 1; /* (each round's pieces from a seed of its own) */
+		}
+	}
 }

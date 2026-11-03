@@ -15,6 +15,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#ifndef SDL_h_ /* (the real ones, in the host build's own SDL code: input_sdl.c) */
 typedef struct SDL_Surface SDL_Surface; /* (never defined: names only, draw.h) */
 typedef struct SDL_Renderer SDL_Renderer;
 typedef struct SDL_Window SDL_Window;
@@ -22,6 +23,7 @@ typedef struct SDL_Texture SDL_Texture;
 typedef struct SDL_Rect {
     int x, y, w, h;
 } SDL_Rect;
+#endif
 
 #include "draw.h"
 

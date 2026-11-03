@@ -91,3 +91,27 @@ A placement is now mostly the scoring (about 32,000 cycles).  A decision still t
 at 28MHz: next, either the scoring done incrementally (only the cells near the pair change), or
 the decision spread over a few ticks (allowed: best effort), measured in the real game with its
 music.
+
+## 2026-11-03: the fourth milestone begun: the game plays on the Next
+
+* `src/draw.c`, the display: the original's drawing functions on the Next's layers.  A board's
+  surface is tiles (snapped to the 8-pixel grid, where half a cell is); its sprite surface a list
+  of sprites, cleaned by the original's own CleanSpriteArea calls; what is drawn there within 2
+  pixels of the grid goes to the tiles (a bounce's squash).  The falling pair and the next windows
+  are sprites of their own; the scores and the stage the original's digits as tiles; the gray
+  monitor tiles.  Not yet: the hint glow, shadows, the bomb's blast, the floating chain scores,
+  the opponent, the texts of a round won.
+* Assets: the grays (made opaque from their alpha), the bombs, the original's digits at 8x16;
+  16 palettes (the 7 colours, 7 charred, grays and bombs, digits) for the tiles and the sprites
+  alike; 68 sprite patterns.  The screens are cached by their pictures' digest (a build ~5s).
+* Sprites in the video layer, on the Next and in the host model (clipped to the boards' rows).
+* Input: O/P or the cursor keys, Q, SPACE or up to rotate, A or down to drop; a Kempston
+  joystick; the same and Z/X in the host build.
+* `src/main.c`: a one-player game against the computer from level 1, a lost game continued as
+  the original does on a yes; started again when it ends.
+* The Next's memory: the game's code in banks 20 (at 0x0000), 21 (0x4000) and 22 (0xc000), all
+  mapped for good; main memory 0x8000-0xbfff.  The banks' constants with their code
+  (`--constseg`); z88dk's -SO3; the computer player's search pages in bank 5 past the tiles.
+* Checked: screenshots of the host build and of the Next's in JNext (the computer's chain popping
+  into chunks, scores, next windows); in JNext 597 game ticks in 600 frames (a few late frames,
+  the computer's decisions, without music).  `tools/logic_check.sh` still all the same.

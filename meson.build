@@ -23,20 +23,29 @@ assets = custom_target('assets',
   build_by_default : true,
 )
 
-common = ['main', 'board'] # src/NAME.c, in both builds
+common = ['main', 'draw'] # src/NAME.c, in both builds
+# The game's code (src/game: the original's, notes/progress.md), in both builds; draw_stub.c is
+# the trace checks' display (tools/logic_check.sh), not the game's
+game = ['MTypes', 'control', 'game', 'gameticks', 'graphics', 'graymonitor', 'grays', 'hiscore',
+        'level', 'moving', 'next', 'opponent', 'players', 'random', 'score', 'stubs', 'tweak',
+        'victory', 'zap']
 
 # ----------------------------------------------------------------------------
 # Host build (SDL3): a software model of the Next's video, for debugging.  Run it from the
 # build directory (it reads pack.bin), or set CC_PACK.
 # ----------------------------------------------------------------------------
 host_sources = []
-foreach n : common + ['video_sdl', 'pack_host', 'lzsa2']
+foreach n : common + ['video_sdl', 'pack_host', 'lzsa2', 'input_sdl']
   host_sources += files('src' / n + '.c')
+endforeach
+foreach n : game
+  host_sources += files('src/game' / n + '.c')
 endforeach
 executable('candycrisis',
   host_sources, assets[1],
   dependencies : [dependency('sdl3', required : true)],
-  include_directories : ['src'],
+  include_directories : ['src', 'src/game'],
+  c_args : ['-Wno-unused-parameter', '-Wno-sign-compare', '-Wno-missing-field-initializers'],
   native : true,
 )
 
@@ -52,18 +61,39 @@ if zcc.found()
              '@DEPFILE@', '@OUTPUT@', '@INPUT@',
              '-D__Z88DK_ZXNEXT__', '-I' + meson.current_source_dir() / 'src',
              '-I' + meson.current_build_dir()]
+  # The game's code is more than main memory holds: its files' code in bank 20 (linked at
+  # 0x0000), bank 21 (0x4000) and bank 22 (0xc000), all mapped there by main() and kept
+  # (src/next_mem.h); main memory is 0x8000-0xbfff
+  next_bank = {
+    'players' : 'BANK_20', 'moving' : 'BANK_20', 'graphics' : 'BANK_20', 'graymonitor' : 'BANK_20',
+    'zap' : 'BANK_21', 'grays' : 'BANK_21', 'next' : 'BANK_21', 'opponent' : 'BANK_21',
+    'score' : 'BANK_22',
+    'control' : 'BANK_22', 'level' : 'BANK_22', 'victory' : 'BANK_22', 'tweak' : 'BANK_22',
+    'random' : 'BANK_22', 'MTypes' : 'BANK_20',
+  }
   next_objs = []
-  foreach n : common + ['video_next', 'pack_next']
+  foreach n : common + ['video_next', 'pack_next', 'input_next']
     next_objs += custom_target('next_' + n,
       input : 'src' / n + '.c',
       output : n + '.o',
       depfile : n + '.d',
       depends : assets, # (assets.h, before the first build has dependencies)
       depend_files : next_cc_script,
-      command : next_cc,
+      command : next_cc + ['-I' + meson.current_source_dir() / 'src/game'],
     )
   endforeach
-  next_asm = files('src/unlzsa2.asm')
+  foreach n : game
+    next_objs += custom_target('next_game_' + n,
+      input : 'src/game' / n + '.c',
+      output : 'game_' + n + '.o',
+      depfile : 'game_' + n + '.d',
+      depends : assets,
+      depend_files : next_cc_script,
+      command : next_cc + ['-I' + meson.current_source_dir() / 'src/game'] +
+                (n in next_bank ? ['--codeseg=' + next_bank[n], '--constseg=' + next_bank[n]] : []),
+    )
+  endforeach
+  next_asm = files('src/unlzsa2.asm', 'src/game/control_asm.asm')
 
   next_link = [
     'env', 'ZCCCFG=' + z88dk_path / 'lib/config',
@@ -71,7 +101,10 @@ if zcc.found()
     zcc, '+zxn', '-startup=31', '-clib=sdcc_iy',
     '-I' + meson.current_source_dir() / 'src', '-I@OUTDIR@',
     '-pragma-define:CRT_ORG_CODE=0x8000',
-    '-pragma-define:REGISTER_SP=0xffe0', # below the IM 2 vectors (video_next.c)
+    '-pragma-define:CRT_ORG_BANK_20=0x0000',
+    '-pragma-define:CRT_ORG_BANK_21=0x4000',
+    '-pragma-define:CRT_ORG_BANK_22=0xc000',
+    '-pragma-define:REGISTER_SP=0xbfe0', # below the IM 2 vectors (video_next.c)
     '-pragma-define:CLIB_MALLOC_HEAP_SIZE=0',
     '-pragma-define:CLIB_STDIO_HEAP_SIZE=0',
     '-pragma-define:CRT_ENABLE_EIDI=0x01',

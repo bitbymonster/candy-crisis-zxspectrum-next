@@ -21,7 +21,10 @@
 static uint8_t s_l2[W * H];          /* by columns, as the Next's: x * 256 + y */
 static uint32_t s_l2_pal[256];       /* as 0xRRGGBB */
 static uint8_t s_l2_pal8[256];       /* (the top 8 bits, for the transparent colour) */
-static uint32_t s_tile_pal[256];
+static uint32_t s_tile_pal[256];   /* (the sprites' palette is the same: video_load_tiles) */
+static uint8_t s_sprite_pat[SPRITES_MAX * 2][128]; /* 4-bit patterns */
+static struct { int16_t x, y; uint8_t pattern, pal; } s_spr[SPRITES_MAX], s_spr_next[SPRITES_MAX];
+static uint8_t s_spr_n, s_spr_next_n;
 static uint16_t s_map[TILEMAP_ROWS][TILEMAP_COLS]; /* tile | palette offset << 12 */
 static uint8_t s_patterns[512][32];
 static uint32_t s_pixels[W * H];
@@ -74,13 +77,27 @@ void video_load_screen(uint32_t asset)
     s_palette(s_l2_pal, s_l2_pal8, 0, pal, 256);
 }
 
-void video_load_blobs(void)
+void video_load_tiles(void)
 {
-    static uint8_t pal[7 * 16 * 2];
-    pack_seek(ASSET_BLOB_TILES);
-    pack_read(s_patterns[TILE_BLOB], BLOB_TILES_SIZE);
+    static uint8_t pal[512];
+    pack_seek(ASSET_TILES);
+    pack_read(s_patterns[TILE_BLOB], TILES_SIZE);
     pack_read(pal, sizeof(pal));
-    s_palette(s_tile_pal, NULL, 0, pal, 7 * 16);
+    s_palette(s_tile_pal, NULL, 0, pal, 256);
+    pack_read(s_sprite_pat, SPRITES_SIZE);
+}
+
+void video_sprite(uint8_t n, int16_t x, int16_t y, uint8_t pattern, uint8_t pal)
+{
+    s_spr_next[n].x = x;
+    s_spr_next[n].y = y;
+    s_spr_next[n].pattern = pattern;
+    s_spr_next[n].pal = pal;
+}
+
+void video_sprites_end(uint8_t n)
+{
+    s_spr_next_n = n;
 }
 
 void video_tile(uint8_t col, uint8_t row, uint16_t tile, uint8_t pal)
@@ -110,6 +127,25 @@ static void s_render(void)
             s_pixels[y * W + x] = c;
         }
     }
+    /* the sprites, in front, a later one in front of an earlier (as the Next's), clipped to the
+     * boards' rows (video_next.c) */
+    for (int i = 0; i < s_spr_n; i++) {
+        const uint8_t *p = s_sprite_pat[s_spr[i].pattern];
+        for (int sy = 0; sy < 16; sy++) {
+            int y = (s_spr[i].y + sy) & 511; /* (9-bit coordinates, as the hardware's) */
+            if (y < BOARD0_Y || y > BOARD0_Y + 191)
+                continue;
+            for (int sx = 0; sx < 16; sx++) {
+                int x = (s_spr[i].x + sx) & 511;
+                if (x >= W)
+                    continue;
+                uint8_t b = p[sy * 8 + sx / 2];
+                uint8_t pen = (sx & 1) ? (b & 15) : (b >> 4);
+                if (pen)
+                    s_pixels[y * W + x] = s_tile_pal[s_spr[i].pal << 4 | pen];
+            }
+        }
+    }
 }
 
 int video_frame(void)
@@ -118,6 +154,8 @@ int video_frame(void)
     while (SDL_PollEvent(&ev))
         if (ev.type == SDL_EVENT_QUIT)
             return 1;
+    memcpy(s_spr, s_spr_next, sizeof(s_spr)); /* (the sprites given appear now, as the Next's) */
+    s_spr_n = s_spr_next_n;
     s_render();
     s_frame++;
     if (s_shot && s_frame >= s_shot_frame) {

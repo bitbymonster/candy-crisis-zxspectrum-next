@@ -3,7 +3,8 @@
  *   Layer 2   320x256, 256 colours: the level's screen (the backdrop and the panels), at the back
  *   tilemap   40x32 tiles of 8x8, 4 bits a pixel, 512 tiles: the settled blobs, and the text;
  *             scrolled so that tile row r is at line 8r + TILE_Y0 (assets.h)
- *   sprites   what moves (not yet)
+ *   sprites   what moves: 16x16, 4 bits a pixel, a palette offset each (the same 16 palettes as
+ *             the tilemap's), in front
  *
  * video_next.c drives the hardware; video_sdl.c is a software model of the same for the host
  * build. */
@@ -15,23 +16,32 @@
 #define TILEMAP_COLS 40
 #define TILEMAP_ROWS 32
 
-/* The tiles (build_assets.py): 0 is blank; each blob frame f (a suction value, main.h's
- * kNoSuction...) is four tiles from TILE_BLOB + 4f: top left, top right, bottom left, bottom
- * right.  Each blob colour has its own 16-colour palette: the tile attribute's palette offset
- * is the colour - 1. */
+/* The tiles (build_assets.py, assets.h): 0 is blank; each blob frame f (a suction value,
+ * main.h's kNoSuction...) is four tiles from TILE_BLOB + 4f: top left, top right, bottom left,
+ * bottom right; the grays the same from TILE_GRAY; the digits (score.c's characterList) two
+ * each from TILE_DIGIT, top and bottom.  The palettes (the tile attribute's, a sprite's offset):
+ * a blob colour's is the colour - 1, PAL_CHARRED + that when charred, PAL_GRAYS the grays' and
+ * bombs', PAL_DIGITS the digits'.  The sprite patterns: SPR_BLOB + a frame, SPR_GRAY + a frame,
+ * SPR_BOMB_TOP and SPR_BOMB_BOTTOM + a frame. */
 #define TILE_BLANK 0
 #define TILE_BLOB 1
+#define SPRITES_MAX 128
 
 void video_init(void);
 
 /* A level's screen (assets.h ASSET_SCREEN_n) into Layer 2, with its palette */
 void video_load_screen(uint32_t asset);
 
-/* The blobs' tiles and their seven palettes */
-void video_load_blobs(void);
+/* The tiles, the palettes (the tilemap's and the sprites') and the sprite patterns */
+void video_load_tiles(void);
 
 /* One tilemap entry: tile 0-511, palette offset 0-15 */
 void video_tile(uint8_t col, uint8_t row, uint16_t tile, uint8_t pal);
+
+/* Sprite n of the next frame: at x, y (the screen's pixels: may be off it), a pattern, a palette
+ * offset.  The sprites not given are hidden; they appear together, at video_frame. */
+void video_sprite(uint8_t n, int16_t x, int16_t y, uint8_t pattern, uint8_t pal);
+void video_sprites_end(uint8_t n); /* (n given this frame) */
 
 /* Wait for the next frame (and on the host, show it): 0 to go on, else the window was closed */
 int video_frame(void);

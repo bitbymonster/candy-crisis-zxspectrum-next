@@ -16,4 +16,4 @@ export PATH="$z/bin:/usr/bin:/bin"
 # headers are found; it writes the dependencies to its standard output)
 z88dk-ucpp -MM -MT "$out" -D__ZXNEXT -D__Z80 -D__Z80__ -D__Z80N -D__SDCC_IY -D__Z88DK_NEWLIB \
     -D__Z88DK -D__SDCC -isystem "$z/include/_DEVELOPMENT/sdcc" "$@" "$src" >"$dep" || exit 1
-exec zcc +zxn -clib=sdcc_iy -SO2 --max-allocs-per-node20000 --opt-code-size "$@" -c "$src" -o "$out"
+exec zcc +zxn -clib=sdcc_iy -SO3 --max-allocs-per-node20000 --opt-code-size "$@" -c "$src" -o "$out"
