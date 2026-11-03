@@ -1,0 +1,47 @@
+{
+	"version": "2.0.0",
+	"tasks": [
+		{
+			"label": "Configure Build",
+			"type": "shell",
+			"command": "[ -d builddir ] || meson setup builddir",
+			"group": "build"
+		},
+		{
+			"label": "Build nex",
+			"type": "shell",
+			"command": "meson compile -C builddir cc_next",
+			"group": "build",
+			"dependsOn": [
+				"Configure Build"
+			]
+		},
+		{
+			"label": "Run JNext",
+			"type": "shell",
+			"command": "open",
+			"args": [
+                "-n",
+                "-a",
+                "/Applications/jnext.app",
+                "--args",
+                "--load",
+                "${workspaceFolder}/builddir/cc_next.nex",
+                "--map",
+                "${workspaceFolder}/builddir/cc_next.map"
+			],
+			"group": "none",
+			"dependsOn": [
+				"Build nex"
+			],
+			"presentation": {
+				"echo": true,
+				"reveal": "always",
+				"focus": false,
+				"panel": "shared"
+			},
+			"isBackground": true,
+			"problemMatcher": []
+		}
+	]
+}

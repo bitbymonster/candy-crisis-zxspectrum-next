@@ -26,3 +26,16 @@
 * Checked: `tools/screen_check.py` compares the host build's picture with JNext's screenshot of
   the `.nex` (headless, frame 900): all 81,920 pixels the same.  So the host's model of the layers
   (the tilemap's scroll, palette offsets, transparency; Layer 2 by columns) is the hardware's.
+
+## 2026-11-03: the second milestone, the music measured, the MODs converted
+
+* `tools/mod2s3m.py` converts the five MODs to S3M, to play as the original's replayer (ibxm)
+  plays the MODs: PAL pitch, exact finetunes, ibxm's effect memories and its loader's rules.
+  Checked with `tools/ibxm_compare.c` (ibxm, from the checkout, playing the MOD and its S3M side
+  by side, every channel compared every tick, 100,000 ticks each): no difference in instrument
+  or volume; pitch the same but during some portamentos, within 0.6%.  Song lengths the same to
+  0.1s.  Their master volume set so that s3mplay plays them as loud, against ibxm, as the S3Ms
+  (`tools/ibxm_render.c` renders the original's playing to a WAV).
+* `tools/music_load.py` measures s3mplay's mixing time for each song to its end in JNext: 36-81%
+  of a frame on average, a couple of frames at a time over 100% (absorbed by the ring: never
+  late).  Table in `notes/design.md`.

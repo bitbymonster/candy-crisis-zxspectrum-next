@@ -148,12 +148,50 @@ blobs would also be harder to read, at 12 pixels on a television.
 * **The player is s3mplay's** (the st3play replayer and the copper DAC mixer), which already
   plays all ten S3Ms bit-exactly at 50Hz and 60Hz in JNext.  The game becomes the program
   around it.
-* **The MODs are converted to S3M at build time** (a Python tool), so there is one replayer.
-* **CPU:** the mixer is 93 cycles a sample per channel, 184 samples a frame at 60Hz: about 17K
-  cycles a channel a frame, so a 16-channel song with everything playing takes over half of the
-  ~480K frame.  *To measure*: each song's peak (s3mplay's Mix figure).  The game itself is light
-  (a few hundred cells and a short computer player), and can run its logic at 30Hz if it must,
-  but the computer player's search may need spreading over frames.
+* **The MODs are converted to S3M at build time** (`tools/mod2s3m.py`), so there is one
+  replayer.  The reference is how the original plays them: with ibxm (its `src/support/ibxm.c`,
+  for MODs and S3Ms alike), which is not quite Protracker: PAL pitch (8287Hz, not ST3's 8363Hz),
+  exact eighth-semitone finetunes, FastTracker 2-like effect memories for some effects and
+  Protracker's rule (a zero parameter does nothing) for others, volume slides of up less down.
+  `tools/ibxm_compare.c` plays a MOD and its conversion side by side in ibxm and compares every
+  channel at every tick: for 100,000 ticks of each of the five, the instruments and volumes all
+  the same, and the pitch too but during some portamentos (within 0.6%: they slide in periods,
+  whose scale differs a little).  Their master volume (0xB8) puts them as loud, against ibxm, as
+  the game's own S3Ms.
+* **CPU, measured** (`tools/music_load.py`: s3mplay's own `.nex` in JNext, each song played
+  to its end at 50Hz and at 60Hz, the cycles of every half frame's mixing, the replayer's
+  ticks included), as % of a frame.  "4 halves" is the worst two frames running, what the ring
+  of mixed-ahead halves has to absorb; over 100% means the ring is being drawn down.  No half
+  was ever late.
+
+  | Song | Where (`level.c` `characterList` `.music`) | Mean 50/60Hz | Worst 4 halves 50/60 |
+  |---|---|---|---|
+  | 128 (MOD) | level 1 | 36 / 39 | 46 / 53 |
+  | 129 | level 2 | 62 / 63 | 112 / 120 |
+  | 130 | level 3 | 80 / 81 | 116 / 123 |
+  | 131 (MOD) | level 4 | 41 / 42 | 53 / 54 |
+  | 132 | level 5 | 66 / 67 | 114 / 116 |
+  | 133 | level 6 | 56 / 57 | 113 / 121 |
+  | 134 | level 7 | 61 / 62 | 97 / 106 |
+  | 135 | level 8 | 45 / 46 | 59 / 64 |
+  | 136 | level 9 | 55 / 56 | 79 / 85 |
+  | 137 | level 10 | 64 / 65 | 106 / 117 |
+  | 138 | level 11 | 61 / 62 | 96 / 102 |
+  | 139 (MOD) | level 12 | 38 / 42 | 48 / 54 |
+  | 140 (MOD) | `ChooseMusic(12)` | 38 / 41 | 47 / 53 |
+  | 141 (MOD) | the title (`ChooseMusic(13)`) | 40 / 41 | 52 / 57 |
+  | 142 | `ChooseMusic(14)` | 64 / 65 | 100 / 100 |
+
+  So the music is most of the machine: on average 36-81% of every frame, and for a couple of
+  frames at a time all of it and more.  Even a 4-channel MOD costs 36-42%: about 20% of a
+  frame is fixed cost (three outputs, the post table, the copper's halves), then about 4% a
+  channel playing.  The game gets what is left, which in level 3 is a fifth of the machine.
+  What follows (not yet decided):
+  * the mixing must come first, the game taking the time left (its logic at 60 steps a second,
+    shown at whatever rate the time allows), and the bursts over 100% stall the game for a frame
+    or two unless the ring is made longer;
+  * the computer opponent's thinking (`control.c`) is spread over frames;
+  * s3mplay's fixed cost is the first place to look for time: it is paid by every song.
 * **Speeding up** (`FastMusic`, ×1.3 when a board is nearly full) is a tempo factor in the
   replayer.
 * **Sound effects**: the 17 WAVs as one more channel (or two) in the same mixer, at a cost only
@@ -220,7 +258,7 @@ backdrop and opponent need to be unpacked.
    `CandyCrisisResources/`), `nex_link.py` with a loading screen; a `.nex` that shows one level's
    screen (Layer 2 backdrop, tilemap blobs, palettes).  Checked by JNext screenshot.  *Done.*
 2. **Measure the music** in s3mplay: each song's peak Mix, at 50Hz and 60Hz; and MOD→S3M.  This
-   decides whether the game logic needs care for time.
+   decides whether the game logic needs care for time.  *Done* (above): it does.
 3. **The logic, on the host**: one player against the computer, checked tick by tick against
    the original's traces.
 4. **The Next build plays**: sprites for what moves, the chunks and blasts, input.
