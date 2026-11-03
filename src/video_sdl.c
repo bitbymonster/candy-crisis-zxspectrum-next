@@ -1,0 +1,136 @@
+/* The video (video.h) for the host build: a software model of the Next's layers as
+ * video_next.c sets them up, drawn into an SDL3 window three times the size.
+ *
+ * $CC_SCREENSHOT=file.bmp (with $CC_SCREENSHOT_FRAME=n, default 1): the picture at frame n
+ * written to the file, then the program ends; the window is hidden meanwhile. */
+#include "video.h"
+
+#include <SDL3/SDL.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "assets.h"
+#include "lzsa2.h"
+#include "pack.h"
+
+#define W 320
+#define H 256
+#define SCALE 3
+
+static uint8_t s_l2[W * H];          /* by columns, as the Next's: x * 256 + y */
+static uint32_t s_l2_pal[256];       /* as 0xRRGGBB */
+static uint8_t s_l2_pal8[256];       /* (the top 8 bits, for the transparent colour) */
+static uint32_t s_tile_pal[256];
+static uint16_t s_map[TILEMAP_ROWS][TILEMAP_COLS]; /* tile | palette offset << 12 */
+static uint8_t s_patterns[512][32];
+static uint32_t s_pixels[W * H];
+
+static SDL_Window *s_win;
+static SDL_Renderer *s_ren;
+static SDL_Texture *s_tex;
+static const char *s_shot;
+static long s_shot_frame = 1, s_frame;
+
+static uint32_t s_rgb(uint8_t hi, uint8_t lo)
+{
+    unsigned r = hi >> 5, g = (hi >> 2) & 7, b = (hi & 3) << 1 | (lo & 1);
+#define X3(v) (((v) << 5) | ((v) << 2) | ((v) >> 1)) /* (3 bits to 8, as the Next's video) */
+    return (uint32_t)X3(r) << 16 | X3(g) << 8 | X3(b);
+}
+
+static void s_palette(uint32_t *pal, uint8_t *pal8, uint8_t first, const uint8_t *src, unsigned n)
+{
+    for (unsigned i = 0; i < n; i++) {
+        pal[(first + i) & 255] = s_rgb(src[i * 2], src[i * 2 + 1]);
+        if (pal8)
+            pal8[(first + i) & 255] = src[i * 2];
+    }
+}
+
+void video_init(void)
+{
+    s_shot = getenv("CC_SCREENSHOT");
+    if (getenv("CC_SCREENSHOT_FRAME"))
+        s_shot_frame = atol(getenv("CC_SCREENSHOT_FRAME"));
+    SDL_Init(SDL_INIT_VIDEO);
+    s_win = SDL_CreateWindow("Candy Crisis", W * SCALE, H * SCALE, s_shot ? SDL_WINDOW_HIDDEN : 0);
+    s_ren = SDL_CreateRenderer(s_win, NULL);
+    s_tex = SDL_CreateTexture(s_ren, SDL_PIXELFORMAT_XRGB8888, SDL_TEXTUREACCESS_STREAMING, W, H);
+    SDL_SetTextureScaleMode(s_tex, SDL_SCALEMODE_NEAREST);
+}
+
+void video_load_screen(uint32_t asset)
+{
+    static uint8_t pal[512], piece[0x4000];
+    pack_seek(asset);
+    pack_read(pal, 512);
+    for (int i = 0; i < 10; i++) {
+        uint8_t len[2];
+        pack_read(len, 2);
+        pack_read(piece, (uint16_t)(len[0] | len[1] << 8));
+        lzsa2_unpack(piece, s_l2 + i * 8192);
+    }
+    s_palette(s_l2_pal, s_l2_pal8, 0, pal, 256);
+}
+
+void video_load_blobs(void)
+{
+    static uint8_t pal[7 * 16 * 2];
+    pack_seek(ASSET_BLOB_TILES);
+    pack_read(s_patterns[TILE_BLOB], BLOB_TILES_SIZE);
+    pack_read(pal, sizeof(pal));
+    s_palette(s_tile_pal, NULL, 0, pal, 7 * 16);
+}
+
+void video_tile(uint8_t col, uint8_t row, uint16_t tile, uint8_t pal)
+{
+    s_map[row][col] = (uint16_t)((tile & 511) | pal << 12);
+}
+
+/* The layers, as the Next combines them: the tilemap in front of Layer 2 (S-U-L), each
+ * showing what is behind it where it is transparent (the tilemap's pen 0; Layer 2's colour
+ * 0xE3), black behind both */
+static void s_render(void)
+{
+    for (int y = 0; y < H; y++) {
+        int ty = (y - TILE_Y0) & 255; /* (NR 0x31: scrolled so that tile row r is at 8r + TILE_Y0) */
+        for (int x = 0; x < W; x++) {
+            uint16_t e = s_map[ty >> 3][x >> 3];
+            const uint8_t *t = s_patterns[e & 511];
+            uint8_t b = t[(ty & 7) * 4 + ((x & 7) >> 1)];
+            uint8_t pen = (x & 1) ? (b & 15) : (b >> 4);
+            uint32_t c;
+            if (pen)
+                c = s_tile_pal[(e >> 12) << 4 | pen];
+            else {
+                uint8_t i = s_l2[x * 256 + y];
+                c = s_l2_pal8[i] == 0xe3 ? 0 : s_l2_pal[i];
+            }
+            s_pixels[y * W + x] = c;
+        }
+    }
+}
+
+int video_frame(void)
+{
+    SDL_Event ev;
+    while (SDL_PollEvent(&ev))
+        if (ev.type == SDL_EVENT_QUIT)
+            return 1;
+    s_render();
+    s_frame++;
+    if (s_shot && s_frame >= s_shot_frame) {
+        SDL_Surface *s = SDL_CreateSurfaceFrom(W, H, SDL_PIXELFORMAT_XRGB8888, s_pixels, W * 4);
+        int ok = SDL_SaveBMP(s, s_shot);
+        SDL_DestroySurface(s);
+        if (!ok)
+            fprintf(stderr, "%s: %s\n", s_shot, SDL_GetError());
+        return 1;
+    }
+    SDL_UpdateTexture(s_tex, NULL, s_pixels, W * 4);
+    SDL_RenderTexture(s_ren, s_tex, NULL, NULL);
+    SDL_RenderPresent(s_ren);
+    SDL_Delay(16);
+    return 0;
+}

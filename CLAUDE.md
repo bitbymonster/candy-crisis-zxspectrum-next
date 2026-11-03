@@ -34,6 +34,11 @@ code rather than writing new ones, and keep a note here of anything that differs
 
 ## Testing on the Next (JNext): from rainbowislands
 
+* `tools/screen_check.py`: the host build's picture against JNext's screenshot of the `.nex`,
+  pixel for pixel.  Run it after any change to the video on either side; it must say 0.
+* A directly loaded `.nex` (`--load`) can read itself through esxDOS: JNext answers the stub's
+  `F_READ` and the game's `F_SEEK` / `F_READ` on the handle the loader left open.
+
 * `jnext --headless --silent --load X.nex --script S.jds --delayed-screenshot F.png
   --delayed-screenshot-frames N`, under a timeout (`perl -e 'alarm 120; exec @ARGV'`): JNext
   never exits by itself unless the script says `exit 0`.
@@ -58,6 +63,11 @@ code rather than writing new ones, and keep a note here of anything that differs
   `#pragma codeseg`).
 * `-pragma-define:CLIB_MALLOC_HEAP_SIZE=0` when the stack is below the code.
 * zsh does not split `$VAR` into words: `${=VAR}`.
+* `ZXN_NEXTREG(reg, value)` pastes tokens: the value must be a plain literal.  Anything
+  computed, even from constants (`(256 - TILE_Y0) & 0xff`), goes through `ZXN_NEXTREGA`.
+* `z80_outp` needs `<z80.h>`; without a declaration sdcc says "too many parameters".
+* The Python environment: `/opt/homebrew/bin/python3.14 -m venv .venv` (the default `python3`
+  has no SSL, so pip cannot fetch).
 
 ## Performance
 

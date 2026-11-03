@@ -48,50 +48,66 @@ WAVs, about 230K.
 * **16×16 blobs on the tilemap** (below), not 12×12 sprites.
 * **The backdrops letterboxed**: 640×480 to 320×240, with black bands of 8 lines at the top
   and bottom (lines a television may not show anyway).
+* **The gray monitors line up with the boards**, above them; the scores go in the middle
+  column.
+* **One blob shape for every colour, recoloured by palette.**  In the original each colour has
+  shapes of its own (blue a speech bubble, green a teardrop, purple leaning, red round...),
+  perhaps so that the colours can be told apart without colour.  Keeping them would take about
+  26 frames shown in place × 4 tiles × 7 colours, over the tilemap's 512 tiles, so every colour
+  uses the red blob's shapes (`build_assets.py MASTER_ROW`), each with a 16-colour palette whose
+  shades are matched by brightness to that colour's own art.  (Checked: sharing quarters of a
+  blob between frames doesn't save the per-colour shapes, as the eyes move with the suction
+  and cross the quarters.)
 
-### The layout (first sketch)
+### The layout (as built: `tools/build_assets.py`, its numbers in `assets.h`)
 
-Everything kept 12 lines or more from the top and bottom, and 8 pixels from the sides.  The
-tilemap is scrolled down 4 lines (NR 0x31) so that its rows fall on the lines below; Layer 2
-is drawn to match.
+The tilemap is scrolled (NR 0x31) so that tile row r is at line 8r + 4; everything below is on
+those rows.  At least 20 lines from the top and bottom, 8 pixels from the sides.
 
 ```
- x:  8      104         216      312
- y:  +------+           +------+
- 12  | gray |  (gray monitor: 96x16, 2 tile rows)
- 28  +------+  Next Next+------+
-     |      |  [][] [][]|      |   next pieces: 2 blobs each, ~24x56 with the label
-     |board |           |board |
-     | 6x12 |  opponent |      |   opponent 48x48 (3x3 sprites), around y 104-152
-     |cells |  STAGE n  |      |   stage label ~48x16, around y 160
-     |96x192|           |      |
- 220 +------+           +------+
- 228 |score |           |score |   score: 96x16, 2 tile rows (a label and 6-7 digits, ~10 wide)
- 244 +------+           +------+
+ x:  8      104 112     208 216      312
+ y:  +------+   +-------+   +------+
+ 20  | gray |   |score 1|   | gray |    gray monitors 96x16, above their boards
+ 36  +------+   +-------+   +------+
+ 44  +------+   |score 2|   +------+    scores 96x16, in the middle
+     |      |   +-------+   |      |
+     |board |   Next  Next  |board |    next windows 24x48, y 68-115, x 128 and 168
+     | 6x12 |               |      |
+     |cells |   opponent    |      |    opponent 48x48, y 132-179 (not yet)
+     |96x192|   STAGE n     |      |    stage 48x16, y 196 (not yet)
+ 236 +------+               +------+
 ```
 
-* The two boards at x 8-103 and 216-311 (tile columns 1-12 and 27-38), y 28-219.  The middle
-  is 112 wide.
-* Vertically 12 + 16 (gray monitor) + 192 (board) + 8 (gap) + 16 (score) + 12 = 256.
-* The score at 16 lines tall leaves no room for the original's 32-line digits: they become
-  16-line digits on the tilemap (from `PICT_203`, or a new font).  If 16 is too cramped, the
-  gray monitor could move beside the board's top instead, giving the score more height.
+* The boards at x 8-103 and 216-311 (tile columns 1-12 and 27-38), y 44-235 (tile rows 5-28).
+* Vertically 20 + 16 (gray monitor) + 8 + 192 (board) + 20 = 256.
+* The panels' backgrounds are from the original's own pictures: the board (`PICT_1x00`, the
+  right one `1x05` where there is one), the gray monitor's and the scores' a strip of the
+  board's top (as the original draws them), the next window (`1x02`).
 * The one-player layout (the original centres the board and puts the next window and the
   opponent to its left: `level.c` 734-740) gets its own arrangement later.
+
+### The pictures' colours
+
+The Next has 8 levels a component, so the sandy and marbled backdrops' colours are near few of
+its 512 (17 for level 2's sand), and showing each pixel as its nearest posterises them into flat
+bands.  So the picture is ordered-dithered (rainbowislands' `next_image.py`, 4×4 Bayer) against
+its true colours, from a palette of the colours it is near plus their neighbours a level away in
+each component, which lets the dither mix within a hue.  The mean colour difference falls from
+6.9 to 2.9 (CIELAB), at the price of a fine speckle.  A stronger penalty on mixing distant
+colours (`next_image.dither`'s 0.25) turns the dither off altogether.
 
 ### Why 16×16 on the tilemap
 
 The 24-pixel blobs at 2/3 size are 16×16: 2×2 tiles of 8×8, and exactly one sprite.
 
 * A board is 6×12 visible cells: 96×192.  Two boards are 192 wide, leaving 128 for the
-  middle (the next pieces, the opponent, the stage).  Height: the gray monitor (16) above, the
-  board (192), the score (16) below, with gaps: about 232 of 256.
+  middle (the scores, the next pieces, the opponent, the stage).
 * **Settled blobs are tiles.**  The 40×32 tilemap (4-bit tiles, 512 of them, each entry with a
   4-bit palette offset) holds every blob that is still: the shape (its suction to its
   neighbours, its animation frame) is the tile pattern, drawn once in shades, and **the colour is
   the palette offset**.  A blob costs four tilemap writes when it changes, nothing while it
   doesn't.  28 blob frames × 4 tiles = 112 tiles, plus the grays, bombs, charring, the digits
-  and the text: well inside 512.
+  and the text: well inside 512 (with one shape for every colour, above).
 * **Moving things are sprites**: the falling pair, blobs falling after a pop, the chunks of a
   popped blob, the bomb's blast, the floating chain score ("160x4").  Also 4-bit 16×16 with a
   palette offset, the same patterns as the tiles' blobs.
@@ -115,17 +131,17 @@ blobs would also be harder to read, at 12 pixels on a television.
 ### The rest
 
 * **Layer 2, 320×256 at 256 colours**: the backdrop (640×480 down to 320×240, black bands of
-  8 lines above and below), with the two boards' and the next windows'
-  backgrounds drawn into it.  One picture per level, LZSA2-compressed in the blob as
-  rainbowislands' pieces are, unpacked at the level's start.  Behind everything.
+  8 lines above and below), with the panels drawn into it.  One picture per level, in the data
+  pack as ten LZSA2 pieces (one per 8K page of Layer 2, 16-39K in all), read from the open
+  `.nex` and unpacked at the level's start.  Behind everything.
 * **The opponent**: 64×64 frames down to 48×48 (3×3 sprites, 8-bit, 2.3K a frame), uploaded to
   their patterns by DMA when the frame changes (every few frames).  Or drawn into Layer 2 by
   DMA, since it's a rectangle: whichever leaves the palettes easier.
-* **Palettes**: Layer 2's from the backdrop (256 chosen, rainbowislands'
-  `tools/next_image.py`); the tilemap's and the sprites' share the blobs' ramps (7 colours, 16
-  entries each), with the opponent's colours in the sprites' upper half.
+* **Palettes**: Layer 2's from the backdrop (above); the tilemap's and the sprites' share the
+  blobs' ramps (7 colours, 16 entries each), with the opponent's colours in the sprites' upper
+  half.
 * The title and victory pictures: full-screen Layer 2, compressed, as the backdrops.
-* Layer order S-U-L or U-S-L (the moving sprites over the settled tiles, Layer 2 at the back).
+* Layer order S-U-L: the sprites over the tiles, Layer 2 at the back.
 
 ## Music and sound
 
@@ -171,10 +187,9 @@ blobs would also be harder to read, at 12 pixels on a television.
 
 | Where | What |
 |---|---|
-| 0x0000-0x3fff | s3mplay's volume tables while mixing; otherwise a data window |
-| 0x4000-0x5fff | s3mplay's tables, accumulators, IM 2 vectors, stack |
-| 0x6000-0xbfff | the player, the game's code and data |
-| 0xc000-0xffff | banked code and far data |
+| 0x0000-0x3fff | s3mplay's volume tables while mixing; otherwise the ROM, or a data window |
+| 0x4000-0x7fff | now bank 5: the tilemap and its patterns (`src/next_mem.h`).  The video reads them from bank 5 whatever is mapped, so these slots can hold s3mplay's tables (which need not be at 0x4000 in bank 5) |
+| 0x8000-0xffff | now the game's code and data, the stack and the IM 2 vectors; later the player too |
 | banks | the current song (up to ~70 8K pages), the current level's picture, the blob patterns, fonts, the opponent's frames, the effects, the title pictures (compressed) |
 
 Pictures and fonts compressed: 13 backdrops at 75K each raw.  Only the current level's
@@ -203,7 +218,7 @@ backdrop and opponent need to be unpacked.
 
 1. **Build skeleton**: meson, z88dk, the host build, the asset converter (reading
    `CandyCrisisResources/`), `nex_link.py` with a loading screen; a `.nex` that shows one level's
-   screen (Layer 2 backdrop, tilemap blobs, palettes).  Checked by JNext screenshot.
+   screen (Layer 2 backdrop, tilemap blobs, palettes).  Checked by JNext screenshot.  *Done.*
 2. **Measure the music** in s3mplay: each song's peak Mix, at 50Hz and 60Hz; and MOD→S3M.  This
    decides whether the game logic needs care for time.
 3. **The logic, on the host**: one player against the computer, checked tick by tick against
@@ -215,7 +230,6 @@ backdrop and opponent need to be unpacked.
 
 ## Open questions
 
-* The score's size beneath the board (the layout above): 16 lines, or more by moving the gray
-  monitor.
+* The scores' look in the middle column: 16 lines tall, a label and up to 6 digits.
 * The artwork and music are the copyright of their owners (the GPL covers the code): fine to
   build from a checkout for personal use, but worth checking before distributing a `.nex`.

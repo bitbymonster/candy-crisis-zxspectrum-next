@@ -1,0 +1,3 @@
+# A Candy Crisis checkout's CandyCrisisResources/: empty for
+# ~/Developer/opensource/CandyCrisis/CandyCrisisResources
+option('resources', type : 'string', value : '')

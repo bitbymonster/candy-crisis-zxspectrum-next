@@ -35,9 +35,11 @@ computer opponents and the music are kept.  `notes/design.md` has the plan.
 
 * a Candy Crisis checkout, for its `CandyCrisisResources/` (by default
   `~/Developer/opensource/CandyCrisis`)
-* Python 3 with `pillow` (`python3 -m venv .venv && .venv/bin/pip install pillow`)
+* Python 3 with `pillow` and `numpy` (`python3 -m venv .venv && .venv/bin/pip install pillow
+  numpy`; Homebrew's `python3.14` here, as the default `python3` lacks SSL for pip)
 * meson + ninja, SDL3 (the host build)
-* lzsa (<https://github.com/emmanuel-marty/lzsa>) on the PATH, for the compressed pictures
+* lzsa (<https://github.com/emmanuel-marty/lzsa>) on the PATH, or rockfall's copy
+  (`~/Developer/specnext/rockfall/dependencies/lzsa/lzsa`), for the compressed pictures
 * z88dk 2.4 at `/Users/ascii/Developer/specnext/z88dk-2.4` (the Next build)
 * JNext, to test the Next build
 
@@ -45,4 +47,26 @@ The game will need a 2MB Next: the largest song alone is over half a megabyte.
 
 ## Building
 
-Not yet: the build is the first milestone in `notes/design.md`.
+```sh
+meson setup builddir           # -Dresources=PATH if CandyCrisisResources/ is elsewhere
+ninja -C builddir
+```
+
+Makes `builddir/cc_next.nex` (the Next) and `builddir/candycrisis` (the host build, SDL3), and
+`builddir/pack.bin`, the data both read.  Converting the pictures takes about a minute.
+
+So far the game shows a level's screen with some blobs on the boards (`notes/progress.md`).
+
+* Run the Next build in JNext: `/Applications/jnext.app/Contents/MacOS/jnext builddir/cc_next.nex`
+* Run the host build from `builddir` (it reads `pack.bin` there, or `$CC_PACK`).
+  `CC_SCREENSHOT=file.bmp CC_SCREENSHOT_FRAME=n` writes frame n's picture and ends.
+* `tools/screen_check.py` checks that both show exactly the same picture.
+
+### The .nex
+
+As rainbowislands' `.nex`, it loads itself: NextZXOS loads a small loader
+(`tools/nex_stub.asm`), which shows the loading screen (the title picture) while it reads the
+game's banks from the file.  Here it then leaves the file open, and the game reads the rest of
+it, the data pack (pictures, tiles, and later the songs), as it needs them, with NextZXOS's
+esxDOS calls (`src/pack_next.c`).  Everything is in the one file, which must stay where it was
+loaded from while the game runs.

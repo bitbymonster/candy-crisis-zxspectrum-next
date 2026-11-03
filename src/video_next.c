@@ -1,0 +1,150 @@
+/* The Next's video (video.h), on the hardware; the memory it uses is in next_mem.h. */
+#include "video.h"
+
+#include <arch/zxn.h>
+#include <intrinsic.h>
+#include <string.h>
+#include <z80.h>
+
+#include "assets.h"
+#include "next_mem.h"
+#include "pack.h"
+
+static uint8_t s_pal[512]; /* a palette on its way from the pack */
+static uint16_t s_len;
+static uint16_t s_src, s_dst;
+
+static void s_null_isr(void) __naked
+{
+    __asm
+        ei
+        reti
+    __endasm;
+}
+
+/* LZSA2 from s_src to s_dst (unlzsa2.asm) */
+static void s_unpack(void) __naked
+{
+    __asm
+        EXTERN unlzsa2
+        ld hl, (_s_src)
+        ld de, (_s_dst)
+        jp unlzsa2
+    __endasm;
+}
+
+/* n 9-bit colours (2 bytes each, as NR 0x44 takes them) into the palette chosen by sel (NR
+ * 0x43), from index first */
+static void s_palette(uint8_t sel, uint8_t first, const uint8_t *src, uint16_t n)
+{
+    ZXN_NEXTREGA(0x43, sel); /* (auto-increment on) */
+    ZXN_NEXTREGA(0x40, first);
+    while (n--) {
+        ZXN_NEXTREGA(0x44, src[0]);
+        ZXN_NEXTREGA(0x44, src[1]);
+        src += 2;
+    }
+}
+
+void video_init(void)
+{
+    intrinsic_di();
+    /* The loader can hand over with DivMMC paged over the bottom 16K: paged out (port 0xE3),
+     * its automapping off (NR 0x0A bit 4) but for the pack's calls (pack_next.c) */
+    z80_outp(0xe3, 0);
+    ZXN_NEXTREGA(0x0a, ZXN_READ_REG(0x0a) & ~0x10);
+    ZXN_NEXTREG(0x07, 0x03);                         /* 28MHz */
+    ZXN_NEXTREGA(0x08, ZXN_READ_REG(0x08) | 0x40);   /* no memory contention */
+    ZXN_NEXTREG(0x68, 0x80);                         /* the ULA off */
+
+    /* Hardware IM 2, every vector at a do-nothing handler, the interrupts off for now */
+    for (uint8_t i = 0; i < 16; i++)
+        IM2_TABLE[i] = (uint16_t)s_null_isr;
+    ZXN_NEXTREG(0xc0, 0xe1); /* (vectors at 0xE0 + 2 x the source) */
+    __asm
+        ld a, 0xff
+        ld i, a
+        im 2
+    __endasm;
+
+    /* The tilemap: 40x32 with attributes, 512 tiles, in bank 5; scrolled so that tile row r
+     * is at line 8r + TILE_Y0 */
+    memset((void *)TILEMAP_ADDR, 0, TILEMAP_COLS * TILEMAP_ROWS * 2);
+    memset((void *)TILE_PATTERNS, 0, 32); /* (tile 0: blank) */
+    ZXN_NEXTREGA(0x6e, (TILEMAP_ADDR - 0x4000) >> 8);
+    ZXN_NEXTREGA(0x6f, (TILE_PATTERNS - 0x4000) >> 8);
+    ZXN_NEXTREG(0x6b, 0x82);       /* on, 40x32, attributes, 512 tiles */
+    ZXN_NEXTREG(0x6c, 0);
+    ZXN_NEXTREG(0x4c, 0);          /* pen 0 transparent */
+    ZXN_NEXTREG(0x2f, 0);
+    ZXN_NEXTREG(0x30, 0);
+    ZXN_NEXTREGA(0x31, (256 - TILE_Y0) & 0xff);
+    ZXN_NEXTREG(0x1c, 0x0f);       /* (the clip windows' indices reset) */
+    ZXN_NEXTREG(0x1b, 0);
+    ZXN_NEXTREG(0x1b, 159);
+    ZXN_NEXTREG(0x1b, 0);
+    ZXN_NEXTREG(0x1b, 255);
+
+    /* Layer 2: 320x256, unscrolled, unclipped, behind the tilemap (and the sprites in front:
+     * S-U-L); its palette black until a screen is loaded */
+    ZXN_NEXTREGA(0x12, L2_BANK);
+    ZXN_NEXTREG(0x70, 0x10);
+    ZXN_NEXTREG(0x16, 0);
+    ZXN_NEXTREG(0x71, 0);
+    ZXN_NEXTREG(0x17, 0);
+    ZXN_NEXTREG(0x18, 0);
+    ZXN_NEXTREG(0x18, 159);
+    ZXN_NEXTREG(0x18, 0);
+    ZXN_NEXTREG(0x18, 255);
+    ZXN_NEXTREG(0x14, 0xe3);       /* the transparent colour */
+    ZXN_NEXTREG(0x4a, 0);          /* black behind */
+    ZXN_NEXTREG(0x15, 0x09);       /* sprites visible, S-U-L */
+    memset(s_pal, 0, sizeof(s_pal));
+    s_palette(0x10, 0, s_pal, 256);
+    z80_outp(0x123b, 0x02);        /* Layer 2 shown */
+}
+
+void video_load_screen(uint32_t asset)
+{
+    pack_seek(asset);
+    pack_read(s_pal, 512);
+    ZXN_NEXTREGA(0x52, SCRATCH_PAGE);
+    ZXN_NEXTREGA(0x53, SCRATCH_PAGE + 1);
+    for (uint8_t i = 0; i < 10; i++) {
+        pack_read(&s_len, 2);
+        pack_read((void *)SCRATCH_ADDR, s_len);
+        ZXN_NEXTREGA(0x51, L2_PAGE + i); /* (MMU1: one 8K page of Layer 2) */
+        s_src = SCRATCH_ADDR;
+        s_dst = 0x2000;
+        s_unpack();
+        ZXN_NEXTREG(0x51, 0xff);
+    }
+    ZXN_NEXTREG(0x52, 10);
+    ZXN_NEXTREG(0x53, 11);
+    s_palette(0x10, 0, s_pal, 256);
+}
+
+void video_load_blobs(void)
+{
+    pack_seek(ASSET_BLOB_TILES);
+    pack_read((void *)(TILE_PATTERNS + 32 * TILE_BLOB), BLOB_TILES_SIZE);
+    pack_read(s_pal, 7 * 16 * 2);
+    s_palette(0x30, 0, s_pal, 7 * 16); /* (the tilemap's first palette) */
+}
+
+void video_tile(uint8_t col, uint8_t row, uint16_t tile, uint8_t pal)
+{
+    uint8_t *e = (uint8_t *)TILEMAP_ADDR + (row * TILEMAP_COLS + col) * 2;
+    e[0] = (uint8_t)tile;
+    e[1] = (uint8_t)(pal << 4 | tile >> 8);
+}
+
+int video_frame(void)
+{
+    /* until the raster is past line 240 (below the picture), by the line's low byte */
+    while (ZXN_READ_REG(0x1f) == 240)
+        ;
+    while (ZXN_READ_REG(0x1f) != 240)
+        ;
+    return 0;
+}
