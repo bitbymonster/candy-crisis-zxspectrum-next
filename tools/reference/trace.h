@@ -2,6 +2,8 @@
 #ifndef TRACE_H
 #define TRACE_H
 
+#include <stdint.h>
+
 #include "main.h"
 #include "players.h"
 #include "score.h"
@@ -21,7 +23,8 @@ int trace_level(void);
 int trace_monkey(void);  /* player 0 a player, pressing keys at random */
 void trace_keys(void);   /* (in place of CheckKeys, with the monkey) */
 void trace_tick(void);
-unsigned int TraceRandomSeed(void); /* random.c's internalRandomSeed */
-extern unsigned int randomSeed[2];   /* (random.c's, in no header) */
+/* (uint32_t: the original's unsigned int, which is 32 bits, as uint32_t is, on the host) */
+uint32_t TraceRandomSeed(void); /* random.c's internalRandomSeed */
+extern uint32_t randomSeed[2];   /* (random.c's, in no header) */
 
 #endif

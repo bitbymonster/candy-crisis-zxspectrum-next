@@ -39,3 +39,35 @@
 * `tools/music_load.py` measures s3mplay's mixing time for each song to its end in JNext: 36-81%
   of a frame on average, a couple of frames at a time over 100% (absorbed by the ring: never
   late).  Table in `notes/design.md`.
+
+## 2026-11-03: the third milestone, the game's logic, tick for tick
+
+* `src/game/`: the original's game files, kept close to it (changes marked "(port: ...)"): the
+  rules, the computer player, the falling, the grays, the chains, the scores, the opponent's
+  moods, the next windows' animation, the win and loss sequences.  The drawing goes through
+  `draw.h` (stubbed for now); `port.h` stands in for SDL.  Changed for the Z80: floating-point
+  tables as constants (printed by the original's own expressions: `tweak.c`, `zap.c`,
+  `opponent.c`), floating-point motion in whole numbers (`victory.c`, `grays.c`, `zap.c`), `long`
+  where a score passes 32767, the seeds `uint32_t`, the computer player's board scores `int32_t`
+  (wrapping as the original's 32-bit int), the character table `static const` without
+  designated initialisers (sdcc gets them wrong).
+* **The reference** (`tools/reference/`): the original, built from the checkout with hooks: the
+  tick counter a count of passes of its main loop, fixed seeds, a game started at a level with
+  the computer on both sides, or a "monkey" pressing keys at random against it, and a line of
+  state written every tick (`trace.c`: both grids, suction, charring, death and glow, the
+  pieces, the scores, the grays, the timers, the random seed).
+* **Checked** (`tools/logic_check.sh`): the port, built for the host, against the original,
+  every tick: all 12 levels, CPU against CPU with 3 seeds and the monkey against the CPU with 2:
+  60 games, about 450,000 ticks, all the same.
+* **Checked on the Z80** (`tools/z80_check.sh`): the same games with the port as sdcc compiles
+  it (16-bit int), run by z88dk's Z80 simulator.  This found the computer player's scores
+  overflowing 16 bits (it chose garbage after 3,083 ticks of level 1), and the character table.
+  All 60 games then the same, every tick (about 2 minutes a game in the simulator).
+* **The cost on the Z80** (simulator, drawing stubbed): level 1's whole game about 109,000
+  cycles a tick for two computer players, but the computer player's decision when a new piece
+  comes is the problem: on a level-11 mid-game board, which tries all 24 placements, 16-27
+  million cycles (half a second or more at 28MHz).  One placement on such a board: the chain
+  simulation (`TestTemporaryGrid`) 765,000 cycles, the scoring (`ScoreTemporaryGrid`) 223,000;
+  most of it sdcc's frames for the recursive flood fill (each cluster walked twice from each of
+  its cells), 16-bit indices and 2D indexing, and the scoring table copied to the stack at each
+  call.  Next: a faster search with the same results.

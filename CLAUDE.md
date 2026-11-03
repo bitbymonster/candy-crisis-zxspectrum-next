@@ -32,6 +32,27 @@ code rather than writing new ones, and keep a note here of anything that differs
 * Commit after each verified step, saying what changed and how it was checked; update
   `notes/progress.md` in the same commit.
 
+## The game's logic (src/game) and its checks
+
+* `src/game/` is the original's code, changed only where it must be, each change marked
+  "(port: ...)".  Keep it so: a change to the rules is a change from the original, and the
+  checks below will say so.  `tools/port/edit.py` has the helpers used to make the changes.
+* **Every random number matters**: one generator serves the pieces' order, the computer player,
+  the opponent's face, the bored blobs' blinks and the next window's jiggles.  A call left out
+  (a "drawing" function that also restarts an animation with RandomBefore: `RefreshAll` ->
+  `RefreshNext`) puts everything after it out of step.
+* `tools/logic_check.sh [LEVELS] [SEEDS] [MONKEYS]`: the port (host build) against the original
+  (`tools/reference/build.py`, from the checkout, with trace hooks), tick by tick, CPU against
+  CPU and a key-pressing "monkey" against the CPU.  Run after any change to `src/game`.
+  `tools/trace_compare.py REF PORT` shows the first difference.
+* `tools/z80_check.sh` (after logic_check.sh, which leaves the reference traces): the same with
+  the port compiled by sdcc and run in z88dk's Z80 simulator: 16-bit int, sdcc's code.  About 2
+  minutes a game.  It is what finds values passing 32767.
+* The simulator: `z88dk-ticks -mz80n` (the Z80N library multiplies with `mul`: as a plain Z80 it
+  computes garbage), `-counter` large (it stops after 100M cycles, printing that number), and
+  the test target's classic library: `fprintf` to stdout and `%02x` do not work, and a printf
+  of many arguments goes wrong (`trace.c` prints a field at a time).
+
 ## Testing on the Next (JNext): from rainbowislands
 
 * `tools/screen_check.py`: the host build's picture against JNext's screenshot of the `.nex`,
@@ -63,6 +84,10 @@ code rather than writing new ones, and keep a note here of anything that differs
   `#pragma codeseg`).
 * `-pragma-define:CLIB_MALLOC_HEAP_SIZE=0` when the stack is below the code.
 * zsh does not split `$VAR` into words: `${=VAR}`.
+* sdcc has no `#pragma once` (use guards), refuses a typedef repeated (C11 allows it), and gets
+  designated initialisers in an array of structs wrong (`{ .picture=-1 }`: use positional ones).
+  A large `const` table local to a function is copied onto the stack at each call: make it
+  `static const`.
 * `ZXN_NEXTREG(reg, value)` pastes tokens: the value must be a plain literal.  Anything
   computed, even from constants (`(256 - TILE_Y0) & 0xff`), goes through `ZXN_NEXTREGA`.
 * `z80_outp` needs `<z80.h>`; without a declaration sdcc says "too many parameters".

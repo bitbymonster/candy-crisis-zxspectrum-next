@@ -220,6 +220,14 @@ blobs would also be harder to read, at 12 pixels on a television.
   settings file, and the sound glue.
 * Drawing calls in the logic (`SurfaceDrawBlob`, `CleanSpriteArea`...) become calls into the
   new layer, keeping the logic files' shape so they can be compared with the original.
+* **As done** (`src/game/`): the original's files copied and changed only where they must be,
+  each change marked "(port: ...)".  `port.h` stands in for SDL (the surfaces are names only;
+  acquiring one makes it the one drawn into); `draw.h` is the display: the original's own
+  drawing functions by name, and a call for each window (`DrawScore`, `DrawNext`...).  The flow
+  outside play (menus, dialogs, high-score entry, the tutorial's balloon, the endings) is
+  stubbed, to be the port's own.
+* **The logic on the Z80 is big: about 53K of code** (sdcc, size-optimised), more than main
+  memory, so it will be banked as rainbowislands' code is.
 
 ## Memory (first sketch)
 
@@ -260,7 +268,7 @@ backdrop and opponent need to be unpacked.
 2. **Measure the music** in s3mplay: each song's peak Mix, at 50Hz and 60Hz; and MOD→S3M.  This
    decides whether the game logic needs care for time.  *Done* (above): it does.
 3. **The logic, on the host**: one player against the computer, checked tick by tick against
-   the original's traces.
+   the original's traces.  *Done*, and on the Z80 too (`notes/progress.md`).
 4. **The Next build plays**: sprites for what moves, the chunks and blasts, input.
 5. **Music in the game**: s3mplay integrated, songs read from the open `.nex` per level.
 6. **The rest**: sound effects, the opponents' faces, title, menus, tutorial, high scores,

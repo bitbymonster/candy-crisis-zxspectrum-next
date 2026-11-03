@@ -8,12 +8,26 @@
  * (a one-player game), pressing keys at random (trace_keys(), in place of CheckKeys: the
  * random numbers its own).  trace_tick() after each pass of the main loop: one line, then the
  * tick counter moves on; the run ends when a round is won or lost, or after the ticks asked
- * for.  In a line, each player's grids are 13 rows of 6 cells, a character each (death: two hex
- * digits each). */
+ * for.  In a line, each player's grids are 13 rows of 6 cells, two hex digits each (a character
+ * each would include control characters, which the Z80 simulator's console changes).
+ *
+ * Built with TRACE_FIXED (tools/z80_check.sh: the port's logic as sdcc compiles it, run by z88dk's
+ * Z80 simulator) there is no environment: the trace goes to stdout, and its settings are
+ * TRACE_LEVEL, TRACE_SEED, TRACE_MONKEY and TRACE_TICKS, given when building.  (Numbers are
+ * printed as long: the Z80's int is 16 bits.) */
 #include <stdio.h>
 #include <stdlib.h>
 
 #include "trace.h"
+
+#ifdef TRACE_FIXED /* (z88dk's classic library for its test target writes the console only) */
+#undef fprintf
+#undef fputc
+#undef fclose
+#define fprintf(f, ...) printf(__VA_ARGS__)
+#define fputc(c, f) putchar(c)
+#define fclose(f) ((void)0)
+#endif
 
 unsigned int g_trace_ticks;
 int g_trace;
@@ -22,16 +36,42 @@ static long s_stop;
 static unsigned long s_monkey; /* (0: none) */
 static int s_held[4];          /* the monkey's keys: ticks left to hold each (left, right, drop, rotate) */
 
+static void s_val(const char *label, long v)
+{
+    fprintf(s_out, "%s%ld", label, v);
+}
+
 static void s_grid(signed char g[kGridAcross][kGridDown], int bias)
 {
     for (int y = 0; y < kGridDown; y++)
         for (int x = 0; x < kGridAcross; x++)
-            if (bias < 0)
-                fprintf(s_out, "%02x", g[x][y] & 0xff);
+            if (bias < 0) { /* (two hex digits: not printf's %02x, which the Z80's library lacks) */
+                fputc("0123456789abcdef"[(g[x][y] >> 4) & 15], s_out);
+                fputc("0123456789abcdef"[g[x][y] & 15], s_out);
+            }
             else
                 fputc(g[x][y] + bias, s_out);
 }
 
+#ifdef TRACE_FIXED
+void trace_open(void)
+{
+    s_out = stdout;
+    g_trace = 1;
+    s_stop = TRACE_TICKS;
+    s_monkey = TRACE_MONKEY;
+}
+
+unsigned int trace_seed(void)
+{
+    return TRACE_SEED;
+}
+
+int trace_level(void)
+{
+    return TRACE_LEVEL;
+}
+#else
 void trace_open(void)
 {
     const char *path = getenv("CC_TRACE");
@@ -46,6 +86,17 @@ void trace_open(void)
     s_stop = getenv("CC_TRACE_TICKS") ? atol(getenv("CC_TRACE_TICKS")) : 20000;
     s_monkey = getenv("CC_TRACE_MONKEY") ? strtoul(getenv("CC_TRACE_MONKEY"), NULL, 10) : 0;
 }
+
+unsigned int trace_seed(void)
+{
+    return getenv("CC_TRACE_SEED") ? (unsigned int)atol(getenv("CC_TRACE_SEED")) : 1;
+}
+
+int trace_level(void)
+{
+    return getenv("CC_TRACE_LEVEL") ? atoi(getenv("CC_TRACE_LEVEL")) : 1;
+}
+#endif
 
 int trace_monkey(void)
 {
@@ -76,38 +127,66 @@ void trace_keys(void)
     }
 }
 
-unsigned int trace_seed(void)
-{
-    return getenv("CC_TRACE_SEED") ? (unsigned int)atol(getenv("CC_TRACE_SEED")) : 1;
-}
-
-int trace_level(void)
-{
-    return getenv("CC_TRACE_LEVEL") ? atoi(getenv("CC_TRACE_LEVEL")) : 1;
-}
-
 void trace_tick(void)
 {
-    fprintf(s_out, "t%u rnd%u,%u,%u", g_trace_ticks, TraceRandomSeed(), randomSeed[0], randomSeed[1]);
+#ifdef TRACE_QUIET /* (no line: for timing the game alone in the Z80 simulator) */
+    g_trace_ticks++;
+    for (int p = 0; p < 2; p++)
+        if (role[p] == kLosing || role[p] == kWinning || (long)g_trace_ticks >= s_stop) {
+            printf("t%lu\n", (unsigned long)g_trace_ticks);
+            exit(0);
+        }
+    return;
+#endif
+    fprintf(s_out, "t%lu rnd%lu,%lu,%lu", (unsigned long)g_trace_ticks, (unsigned long)TraceRandomSeed(),
+            (unsigned long)randomSeed[0], (unsigned long)randomSeed[1]);
     for (int p = 0; p < 2; p++) {
-        fprintf(s_out, " | p%d role%d ctl%d xyr%d,%d,%d,%d col%d,%d next%d,%d,%d,%d mg%d,%d spd%d drop%d half%d anim%d"
-                       " chain%d score%ld,%ld grays%d,%d,%d,%d,%d,%d un%d lock%d emo%d dest%d,%d bt%u ",
-                p, role[p], control[p], blobX[p], blobY[p], blobR[p], blobSpin[p], colorA[p], colorB[p],
-                nextA[p], nextB[p], nextM[p], nextG[p], magic[p], grenade[p], speed[p], dropping[p],
-                halfway[p], anim[p], chain[p], (long)score[p], (long)displayedScore[p], grays[p][0],
-                grays[p][1], grays[p][2], grays[p][3], grays[p][4], grays[p][5], unallocatedGrays[p],
-                lockGrays[p], emotions[p], destinationX[p], destinationR[p], (unsigned)blobTime[p]);
-        s_grid(grid[p], 'a');
+        /* (a field at a time: the Z80's printf takes few arguments well) */
+        fprintf(s_out, " | p%d", p);
+        s_val(" role", role[p]);
+        s_val(" ctl", control[p]);
+        s_val(" xyr", blobX[p]);
+        s_val(",", blobY[p]);
+        s_val(",", blobR[p]);
+        s_val(",", blobSpin[p]);
+        s_val(" col", colorA[p]);
+        s_val(",", colorB[p]);
+        s_val(" next", nextA[p]);
+        s_val(",", nextB[p]);
+        s_val(",", nextM[p]);
+        s_val(",", nextG[p]);
+        s_val(" mg", magic[p]);
+        s_val(",", grenade[p]);
+        s_val(" spd", speed[p]);
+        s_val(" drop", dropping[p]);
+        s_val(" half", halfway[p]);
+        s_val(" anim", anim[p]);
+        s_val(" chain", chain[p]);
+        s_val(" score", (long)score[p]);
+        s_val(",", (long)displayedScore[p]);
+        s_val(" grays", grays[p][0]);
+        for (int x = 1; x < kGridAcross; x++)
+            s_val(",", grays[p][x]);
+        s_val(" un", unallocatedGrays[p]);
+        s_val(" lock", lockGrays[p]);
+        s_val(" emo", emotions[p]);
+        s_val(" dest", destinationX[p]);
+        s_val(",", destinationR[p]);
+        fprintf(s_out, " bt%lu ", (unsigned long)blobTime[p]);
+        s_grid(grid[p], -1);
         fputc(' ', s_out);
-        s_grid(suction[p], 'A');
+        s_grid(suction[p], -1);
         fputc(' ', s_out);
-        s_grid(charred[p], 'a');
+        s_grid(charred[p], -1);
         fputc(' ', s_out);
         s_grid(death[p], -1);
         fputc(' ', s_out);
-        s_grid(glow[p], '0');
+        s_grid(glow[p], -1);
     }
-    fprintf(s_out, " | opp%d,%d level%d\n", opponentFrame, opponentMood, level);
+    s_val(" | opp", opponentFrame);
+    s_val(",", opponentMood);
+    s_val(" level", level);
+    fputc('\n', s_out);
     g_trace_ticks++;
     int over = 0;
     for (int p = 0; p < 2; p++)

@@ -1,0 +1,49 @@
+#!/bin/sh
+# The port's game logic as sdcc compiles it for the Z80 (16-bit int, sdcc's code), against the
+# original, tick by tick: as tools/logic_check.sh, but the port's side is built with z88dk for
+# its generic Z80 target (+test, sdcc, Z80N instructions) and run by z88dk's Z80 simulator
+# (z88dk-ticks, as a Z80N: the library multiplies with its mul), its trace (tools/reference/trace.c, TRACE_FIXED) printed to stdout.  Uses the
+# reference traces tools/logic_check.sh left in gen/logic (run that first).
+#
+# Usage: tools/z80_check.sh [LEVELS] [SEEDS] [MONKEYS]   (defaults as logic_check.sh's)
+here=$(cd "$(dirname "$0")/.." && pwd)
+levels=${1:-"1 2 3 4 5 6 7 8 9 10 11 12"}
+seeds=${2-"1 2 3"}
+monkeys=${3-"1 2"}
+z=/Users/ascii/Developer/specnext/z88dk-2.4
+out=$here/gen/z80
+mkdir -p "$out/obj"
+py=$here/.venv/bin/python
+zcc() {
+    env ZCCCFG=$z/lib/config PATH=$z/bin:/usr/bin:/bin zcc +test -compiler=sdcc -clib=z80n -SO2 \
+        --max-allocs-per-node20000 --opt-code-size -I"$here/src/game" -I"$here/tools/reference" "$@"
+}
+# the game's files, compiled again only when changed
+for f in "$here"/src/game/*.c "$here/tools/reference/port_main.c"; do
+    o=$out/obj/$(basename "$f" .c).o
+    if [ ! -f "$o" ] || [ -n "$(find "$f" "$here"/src/game/*.h "$here"/tools/reference/trace.h -newer "$o" 2>/dev/null | head -1)" ]; then
+        zcc -c "$f" -o "$o" 2>"$o.log" || { cat "$o.log"; exit 1; }
+    fi
+done
+failed=0
+# game NAME LEVEL SEED MONKEY
+game() {
+    ref=$here/gen/logic/ref_$1.txt
+    [ -f "$ref" ] || { echo "$1: no reference trace (run tools/logic_check.sh)"; failed=1; return; }
+    zcc -DTRACE_FIXED -DTRACE_LEVEL="$2" -DTRACE_SEED="$3" -DTRACE_MONKEY="$4"UL -DTRACE_TICKS=20000L \
+        -c "$here/tools/reference/trace.c" -o "$out/trace_$1.o" 2>/dev/null || { failed=1; return; }
+    zcc "$out"/obj/*.o "$out/trace_$1.o" -o "$out/game_$1.bin" 2>"$out/link.log" || { cat "$out/link.log"; failed=1; return; }
+    "$z/bin/z88dk-ticks" -mz80n -counter 999999999999 "$out/game_$1.bin" 2>&1 | grep "^t[0-9]" >"$out/z80_$1.txt"
+    result=$("$py" "$here/tools/trace_compare.py" "$ref" "$out/z80_$1.txt") || failed=1
+    echo "$1: $(echo "$result" | head -3 | tr '\n' ' ')"
+}
+for level in $levels; do
+    for seed in $seeds; do
+        game "l${level}_s${seed}" "$level" "$seed" 0
+    done
+    for monkey in $monkeys; do
+        game "l${level}_m${monkey}" "$level" 1 "$monkey"
+    done
+done
+[ $failed = 0 ] && echo "all the same" || echo "FAILED"
+exit $failed

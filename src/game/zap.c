@@ -629,8 +629,11 @@ void GetZapStyle( int player, MRect *myRect, int *color, int *type, int which, i
 		
 		case 3:
 		{
-			double fLevel = ((double)level) / 2;
-			OffsetMRect( myRect, (int)((player? -1.0: 1.0) * abs(which) * fLevel * (fLevel-1)), (int)((which-3) * fLevel) );
+			/* (port: the original, in floating point, with fLevel = level / 2.0:
+			 * (int)((player? -1.0: 1.0) * abs(which) * fLevel * (fLevel-1)) and
+			 * (int)((which-3) * fLevel); the same in whole numbers, which round towards 0 as the
+			 * casts do) */
+			OffsetMRect( myRect, (player? -1: 1) * ( abs(which) * level * (level-2) / 4 ), (which-3) * level / 2 );
 			break;
 		}
 		

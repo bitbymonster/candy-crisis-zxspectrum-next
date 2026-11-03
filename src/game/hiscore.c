@@ -51,7 +51,7 @@ Combo best =
 	/*bestName   = */ "Tutorial"
 };
 
-Combo evenBetter = {0};
+Combo evenBetter; /* (port: the original's = {0}, which sdcc refuses; a global is zero anyway) */
 Combo potentialCombo[2];
 
 HighScore scores[10] = 

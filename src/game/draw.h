@@ -12,8 +12,7 @@
 
 /* The surface the original's drawing functions draw into: the one last acquired
  * (SDLU_AcquireSurface).  The surfaces are names only: pointers to draw.c's tokens. */
-typedef struct SDL_Surface SDL_Surface;
-extern SDL_Surface *g_drawSurface;
+extern struct SDL_Surface *g_drawSurface; /* (port.h's SDL_Surface: sdcc takes no typedef twice) */
 
 /* The score window: the board's top strip, "SCORE" and the score, right aligned */
 void DrawScore( int player, long value );

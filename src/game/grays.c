@@ -285,29 +285,30 @@ void Bounce( int player )
 {
 	int x, y, bounce, suck, blob, rows, currentBlinkGraphic;
 	MRect blobRect;
-	double blobTop, compress;
-	const double compressList[kZapFrames+1] = { 
-							 -kBlobVertSize + 0.83,
-							 -kBlobVertSize + 1.58,
-							 -kBlobVertSize + 2.22,
-							 -kBlobVertSize + 2.76,
-							 -kBlobVertSize + 3.20,
-							 -kBlobVertSize + 3.55, 
-							 -kBlobVertSize + 3.80,
-							 -kBlobVertSize + 3.95,  
-							 -kBlobVertSize + 4.00,
-							 -kBlobVertSize + 3.95,  
-							 -kBlobVertSize + 3.80,
-							 -kBlobVertSize + 3.55, 
-							 -kBlobVertSize + 3.20,
-							 -kBlobVertSize + 2.76,
-							 -kBlobVertSize + 2.22,
-							 -kBlobVertSize + 1.58,
-							 -kBlobVertSize + 0.83,
-							 -kBlobVertSize,
-							 -kBlobVertSize,
-							 -kBlobVertSize,
-							 -kBlobVertSize
+	int blobTop, compress; /* (port: in 1/100ths of a pixel, not doubles) */
+	/* (port: the original's -kBlobVertSize + 0.83, + 1.58 ... in 1/100ths) */
+	const int compressList[kZapFrames+1] = { 
+							 -kBlobVertSize * 100 + 83,
+							 -kBlobVertSize * 100 + 158,
+							 -kBlobVertSize * 100 + 222,
+							 -kBlobVertSize * 100 + 276,
+							 -kBlobVertSize * 100 + 320,
+							 -kBlobVertSize * 100 + 355,
+							 -kBlobVertSize * 100 + 380,
+							 -kBlobVertSize * 100 + 395,
+							 -kBlobVertSize * 100 + 400,
+							 -kBlobVertSize * 100 + 395,
+							 -kBlobVertSize * 100 + 380,
+							 -kBlobVertSize * 100 + 355,
+							 -kBlobVertSize * 100 + 320,
+							 -kBlobVertSize * 100 + 276,
+							 -kBlobVertSize * 100 + 222,
+							 -kBlobVertSize * 100 + 158,
+							 -kBlobVertSize * 100 + 83,
+							 -kBlobVertSize * 100 + 0,
+							 -kBlobVertSize * 100 + 0,
+							 -kBlobVertSize * 100 + 0,
+							 -kBlobVertSize * 100 + 0
 						   };
 	
     currentBlinkGraphic = blinkList[ blinkStage[player] ];
@@ -333,14 +334,14 @@ void Bounce( int player )
             SetUpdateRect( player, &blobRect );
             
             blobRect.top = kBlobVertSize * (kGridDown-1);
-            blobTop = kBlobVertSize * (kGridDown-1);
+            blobTop = kBlobVertSize * (kGridDown-1) * 100;
             
             for( y=kGridDown-1; y>=rows; y-- )
             {
                 suck = suction[player][x][y];
                 blob = grid[player][x][y];
                 if( suck == kNoSuction && blob >= kFirstBlob &&
-                    blob <= kLastBlob && compress > (-kBlobVertSize + 3) )
+                    blob <= kLastBlob && compress > (-kBlobVertSize + 3) * 100 )
                 {
                     suck = kSquish;
                 }
@@ -349,7 +350,7 @@ void Bounce( int player )
                 else SurfaceDrawBlob( player, &blobRect, blob, suck, charred[player][x][y] );
                 
                 blobTop += compress;
-                blobRect.top = (short) blobTop;
+                blobRect.top = (short)( blobTop / 100 );
                 blobRect.bottom = blobRect.top + kBlobVertSize;
             }
         }

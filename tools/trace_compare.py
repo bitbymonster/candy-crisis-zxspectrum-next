@@ -29,8 +29,11 @@ def fields(line):
 
 
 def main():
-    a = open(sys.argv[1], encoding="latin-1").read().splitlines()
-    b = open(sys.argv[2], encoding="latin-1").read().splitlines()
+    a = open(sys.argv[1], encoding="latin-1").read().split("\n")
+    b = open(sys.argv[2], encoding="latin-1").read().split("\n")
+    # (split at newlines only: splitlines() also splits at \x85 and \x1c-\x1e, which grid cells
+    # can be; and the files end with a newline)
+    a, b = [x for x in a if x], [x for x in b if x]
     for i, (x, y) in enumerate(zip(a, b)):
         if x == y:
             continue

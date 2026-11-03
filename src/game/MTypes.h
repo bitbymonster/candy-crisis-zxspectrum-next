@@ -6,7 +6,8 @@
 ///  John Stiles, 2002/10/14
 ///
 
-#pragma once
+#ifndef PORT_MTYPES_H /* (port: a guard: sdcc has no #pragma once) */
+#define PORT_MTYPES_H
 
 #include <stdint.h>
 #include <stdbool.h>
@@ -49,3 +50,5 @@ static inline short MinShort(short a, short b) { return a < b ? a : b; }
 static inline short MaxShort(short a, short b) { return a < b ? b : a; }
 static inline int MinInt(int a, int b) { return a < b ? a : b; }
 static inline int MaxInt(int a, int b) { return a < b ? b : a; }
+
+#endif

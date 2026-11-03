@@ -240,7 +240,8 @@ void AIControl( int player )
 
 void ChooseAIDestination( int player )
 {
-	int testX, testR, testX2, testR2, value, bestValue = -9999999;
+	int testX, testR, testX2, testR2;
+	int32_t value, bestValue = -9999999; /* (port: int32_t, as TestAIDestination's scores) */
 	int x, y;
 	int bestX[kGridAcross*4], bestR[kGridAcross*4], currentBest = -1;
 	int rowDifference, totalTries, temp;
@@ -382,9 +383,12 @@ void ChooseAIDestination( int player )
 	destinationR[player] = bestR[currentBest];
 }
 
-int TestAIDestination( int player, int testX, int testR )
+/* (port: the scores in int32_t: they pass 32767, and rensa, ten times larger for each chain, is
+ * multiplied unsigned so that it wraps as the original's 32-bit int does) */
+int32_t TestAIDestination( int player, int testX, int testR )
 {
-	int x, y, height, chains, rensa = 50, result = 0;
+	int x, y, height, chains;
+	int32_t rensa = 50, result = 0;
 
 	for( x=0; x<kGridAcross; x++ )
 	{
@@ -428,7 +432,7 @@ int TestAIDestination( int player, int testX, int testR )
 	}
 	else
 	{
-		while( chains-- ) rensa *= 10;
+		while( chains-- ) rensa = (int32_t)( (uint32_t)rensa * 10 );
 	}
 	
 	result += rensa;
@@ -436,9 +440,10 @@ int TestAIDestination( int player, int testX, int testR )
 	return result;
 }
 
-int ScoreTemporaryGrid( void )
+int32_t ScoreTemporaryGrid( void ) /* (port: int32_t) */
 {
-	int x, y, change, result = 0;
+	int x, y, change;
+	int32_t result = 0;
 	int deductions[kGridAcross][kGridDown] = 
 		{ { 400, 350, 350, 200, 120, 60, 20, 5, 0, 0, 0, 0 },
 		  { 600, 500, 300, 150, 100, 50, 20, 0, 0, 0, 0, 0 },
@@ -557,7 +562,8 @@ void QuickRemove( signed char myGrid[kGridAcross][kGridDown], int x, int y, int 
 
 int BestColor( int player, int blobX, int blobY )
 {
-	int x, y, color, bestColor = kFirstBlob, bestResult = -9999999, rensa, chains, result;
+	int x, y, color, bestColor = kFirstBlob, chains;
+	int32_t bestResult = -9999999, rensa, result; /* (port: int32_t, as TestAIDestination's) */
 //	char C[] = {' ', '*', '@', '.', '=', '+', 'o', 'J'};	
 
 
@@ -577,7 +583,7 @@ int BestColor( int player, int blobX, int blobY )
 		result = ScoreTemporaryGrid( );
 
 		rensa = 1000;
-		while( chains-- ) rensa *= 10;
+		while( chains-- ) rensa = (int32_t)( (uint32_t)rensa * 10 );
 		
 		result += rensa;
 		
