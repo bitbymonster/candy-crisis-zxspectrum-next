@@ -41,10 +41,45 @@ WAVs, about 230K.
 
 ## The screen
 
-320×256, the 640×480 layout at about half size and moved about to suit the layers.  The
-choice that matters most is **the blobs' size**:
+320×256, the 640×480 layout at about half size and moved about to suit the layers.
 
-### Recommended: 16×16 blobs on the tilemap
+### Decided (2026-11-03)
+
+* **16×16 blobs on the tilemap** (below), not 12×12 sprites.
+* **The backdrops letterboxed**: 640×480 to 320×240, with black bands of 8 lines at the top
+  and bottom (lines a television may not show anyway).
+
+### The layout (first sketch)
+
+Everything kept 12 lines or more from the top and bottom, and 8 pixels from the sides.  The
+tilemap is scrolled down 4 lines (NR 0x31) so that its rows fall on the lines below; Layer 2
+is drawn to match.
+
+```
+ x:  8      104         216      312
+ y:  +------+           +------+
+ 12  | gray |  (gray monitor: 96x16, 2 tile rows)
+ 28  +------+  Next Next+------+
+     |      |  [][] [][]|      |   next pieces: 2 blobs each, ~24x56 with the label
+     |board |           |board |
+     | 6x12 |  opponent |      |   opponent 48x48 (3x3 sprites), around y 104-152
+     |cells |  STAGE n  |      |   stage label ~48x16, around y 160
+     |96x192|           |      |
+ 220 +------+           +------+
+ 228 |score |           |score |   score: 96x16, 2 tile rows (a label and 6-7 digits, ~10 wide)
+ 244 +------+           +------+
+```
+
+* The two boards at x 8-103 and 216-311 (tile columns 1-12 and 27-38), y 28-219.  The middle
+  is 112 wide.
+* Vertically 12 + 16 (gray monitor) + 192 (board) + 8 (gap) + 16 (score) + 12 = 256.
+* The score at 16 lines tall leaves no room for the original's 32-line digits: they become
+  16-line digits on the tilemap (from `PICT_203`, or a new font).  If 16 is too cramped, the
+  gray monitor could move beside the board's top instead, giving the score more height.
+* The one-player layout (the original centres the board and puts the next window and the
+  opponent to its left: `level.c` 734-740) gets its own arrangement later.
+
+### Why 16×16 on the tilemap
 
 The 24-pixel blobs at 2/3 size are 16×16: 2×2 tiles of 8×8, and exactly one sprite.
 
@@ -67,7 +102,7 @@ The 24-pixel blobs at 2/3 size are 16×16: 2×2 tiles of 8×8, and exactly one s
 * The status (scores, the gray monitor, "Next", the stage) is tilemap too.
 * The tilemap's 40×32 at 8×8 covers the whole 320×256, the same as Layer 2.
 
-### The alternative: 12×12 blobs on sprites
+### The alternative not taken: 12×12 blobs on sprites
 
 Half size, as the 640→320 scale suggests.  But 12 is not a multiple of 8, so the tilemap can't
 show them: every blob would be a 16×16 sprite (a quarter of each pattern unused), two full
@@ -79,8 +114,8 @@ blobs would also be harder to read, at 12 pixels on a television.
 
 ### The rest
 
-* **Layer 2, 320×256 at 256 colours**: the backdrop (640×480 down to 320×240, the 16 lines
-  left either black or the picture stretched to 256), with the two boards' and the next windows'
+* **Layer 2, 320×256 at 256 colours**: the backdrop (640×480 down to 320×240, black bands of
+  8 lines above and below), with the two boards' and the next windows'
   backgrounds drawn into it.  One picture per level, LZSA2-compressed in the blob as
   rainbowislands' pieces are, unpacked at the level's start.  Behind everything.
 * **The opponent**: 64×64 frames down to 48×48 (3×3 sprites, 8-bit, 2.3K a frame), uploaded to
@@ -180,7 +215,7 @@ backdrop and opponent need to be unpacked.
 
 ## Open questions
 
-* The blobs' size (above): 16×16 on the tilemap is recommended.
-* Whether to keep the backdrops' full height (stretched to 256) or letterbox them.
+* The score's size beneath the board (the layout above): 16 lines, or more by moving the gray
+  monitor.
 * The artwork and music are the copyright of their owners (the GPL covers the code): fine to
   build from a checkout for personal use, but worth checking before distributing a `.nex`.
