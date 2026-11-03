@@ -19,8 +19,8 @@ zcc() {
         --max-allocs-per-node20000 --opt-code-size -I"$here/src/game" -I"$here/tools/reference" "$@"
 }
 # the game's files, compiled again only when changed
-for f in "$here"/src/game/*.c "$here/tools/reference/port_main.c"; do
-    o=$out/obj/$(basename "$f" .c).o
+for f in "$here"/src/game/*.c "$here"/src/game/*.asm "$here/tools/reference/port_main.c"; do
+    o=$out/obj/$(basename "$f" | sed 's/\.[a-z]*$//').o
     if [ ! -f "$o" ] || [ -n "$(find "$f" "$here"/src/game/*.h "$here"/tools/reference/trace.h -newer "$o" 2>/dev/null | head -1)" ]; then
         zcc -c "$f" -o "$o" 2>"$o.log" || { cat "$o.log"; exit 1; }
     fi
