@@ -70,4 +70,24 @@
   simulation (`TestTemporaryGrid`) 765,000 cycles, the scoring (`ScoreTemporaryGrid`) 223,000;
   most of it sdcc's frames for the recursive flood fill (each cluster walked twice from each of
   its cells), 16-bit indices and 2D indexing, and the scoring table copied to the stack at each
-  call.  Next: a faster search with the same results.
+  call.
+
+## 2026-11-03: the computer player's search, faster with the same results
+
+The user: tick-for-tick identity is not required (best effort is enough), but speed-ups with
+the same results are welcome.  So far all are exact (`tools/logic_check.sh`, and the Z80 check on
+the hard levels, which try all 24 placements):
+
+| Step (control.c, control_asm.asm) | Level-11 decision, mid-game board |
+|---|---|
+| as the original | 16-27 million cycles |
+| a padded board (sentinel border, 8-bit indices); each cluster found once a pass | 4.6-5.7 million |
+| the scoring in assembly | 2.6-3.6 million |
+| the chain test in assembly (the board's pages aligned, a cell = page and index) | 1.8-2.2 million |
+| the board copied straight into the padded copy, once a placement | 1.3-1.8 million |
+| no chain test when the pair cannot make anything pop (the board's clusters found once a decision) | 1.0-1.5 million |
+
+A placement is now mostly the scoring (about 32,000 cycles).  A decision still takes 2-3 frames
+at 28MHz: next, either the scoring done incrementally (only the cells near the pair change), or
+the decision spread over a few ticks (allowed: best effort), measured in the real game with its
+music.

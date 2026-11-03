@@ -29,6 +29,13 @@ static unsigned char s_space[3 * 256 + 255];
 signed char *g_ai_board; /* (s_b) */
 #define s_b g_ai_board
 
+/* (port: the board's clusters, for TestAIDestination: each cell's cluster, numbered from 1, and
+ * each cluster's size; worked out by s_clusters for a board, before a decision's placements) */
+static uint8_t s_cluster[PAD_SIZE], s_cluster_size[kGridAcross * kGridDown + 1];
+static uint8_t s_clusters_ready, s_clusters_pop;
+static void s_clusters( signed char board[kGridAcross][kGridDown] );
+static uint8_t s_pops( uint8_t p1, signed char c1, uint8_t p2, signed char c2 );
+
 /* (port: the computer player's board search, below ScoreTemporaryGrid) */
 static void s_load( void );
 static void s_load_board( signed char board[kGridAcross][kGridDown] );
@@ -373,6 +380,8 @@ void ChooseAIDestination( int player )
 	
 	shouldTry[0][leftRotate]			  = false;
 	shouldTry[kGridAcross-1][rightRotate] = false;
+	
+	s_clusters( grid[player] ); /* (port: for TestAIDestination's s_pops) */
 		
 	for( testX = 0; testX < kGridAcross; testX++ )
 	{
@@ -398,6 +407,7 @@ void ChooseAIDestination( int player )
 		}
 	}
 	
+	s_clusters_ready = 0; /* (port) */
 	currentBest = RandomBefore( currentBest + 1 );
 	destinationX[player] = bestX[currentBest];
 	destinationR[player] = bestR[currentBest];
@@ -413,33 +423,51 @@ int32_t TestAIDestination( int player, int testX, int testR )
 	/* (port: the original copies the board into tempGrid, puts the pair there, and runs
 	 * TestTemporaryGrid then ScoreTemporaryGrid on it; here the same on s_b, the board copied
 	 * in once - tempGrid is not read after) */
-	s_load_board( grid[player] );
-		
-	height = GetRowHeight(player, testX);
-	switch( testR ) 
 	{
-		case upRotate:
-			s_b[PAD_AT( testX, height-- )] = colorA[player];
-			if( height >= 0 ) s_b[PAD_AT( testX, height )]   = colorB[player];
-			break;
+		/* (port: where the original puts the pair: cell 1 always, cell 2 unless off the top) */
+		uint8_t p1, p2 = 0;
+		signed char c1, c2 = kEmpty;
 		
-		case downRotate:
-			s_b[PAD_AT( testX, height-- )] = colorB[player];
-			if( height >= 0 ) s_b[PAD_AT( testX, height )]   = colorA[player];
-			break;
+		height = GetRowHeight(player, testX);
+		switch( testR ) 
+		{
+			case upRotate:
+				p1 = PAD_AT( testX, height ); c1 = colorA[player]; height--;
+				if( height >= 0 ) { p2 = PAD_AT( testX, height ); c2 = colorB[player]; }
+				break;
+			
+			case downRotate:
+				p1 = PAD_AT( testX, height ); c1 = colorB[player]; height--;
+				if( height >= 0 ) { p2 = PAD_AT( testX, height ); c2 = colorA[player]; }
+				break;
+			
+			case leftRotate:
+				p1 = PAD_AT( testX, height ); c1 = colorA[player];
+				p2 = PAD_AT( testX-1, GetRowHeight(player,testX-1) ); c2 = colorB[player];
+				break;
+			
+			default: /* (rightRotate) */
+				p1 = PAD_AT( testX, height ); c1 = colorA[player];
+				p2 = PAD_AT( testX+1, GetRowHeight(player,testX+1) ); c2 = colorB[player];
+				break;		
+		}
 		
-		case leftRotate:
-			s_b[PAD_AT( testX, height )]                         = colorA[player];
-			s_b[PAD_AT( testX-1, GetRowHeight(player,testX-1) )] = colorB[player];
-			break;
-		
-		case rightRotate:
-			s_b[PAD_AT( testX, height )]                         = colorA[player];
-			s_b[PAD_AT( testX+1, GetRowHeight(player,testX+1) )] = colorB[player];
-			break;		
+		s_load_board( grid[player] );
+		/* (port: nothing can pop, and the board stays as it is, unless the pair joins a cluster
+		 * of 4 or more: then no chains, without the chain test - see s_pops) */
+		if( s_pops( p1, c1, p2, c2 ) )
+		{
+			s_b[p1] = c1;
+			if( p2 ) s_b[p2] = c2;
+			chains = s_test( );
+		}
+		else
+		{
+			s_b[p1] = c1;
+			if( p2 ) s_b[p2] = c2;
+			chains = 0;
+		}
 	}
-	
-	chains = s_test( );
 	
 	result = s_score( );
 		
@@ -481,6 +509,111 @@ static void s_load_board( signed char board[kGridAcross][kGridDown] )
 	to = &s_b[PAD_AT( 0, 0 )];
 	for( x=0; x<kGridAcross; x++, to += PAD_DOWN )
 		memcpy( to, board[x], kGridDown );
+}
+
+/* The board's clusters (s_cluster, s_cluster_size), s_b left holding the board */
+static void s_clusters( signed char board[kGridAcross][kGridDown] )
+{
+	uint8_t x, y, p, q, top, n, id = 0;
+	signed char c;
+	
+	s_load_board( board );
+	memset( s_cluster, 0, sizeof(s_cluster) );
+	s_clusters_pop = 0;
+	for( x=0; x<kGridAcross; x++ )
+	{
+		p = PAD_AT( x, 0 );
+		for( y=0; y<kGridDown; y++, p++ )
+		{
+			c = s_b[p];
+			if( c < kFirstBlob || c > kLastBlob || s_cluster[p] )
+				continue;
+			id++;
+			s_cluster[p] = id;
+			s_stack[0] = p;
+			top = 1;
+			n = 0;
+			while( top )
+			{
+				q = s_stack[--top];
+				n++;
+				if( s_b[q-1] == c && !s_cluster[q-1] ) { s_cluster[q-1] = id; s_stack[top++] = q-1; }
+				if( s_b[q+1] == c && !s_cluster[q+1] ) { s_cluster[q+1] = id; s_stack[top++] = q+1; }
+				if( s_b[q-PAD_DOWN] == c && !s_cluster[q-PAD_DOWN] ) { s_cluster[q-PAD_DOWN] = id; s_stack[top++] = q-PAD_DOWN; }
+				if( s_b[q+PAD_DOWN] == c && !s_cluster[q+PAD_DOWN] ) { s_cluster[q+PAD_DOWN] = id; s_stack[top++] = q+PAD_DOWN; }
+			}
+			s_cluster_size[id] = n;
+			if( n >= kBlobClusterSize )
+				s_clusters_pop = 1;
+		}
+	}
+	s_clusters_ready = 1;
+}
+
+/* The clusters (by s_cluster) next to cell p of colour c, added to ids[] (n of them so far,
+ * each once): the new n */
+static uint8_t s_next_to( uint8_t p, signed char c, uint8_t *ids, uint8_t n )
+{
+	static const signed char step[4] = { -1, 1, -PAD_DOWN, PAD_DOWN };
+	uint8_t i, j, q, id;
+	for( i=0; i<4; i++ )
+	{
+		q = p + step[i];
+		if( s_b[q] != c || !( id = s_cluster[q] ) )
+			continue;
+		for( j=0; j<n && ids[j]!=id; j++ )
+			;
+		if( j == n )
+			ids[n++] = id;
+	}
+	return n;
+}
+
+/* Whether putting c1 at p1 and c2 at p2 (none if p2 is 0) on the board (s_b, as s_clusters
+ * found it) could make anything pop, so that the chain test is needed: yes if the clusters are
+ * not known, if the board already has one of 4 or more, if a cell put is not empty (a full
+ * column's top), or if a cell put joins clusters to 4 or more (the two cells are one group if
+ * they are of a colour and next to each other or to a cluster in common) */
+static uint8_t s_pops( uint8_t p1, signed char c1, uint8_t p2, signed char c2 )
+{
+	uint8_t ids1[8], ids2[4], n1, n2, i, j, size;
+	if( !s_clusters_ready || s_clusters_pop )
+		return 1;
+	if( s_b[p1] != kEmpty || ( p2 && s_b[p2] != kEmpty ) )
+		return 1;
+	n1 = s_next_to( p1, c1, ids1, 0 );
+	if( !p2 )
+	{
+		size = 1;
+		for( i=0; i<n1; i++ ) size += s_cluster_size[ids1[i]];
+		return size >= kBlobClusterSize;
+	}
+	n2 = s_next_to( p2, c2, ids2, 0 );
+	if( c1 == c2 )
+	{
+		uint8_t together = ( p1 - p2 == 1 || p2 - p1 == 1 || p1 - p2 == PAD_DOWN || p2 - p1 == PAD_DOWN );
+		for( i=0; i<n2 && !together; i++ )
+			for( j=0; j<n1; j++ )
+				if( ids2[i] == ids1[j] ) together = 1;
+		if( together )
+		{
+			for( i=0; i<n2; i++ )
+			{
+				for( j=0; j<n1 && ids1[j]!=ids2[i]; j++ )
+					;
+				if( j == n1 ) ids1[n1++] = ids2[i];
+			}
+			size = 2;
+			for( i=0; i<n1; i++ ) size += s_cluster_size[ids1[i]];
+			return size >= kBlobClusterSize;
+		}
+	}
+	size = 1;
+	for( i=0; i<n1; i++ ) size += s_cluster_size[ids1[i]];
+	if( size >= kBlobClusterSize ) return 1;
+	size = 1;
+	for( i=0; i<n2; i++ ) size += s_cluster_size[ids2[i]];
+	return size >= kBlobClusterSize;
 }
 
 /* tempGrid into s_b */
