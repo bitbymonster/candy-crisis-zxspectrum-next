@@ -1,0 +1,45 @@
+/* What the original's game code takes from SDL, for the port (src/game: the original's files,
+ * kept close to it so that they can be compared; notes/progress.md).
+ *
+ * The original draws into SDL surfaces: a surface "acquired", blobs drawn into it at rects in
+ * its 24-pixel board coordinates, then "released".  Here the surfaces are names only - the
+ * acquire and release calls do nothing - and the drawing functions (SurfaceDrawBlob...) keep
+ * their names and arguments but draw with the Next's layers (draw.c).
+ *
+ * The integer sizes: the original's int is 32 bits, the Z80's 16, so what can pass 32767 is
+ * declared with a type of its own size where the port changed it (each marked "(port: ...)"). */
+#ifndef PORT_H
+#define PORT_H
+
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+
+typedef struct SDL_Surface SDL_Surface; /* (never defined: names only, draw.h) */
+typedef struct SDL_Renderer SDL_Renderer;
+typedef struct SDL_Window SDL_Window;
+typedef struct SDL_Texture SDL_Texture;
+typedef struct SDL_Rect {
+    int x, y, w, h;
+} SDL_Rect;
+
+#include "draw.h"
+
+/* (the surface acquired is the one the drawing functions draw into: draw.h) */
+#define SDLU_AcquireSurface(s) (g_drawSurface = (s))
+#define SDLU_ReleaseSurface(s) ((void)0)
+
+#define SDL_abs(x) abs(x)
+#define SDL_memcpy memcpy
+#define SDL_memset memset
+#define SDL_strlen strlen
+
+/* (port: the flow outside play, the port's own: game.c) the game over screen, the end of the
+ * game (the original's RegisteredVictory) */
+void PortGameOverScreen( void );
+void PortTotalVictory( void );
+
+/* (port) n in decimal at s, terminated: the end (the original uses SDL_snprintf) */
+char *PortFormatInt( char *s, long n );
+
+#endif

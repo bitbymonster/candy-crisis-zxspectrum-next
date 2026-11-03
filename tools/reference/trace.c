@@ -2,10 +2,14 @@
  * (tools/reference/build.py builds the original with this file; the port's host build compiles
  * it too, against the port's own headers, which keep the original's names).
  *
- * trace_start(): CC_TRACE=FILE to write to, CC_TRACE_LEVEL (1) to start at, CC_TRACE_TICKS
+ * trace_open(): CC_TRACE=FILE to write to, CC_TRACE_LEVEL (1) to start at, CC_TRACE_TICKS
  * (20000) to stop after; CC_TRACE_SEED (1) for both players' piece seeds.  The computer plays
- * both sides.  trace_tick() after each pass of the main loop: one line, then the tick counter
- * moves on; the run ends when a round is won or lost, or after the ticks asked for. */
+ * both sides, unless CC_TRACE_MONKEY=SEED: then player 0 is a player, against the computer
+ * (a one-player game), pressing keys at random (trace_keys(), in place of CheckKeys: the
+ * random numbers its own).  trace_tick() after each pass of the main loop: one line, then the
+ * tick counter moves on; the run ends when a round is won or lost, or after the ticks asked
+ * for.  In a line, each player's grids are 13 rows of 6 cells, a character each (death: two hex
+ * digits each). */
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -15,12 +19,17 @@ unsigned int g_trace_ticks;
 int g_trace;
 static FILE *s_out;
 static long s_stop;
+static unsigned long s_monkey; /* (0: none) */
+static int s_held[4];          /* the monkey's keys: ticks left to hold each (left, right, drop, rotate) */
 
 static void s_grid(signed char g[kGridAcross][kGridDown], int bias)
 {
     for (int y = 0; y < kGridDown; y++)
         for (int x = 0; x < kGridAcross; x++)
-            fputc(g[x][y] + bias, s_out);
+            if (bias < 0)
+                fprintf(s_out, "%02x", g[x][y] & 0xff);
+            else
+                fputc(g[x][y] + bias, s_out);
 }
 
 void trace_open(void)
@@ -35,6 +44,36 @@ void trace_open(void)
     }
     g_trace = 1;
     s_stop = getenv("CC_TRACE_TICKS") ? atol(getenv("CC_TRACE_TICKS")) : 20000;
+    s_monkey = getenv("CC_TRACE_MONKEY") ? strtoul(getenv("CC_TRACE_MONKEY"), NULL, 10) : 0;
+}
+
+int trace_monkey(void)
+{
+    return s_monkey != 0;
+}
+
+static int s_monkey_rand(int n)
+{
+    s_monkey = s_monkey * 1103515245UL + 12345UL;
+    return (int)(((s_monkey >> 16) & 0x7fff) * (unsigned long)n >> 15);
+}
+
+/* The monkey's keys for player 0, as CheckKeys counts them (hitKey: the ticks held, 0 if up):
+ * each key, when up, goes down one tick in 12 (rotate, drop) or 20 (left, right), and is held
+ * 1-30 ticks */
+void trace_keys(void)
+{
+    short *keys[4] = { &hitKey[0].left, &hitKey[0].right, &hitKey[0].drop, &hitKey[0].rotate };
+    static const int chance[4] = { 20, 20, 12, 12 };
+    for (int k = 0; k < 4; k++) {
+        if (!s_held[k] && s_monkey_rand(chance[k]) == 0)
+            s_held[k] = 1 + s_monkey_rand(30);
+        if (s_held[k]) {
+            s_held[k]--;
+            (*keys[k])++;
+        } else
+            *keys[k] = 0;
+    }
 }
 
 unsigned int trace_seed(void)
@@ -64,7 +103,7 @@ void trace_tick(void)
         fputc(' ', s_out);
         s_grid(charred[p], 'a');
         fputc(' ', s_out);
-        s_grid(death[p], 'Z');
+        s_grid(death[p], -1);
         fputc(' ', s_out);
         s_grid(glow[p], '0');
     }

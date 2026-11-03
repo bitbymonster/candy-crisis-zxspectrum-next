@@ -1,0 +1,51 @@
+/* The port's display, as the game's code (src/game) calls it: the original's own drawing
+ * functions (gworld.h, blitter.h: SurfaceDrawBlob...) keep their names and arguments, and the
+ * port's draw.c draws them with the Next's layers (video.h); the rest are the port's own, each
+ * standing for a part of an original function that drew one window (marked "(port:" there).
+ *
+ * Coordinates are the original's: 24-pixel blobs, a board 144x312 (6x13, row 0 above the
+ * window), a window's rects from its own top left. */
+#ifndef DRAW_H
+#define DRAW_H
+
+#include "MTypes.h"
+
+/* The surface the original's drawing functions draw into: the one last acquired
+ * (SDLU_AcquireSurface).  The surfaces are names only: pointers to draw.c's tokens. */
+typedef struct SDL_Surface SDL_Surface;
+extern SDL_Surface *g_drawSurface;
+
+/* The score window: the board's top strip, "SCORE" and the score, right aligned */
+void DrawScore( int player, long value );
+
+/* The next window: pair which (0, or 1 while the last is pulled away) at offset down the
+ * window (24-pixel units; kNextHidden for none), blob B above A, each in its frame */
+#define kNextHidden 999
+void DrawNext( int player, int which, int offset, int blobB, int frameB, int blobA, int frameA );
+
+/* The gray monitor: what unallocated grays come to (graymonitor.c's ShowGrayMonitor) */
+void DrawGrayMonitor( int player, int unallocated );
+
+/* The opponent: its pictures (5000 + which, 5100 + which: frames and glow masks); a frame, with
+ * the glows (glowFrame[], panicFrame and character[1]'s colours) if glows */
+void LoadOpponent( int which );
+void DrawOpponent( int frame, int glows );
+
+/* The screen laid out for one board (true) or two; a level's screen (its backgrounds, as
+ * PrepareStageGraphics: type is the character's picture, backgroundID / 100); a picture as a
+ * board's background (picBoard..., + backgroundID: picBoardRight where there is none is the
+ * left's); a digit of the original's on a board (the difficulty choice); the stage window */
+void SetLayout( int onePlayer );
+void LoadStageScreen( int type );
+void DrawBoardPicture( int player, int pictID );
+void DrawBoardDigit( int player, const MRect *myRect, int digit );
+void DrawStageNumber( int level );
+
+/* The texts of a round won, on the board: kind 0 the time (value: seconds), 1 the bonus (value:
+ * points) */
+void DrawWinText( int player, int kind, long value );
+
+/* The chain score floating over a board ("160x4"): its width, in the original's pixels */
+int DrawZapScoreWidth( const char *text );
+
+#endif

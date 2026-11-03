@@ -37,6 +37,11 @@ EDITS = {
          "unsigned int TraceRandomSeed( void ) { return internalRandomSeed; }\n\n"
          "void InitRandom( int inNumPieces )"),
     ],
+    "keyselect.c": [
+        ("void CheckKeys()\n{\n",
+         "extern int g_trace;\nint trace_monkey( void );\nvoid trace_keys( void );\n\n"
+         "void CheckKeys()\n{\n\tif (g_trace) {\n\t\tif (trace_monkey( )) trace_keys( );\n\t\treturn;\n\t}\n"),
+    ],
     "main.c": [
         ("void Initialize(void)\n{\n",
          "void Initialize(void)\n{\n\tif (SDL_getenv(\"CC_RES\")) {\n"
@@ -46,13 +51,13 @@ EDITS = {
          "\tSDL_free(basePath);\n#endif\ndataPathFound:\n"),
         ("\tLoadPrefs( );\n\tReserveMonitor( );\n\tShowTitle( );\n",
          "\tLoadPrefs( );\n\tReserveMonitor( );\n\ttrace_open( );\n"
-         "\tif (g_trace) {\n\t\tRetrieveResources( );\n\t\tInitGame( kAIControl, kAIControl );\n\t\tlevel = trace_level( );\n"
+         "\tif (g_trace) {\n\t\tRetrieveResources( );\n\t\tInitGame( trace_monkey( )? kPlayerControl: kAIControl, kAIControl );\n\t\tlevel = trace_level( );\n"
          "\t\tBeginRound( true );\n\t\tshowStartMenu = false;\n\t} else\n\tShowTitle( );\n"),
         ("        UpdateSound( );\n        DoFullRepaint = NoPaint;\n",
          "        UpdateSound( );\n        if (g_trace) trace_tick( );\n        DoFullRepaint = NoPaint;\n"),
         ('#include "main.h"\n',
          '#include "main.h"\n\nextern int g_trace;\nvoid trace_open( void );\n'
-         'int trace_level( void );\nvoid trace_tick( void );\n'),
+         'int trace_level( void );\nvoid trace_tick( void );\nint trace_monkey( void );\n'),
     ],
 }
 

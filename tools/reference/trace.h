@@ -18,6 +18,8 @@ extern int g_trace;
 void trace_open(void);
 unsigned int trace_seed(void);
 int trace_level(void);
+int trace_monkey(void);  /* player 0 a player, pressing keys at random */
+void trace_keys(void);   /* (in place of CheckKeys, with the monkey) */
 void trace_tick(void);
 unsigned int TraceRandomSeed(void); /* random.c's internalRandomSeed */
 extern unsigned int randomSeed[2];   /* (random.c's, in no header) */
