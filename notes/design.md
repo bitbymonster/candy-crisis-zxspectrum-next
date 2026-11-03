@@ -1,0 +1,186 @@
+# The plan
+
+From a survey of the original (Iliyas Jorio's source port, at
+`~/Developer/opensource/CandyCrisis`) and of what rainbowislands and s3mplay already do on the
+Next.  Figures marked *to measure* are estimates until measured.
+
+## What the original is
+
+* About 11,000 lines of C, all one thread, SDL3 underneath.  `MTickCount()` counts 60ths of a
+  second, which is the Next's frame at 60Hz.
+* The game is two 6×13 grids (`grid`, `suction`, `charred`, `glow` per cell: `main.h`), the
+  falling pair, the gray (garbage) blobs, bombs (`grenade`), chains and scores.  The computer
+  player is `control.c` (629 lines); the rules and the per-player state machine are
+  `players.c`, `level.c`, `zap.c`, `grays.c`, `score.c`, `random.c`.
+* Floating point is only in cosmetics (fades, the pause screen's rainbow text, the opponent's
+  glow table, `tweak.c`'s rotation offsets): all can be tables made at build time.
+* The random numbers are an LCG (`internalRandom`), and `RandomRange` comes to
+  `(r * n) >> 15` exactly, so the Next can reproduce the original's sequences bit for bit.
+  Each player has their own seed, set from `SDL_GetTicks()` (to be fixed for tests).
+* Graphics are drawn by `blitter.c` / `gworld.c` with alpha, masks and weighted blends at
+  640×480.  None of that ports: the Next's version is new code.
+
+### Resources (`CandyCrisisResources/`)
+
+| Pictures | Size | What |
+|---|---|---|
+| `PICT_1x01` (13 levels) | 640×480 | backdrop |
+| `PICT_1x00`, `1x04` (`1x05`) | 144×288 | a player's board (left, right) |
+| `PICT_1x02` | 32×72 | the "next" window |
+| `PICT_200`-`202` | 672×264 | blobs: 28 frames × 11 rows (7 colours, then bombs, grays, sun), mask, charring mask |
+| `PICT_203`/`204` | 656×32 | score digits and mask |
+| `PICT_205`/`206` | 72×1008 | the bomb's blast, 14 frames of 72×72 |
+| `PICT_250`-`260` | | fonts (proportional strips) |
+| `PICT_300`-`310` | 640×480/730 | title, game start / over, victory pictures |
+| `PICT_500`-`502` | 246×111 | logo |
+| `PICT_50xx`, `51xx` | 960×64, 960×192 | each opponent: 15 frames of 64×64, and masks |
+
+Music: 15 songs, 10 S3M and 5 MOD (Protracker `M.K.`), 105K to 551K each, 4.4MB in all.
+Channels: 6 to 16, and one (`mod_129`, *3rd Impulse*) with 32 enabled.  Effects: 17 short
+WAVs, about 230K.
+
+## The screen
+
+320×256, the 640×480 layout at about half size and moved about to suit the layers.  The
+choice that matters most is **the blobs' size**:
+
+### Recommended: 16×16 blobs on the tilemap
+
+The 24-pixel blobs at 2/3 size are 16×16: 2×2 tiles of 8×8, and exactly one sprite.
+
+* A board is 6×12 visible cells: 96×192.  Two boards are 192 wide, leaving 128 for the
+  middle (the next pieces, the opponent, the stage).  Height: the gray monitor (16) above, the
+  board (192), the score (16) below, with gaps: about 232 of 256.
+* **Settled blobs are tiles.**  The 40×32 tilemap (4-bit tiles, 512 of them, each entry with a
+  4-bit palette offset) holds every blob that is still: the shape (its suction to its
+  neighbours, its animation frame) is the tile pattern, drawn once in shades, and **the colour is
+  the palette offset**.  A blob costs four tilemap writes when it changes, nothing while it
+  doesn't.  28 blob frames × 4 tiles = 112 tiles, plus the grays, bombs, charring, the digits
+  and the text: well inside 512.
+* **Moving things are sprites**: the falling pair, blobs falling after a pop, the chunks of a
+  popped blob, the bomb's blast, the floating chain score ("160x4").  Also 4-bit 16×16 with a
+  palette offset, the same patterns as the tiles' blobs.
+* Sprite count: only things in flight.  The worst ordinary case is a big pop, each blob
+  breaking into 4 chunks for 20 frames (`zap.c`, `kBlobClusterSize`): 20 blobs popped on one
+  board is 80.  If both boards pop big at once, or a whole board falls, the chunks can be thinned
+  (2 per blob), and no multiplexing is needed.
+* The status (scores, the gray monitor, "Next", the stage) is tilemap too.
+* The tilemap's 40×32 at 8×8 covers the whole 320×256, the same as Layer 2.
+
+### The alternative: 12×12 blobs on sprites
+
+Half size, as the 640→320 scale suggests.  But 12 is not a multiple of 8, so the tilemap can't
+show them: every blob would be a 16×16 sprite (a quarter of each pattern unused), two full
+boards are 144 blobs plus everything in flight, over the 128 sprites, so the sprites must be
+multiplexed by line interrupts every frame.  The board's 12-pixel rows make that possible
+(a board row's sprites are free once its 12 lines are drawn), but it costs CPU time every
+frame, which the music needs (below), and the chunks flying across rows complicate it.  The
+blobs would also be harder to read, at 12 pixels on a television.
+
+### The rest
+
+* **Layer 2, 320×256 at 256 colours**: the backdrop (640×480 down to 320×240, the 16 lines
+  left either black or the picture stretched to 256), with the two boards' and the next windows'
+  backgrounds drawn into it.  One picture per level, LZSA2-compressed in the blob as
+  rainbowislands' pieces are, unpacked at the level's start.  Behind everything.
+* **The opponent**: 64×64 frames down to 48×48 (3×3 sprites, 8-bit, 2.3K a frame), uploaded to
+  their patterns by DMA when the frame changes (every few frames).  Or drawn into Layer 2 by
+  DMA, since it's a rectangle: whichever leaves the palettes easier.
+* **Palettes**: Layer 2's from the backdrop (256 chosen, rainbowislands'
+  `tools/next_image.py`); the tilemap's and the sprites' share the blobs' ramps (7 colours, 16
+  entries each), with the opponent's colours in the sprites' upper half.
+* The title and victory pictures: full-screen Layer 2, compressed, as the backdrops.
+* Layer order S-U-L or U-S-L (the moving sprites over the settled tiles, Layer 2 at the back).
+
+## Music and sound
+
+* **The player is s3mplay's** (the st3play replayer and the copper DAC mixer), which already
+  plays all ten S3Ms bit-exactly at 50Hz and 60Hz in JNext.  The game becomes the program
+  around it.
+* **The MODs are converted to S3M at build time** (a Python tool), so there is one replayer.
+* **CPU:** the mixer is 93 cycles a sample per channel, 184 samples a frame at 60Hz: about 17K
+  cycles a channel a frame, so a 16-channel song with everything playing takes over half of the
+  ~480K frame.  *To measure*: each song's peak (s3mplay's Mix figure).  The game itself is light
+  (a few hundred cells and a short computer player), and can run its logic at 30Hz if it must,
+  but the computer player's search may need spreading over frames.
+* **Speeding up** (`FastMusic`, ×1.3 when a board is nearly full) is a tempo factor in the
+  replayer.
+* **Sound effects**: the 17 WAVs as one more channel (or two) in the same mixer, at a cost only
+  while one plays.
+* **Memory**: s3mplay maps its volume tables at 0x0000-0x3fff while mixing, and has its own
+  memory map (`src/next_mem.h` there).  The game's code must live around that: in
+  0x4000-0xbfff and banks.  The biggest part of the integration.
+* **Where the songs live**: in the one `.nex`, after the banks NextZXOS loads.  As in
+  rainbowislands, the `.nex` loads itself with a small stub (`nex_link.py`, `nex_stub.asm`,
+  V1.2 header byte 140: the file left open, its handle in C); here the stub keeps the file open
+  instead of closing it, and the game reads a song with esxDOS `F_SEEK`/`F_READ` into its pages
+  when a level starts (the same `RST 8` calls rainbowislands' `config.c` makes).  The original
+  plays one song per level, so a load between levels is natural.  *To measure*: load time on a
+  real Next (half a megabyte).
+* **A 2MB Next**: the largest song is 551K, which s3mplay says is past what a 1MB Next can hold
+  beside the game.
+
+## What ports, and what is new
+
+* **Ported closely**: the rules and state machines (`players.c`, `level.c` minus drawing,
+  `zap.c` and `grays.c` logic, `score.c` values, `random.c`), the computer player
+  (`control.c`), the level and difficulty tables, the tutorial's script (`tutorial.c`).
+* **New**: everything that draws (the tilemap and sprite layer replacing `blitter.c`,
+  `gworld.c`, `graphics.c`, `SDLU.c`, the fonts), input (keys, joysticks: rainbowislands'
+  `keys.c` and its controls menu), the menus and dialogs (`pause.c`), the high-score entry, the
+  settings file, and the sound glue.
+* Drawing calls in the logic (`SurfaceDrawBlob`, `CleanSpriteArea`...) become calls into the
+  new layer, keeping the logic files' shape so they can be compared with the original.
+
+## Memory (first sketch)
+
+| Where | What |
+|---|---|
+| 0x0000-0x3fff | s3mplay's volume tables while mixing; otherwise a data window |
+| 0x4000-0x5fff | s3mplay's tables, accumulators, IM 2 vectors, stack |
+| 0x6000-0xbfff | the player, the game's code and data |
+| 0xc000-0xffff | banked code and far data |
+| banks | the current song (up to ~70 8K pages), the current level's picture, the blob patterns, fonts, the opponent's frames, the effects, the title pictures (compressed) |
+
+Pictures and fonts compressed: 13 backdrops at 75K each raw.  Only the current level's
+backdrop and opponent need to be unpacked.
+
+## How it is checked (from rainbowislands)
+
+* **A host build** (SDL3) of the same C, with a software model of the Next's layers (as
+  rainbowislands' `video_sdl.c`), for debugging and for replays.
+* **The reference is the original game itself**, which builds from its checkout (CMake +
+  SDL3).  A small patch there (kept here, in `tools/`) fixes the seeds, plays a recorded input
+  script, and writes the game's state (both grids, the pieces, scores, the computer player's
+  choice) every tick.  The host build replays the same input and compares tick by tick: the
+  equivalent of rainbowislands' MAME capture and replay.  The computer player against itself
+  makes long tests with no input at all.
+* **Determinism**: no input while replaying or taking screenshots; the seeds fixed; the
+  logic stepped at a fixed 60 a second at both refresh rates (rainbowislands' CTC timing at
+  50Hz).
+* **On the Next, JNext headless**: scripts, screenshots at given frames compared with
+  reference pictures, `--esxdos-stub-root` to serve the settings file.  An autoplay build (the
+  computer on both sides) for a regression picture, as rainbowislands' `tools/regress.sh`.
+* **The sound**: s3mplay's `next_test.sh` (every DAC byte against the host mixer) stays usable
+  on the game's build.
+
+## Milestones
+
+1. **Build skeleton**: meson, z88dk, the host build, the asset converter (reading
+   `CandyCrisisResources/`), `nex_link.py` with a loading screen; a `.nex` that shows one level's
+   screen (Layer 2 backdrop, tilemap blobs, palettes).  Checked by JNext screenshot.
+2. **Measure the music** in s3mplay: each song's peak Mix, at 50Hz and 60Hz; and MOD→S3M.  This
+   decides whether the game logic needs care for time.
+3. **The logic, on the host**: one player against the computer, checked tick by tick against
+   the original's traces.
+4. **The Next build plays**: sprites for what moves, the chunks and blasts, input.
+5. **Music in the game**: s3mplay integrated, songs read from the open `.nex` per level.
+6. **The rest**: sound effects, the opponents' faces, title, menus, tutorial, high scores,
+   victory pictures, settings file, two players.
+
+## Open questions
+
+* The blobs' size (above): 16×16 on the tilemap is recommended.
+* Whether to keep the backdrops' full height (stretched to 256) or letterbox them.
+* The artwork and music are the copyright of their owners (the GPL covers the code): fine to
+  build from a checkout for personal use, but worth checking before distributing a `.nex`.

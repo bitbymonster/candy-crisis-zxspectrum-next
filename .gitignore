@@ -1,0 +1,15 @@
+# The game's artwork and music are not committed: they are converted at build time from a
+# Candy Crisis checkout (README.md "Requirements")
+CandyCrisisResources/
+# Anything derived from them is regenerated at build time
+gen/
+builddir*/
+build/
+*.nex
+*.map
+.DS_Store
+__pycache__/
+.venv/
+# Claude Code: per-session and personal files (shared settings in .claude/ are kept)
+.claude/scheduled_tasks.lock
+.claude/settings.local.json
