@@ -127,7 +127,7 @@ music.
   as everything the original draws on the sprite surface it draws again each tick, and
   `CleanChunks` does nothing).
 * Changes from the original, for the Z80: two chunks a popped blob, not six (zap.c: the time,
-  and the sprites).  The coordinates' two thirds as x 85 / 128 (no division).
+  and the sprites).  (The coordinates' two thirds as x 85 / 128: wrong, see below.)
 * A bounce or a losing board, where the original draws the board's picture on the sprite surface
   and the column's blobs again over it: those blobs as tiles, snapped to the grid.
 * The memory: -SO2 made the code bigger, so the code at 0xc000 is now switched: bank 22
@@ -157,4 +157,18 @@ music.
 * Checked: `tools/screen_check.py` 0 pixels different at ticks 156, 952, 1410; in JNext the face
   changes as the original's `UpdateOpponent` says (a glance, the blink's three frames 3 ticks
   apart).
+
+## 2026-11-04: blobs shown by halves, put right
+
+* On the Next (and, unnoticed, in the host build) a settled blob often showed only its top half.
+  Not sdcc's code (`video_tile`, `s_frame_tiles`, `s_clear_tiles` read and right): the two
+  thirds of the coordinates as x 85 / 128 is 1/384 short, so from the ninth cell down a rect's
+  top was a pixel high, and clearing the tiles under a blob took the row above too - the bottom
+  half of the blob just drawn there.
+* Now floor(2v / 3) exactly, as the original: `src/draw_asm.asm` on the Next (the Z80N's `mul`,
+  no division; checked against floor(2v / 3) for every v from -768 to 767), plain C on the host.
+* `$CC_CHECK_TILES` in the host build: each frame, every blob's or gray's top half on the boards
+  with its bottom half beneath it, else (for 60 frames) the frame and place are reported.
+* Checked: before, every seed tried failed it at frame 703; after, seeds 1-8 run 20000 frames
+  without a report; `tools/screen_check.py` 0 pixels different at ticks 653, 1410, 2800.
 

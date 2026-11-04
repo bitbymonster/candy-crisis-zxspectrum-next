@@ -117,7 +117,7 @@ if zcc.found()
                 (n in next_bank and next_bank[n] in far_page ? ['-DFAR_BANKED', '-DFAR_' + n] : []),
     )
   endforeach
-  next_asm = files('src/unlzsa2.asm', 'src/game/control_asm.asm', 'src/far_call.asm')
+  next_asm = files('src/unlzsa2.asm', 'src/draw_asm.asm', 'src/game/control_asm.asm', 'src/far_call.asm')
 
   next_link = [
     'env', 'ZCCCFG=' + z88dk_path / 'lib/config',

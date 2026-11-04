@@ -2,7 +2,9 @@
  * video_next.c sets them up, drawn into an SDL3 window three times the size.
  *
  * $CC_SCREENSHOT=file.bmp (with $CC_SCREENSHOT_FRAME=n, default 1): the picture at frame n
- * written to the file, then the program ends; the window is hidden meanwhile. */
+ * written to the file, then the program ends; the window is hidden meanwhile, and the frames
+ * not held to 60 a second.  $CC_CHECK_TILES: every blob's top half on the boards checked for
+ * its bottom half beneath it (s_check_tiles). */
 #include "video.h"
 
 #include <SDL3/SDL.h>
@@ -161,9 +163,33 @@ static void s_render(void)
     }
 }
 
+/* $CC_CHECK_TILES (with $CC_SCREENSHOT for the frame to stop at): each frame, every blob's or
+ * gray's top half on the boards with its bottom half beneath; one left without for 60 frames
+ * (longer than any animation) is reported, and the program ends */
+static void s_check_tiles(void)
+{
+    static uint8_t bad[TILEMAP_ROWS][TILEMAP_COLS];
+    for (int r = 5; r < 28; r++)
+        for (int c = 1; c < 39; c++) {
+            int t = s_map[r][c] & 511, b = s_map[r + 1][c] & 511;
+            int top = t >= TILE_BLOB && t < TILE_DIGIT && (t - TILE_BLOB) % 4 < 2;
+            if (!top || b == t + 2) {
+                bad[r][c] = 0;
+            } else if (++bad[r][c] == 60) {
+                printf("frame %ld: tile %d at column %d row %d, %d below it\n", s_frame, t, c, r, b);
+                exit(2);
+            }
+        }
+}
+
 int video_frame(void)
 {
     SDL_Event ev;
+    static int check = -1;
+    if (check < 0)
+        check = getenv("CC_CHECK_TILES") != NULL;
+    if (check)
+        s_check_tiles();
     while (SDL_PollEvent(&ev))
         if (ev.type == SDL_EVENT_QUIT)
             return 1;
@@ -182,7 +208,8 @@ int video_frame(void)
     SDL_UpdateTexture(s_tex, NULL, s_pixels, W * 4);
     SDL_RenderTexture(s_ren, s_tex, NULL, NULL);
     SDL_RenderPresent(s_ren);
-    SDL_Delay(16);
+    if (!s_shot)
+        SDL_Delay(16);
     return 0;
 }
 

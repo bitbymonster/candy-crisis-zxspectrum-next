@@ -63,18 +63,28 @@ void DrawRelease( void )
 
 /* ---- coordinates ---- */
 
+/* floor(2v / 3), as the original's v * 2 / 3 (left >= 0) and its rounding down of a negative top;
+ * on the Next without a division (draw_asm.asm) */
+#ifdef __SDCC
+int16_t two_thirds( int16_t v ) __z88dk_fastcall;
+#else
+static int16_t two_thirds( int16_t v )
+{
+	int16_t w = v * 2;
+	return w >= 0 ? w / 3 : ( w - 2 ) / 3;
+}
+#endif
+
 /* A rect's top left, in the screen's pixels, for player p's board (row 0 of the grid is above
  * the board) */
-/* (two thirds as x 85 / 128, in 16 bits and without a division: a pixel out at most over the
- * boards and beyond, the cells exact) */
 static int16_t s_x( uint8_t p, int16_t left )
 {
-	return s_board_x[p] + ( ( left * 85 + 64 ) >> 7 );
+	return s_board_x[p] + two_thirds( left );
 }
 
 static int16_t s_y( int16_t top )
 {
-	return BOARD0_Y + ( ( ( top - kBlobVertSize ) * 85 + 64 ) >> 7 );
+	return BOARD0_Y + two_thirds( top - kBlobVertSize );
 }
 
 /* The player whose board a surface is, or -1 */
