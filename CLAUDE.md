@@ -64,6 +64,9 @@ code rather than writing new ones, and keep a note here of anything that differs
   --delayed-screenshot-frames N`, under a timeout (`perl -e 'alarm 120; exec @ARGV'`): JNext
   never exits by itself unless the script says `exit 0`.
 * The `.nex` takes ~500 frames to load: screenshots before that show nothing.
+* `--delayed-screenshot-frames N` does not count the same frames as a script's `FRAME`: to see
+  the state a script logs, take the picture in the script (`screenshot "/abs/path.png"`), and
+  `exit 0` some frames later (exiting in the same frame leaves no file, or last run's).
 * JNext keeps the last run's refresh rate (`~/.jnext/warm-start`), and follows only the
   program's own write to NR 0x05: a test must set the rate it wants.
 * `--esxdos-stub-root DIR` serves a host folder to the `.nex`'s esxDOS calls (the settings
@@ -77,6 +80,7 @@ code rather than writing new ones, and keep a note here of anything that differs
 * An apostrophe in an `__asm` block's comment, or `ex af,af'` in a `.c` file, breaks the
   preprocessor further down: reword, or put the code in `.asm`.
 * Calling a `_banked` function without a declaration gives "error 101: too many parameters".
+* Compile with -SO2: -SO3 miscompiled `players.c` (the blobs' joins all 0).
 * sdcc has miscompiled simple C (signed 8-bit loops among others).  If something impossible
   happens, read the generated code (`zcc ... -S`).
 * `int` is 16 bits: watch every intermediate value.  `uint32_t` arithmetic is library calls.

@@ -17,10 +17,15 @@
 #include <arch/zxn.h>
 #include "next_mem.h"
 #else
+#include <stdlib.h>
 #include <time.h>
 #endif
 
-void DrawSprites( void ); /* (draw.c) */
+void DrawSprites( void );   /* (draw.c) */
+void DrawBeginTick( void ); /* (draw.c) */
+#ifdef __Z88DK_ZXNEXT__
+extern uint8_t far_page;
+#endif
 
 /* (the flow outside play, the port's own, later: src/game/port.h) */
 void PortGameOverScreen( void )
@@ -41,6 +46,7 @@ int main( void )
 	ZXN_NEXTREGA( 0x53, CODE_MID_PAGE + 1 );
 	ZXN_NEXTREGA( 0x56, CODE_HIGH_PAGE );
 	ZXN_NEXTREGA( 0x57, CODE_HIGH_PAGE + 1 );
+	far_page = CODE_HIGH_PAGE; /* (the switchable banks' calls: far_call.asm) */
 #endif
 	video_init( );
 	if( pack_init( ) )
@@ -49,7 +55,8 @@ int main( void )
 #ifdef __Z88DK_ZXNEXT__
 	g_port_seed = ZXN_READ_REG( 0x1f ) * 257UL + 1; /* (the raster line, as things have taken) */
 #else
-	g_port_seed = (uint32_t)time( NULL );
+	/* ($CC_SEED: the seed the Next took, for tools/screen_check.py) */
+	g_port_seed = getenv( "CC_SEED" ) ? (uint32_t)strtoul( getenv( "CC_SEED" ), NULL, 0 ) : (uint32_t)time( NULL );
 #endif
 	GameInit( );
 	for( ;; )
@@ -60,6 +67,7 @@ int main( void )
 		BeginRound( true );
 		while( !showStartMenu )
 		{
+			DrawBeginTick( );
 			GameTick( );
 			DrawSprites( );
 			if( video_frame( ) )

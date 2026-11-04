@@ -19,6 +19,7 @@
 #define SCALE 3
 
 static uint8_t s_l2[W * H];          /* by columns, as the Next's: x * 256 + y */
+static uint8_t s_opp[OPP_FRAMES][OPPONENT_W * OPPONENT_H]; /* the opponent's faces, by columns */
 static uint32_t s_l2_pal[256];       /* as 0xRRGGBB */
 static uint8_t s_l2_pal8[256];       /* (the top 8 bits, for the transparent colour) */
 static uint32_t s_tile_pal[256];   /* (the sprites' palette is the same: video_load_tiles) */
@@ -74,7 +75,19 @@ void video_load_screen(uint32_t asset)
         pack_read(piece, (uint16_t)(len[0] | len[1] << 8));
         lzsa2_unpack(piece, s_l2 + i * 8192);
     }
+    for (int i = 0; i < OPP_FRAMES; i += OPP_PIECE) {
+        uint8_t len[2];
+        pack_read(len, 2);
+        pack_read(piece, (uint16_t)(len[0] | len[1] << 8));
+        lzsa2_unpack(piece, s_opp[i]);
+    }
     s_palette(s_l2_pal, s_l2_pal8, 0, pal, 256);
+}
+
+void video_opponent(uint8_t frame)
+{
+    for (int x = 0; x < OPPONENT_W; x++)
+        memcpy(s_l2 + (OPPONENT_X + x) * 256 + OPPONENT_Y, s_opp[frame] + x * OPPONENT_H, OPPONENT_H);
 }
 
 void video_load_tiles(void)
@@ -172,3 +185,4 @@ int video_frame(void)
     SDL_Delay(16);
     return 0;
 }
+

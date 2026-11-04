@@ -11,6 +11,8 @@ SDL_Surface *playerSpriteSurface[2] = { (SDL_Surface *)&s_tokens[2], (SDL_Surfac
 SDL_Surface *blastSurface = (SDL_Surface *)&s_tokens[4];
 SDL_Surface *blastMaskSurface = (SDL_Surface *)&s_tokens[5];
 
+void DrawAcquire( SDL_Surface *s ) { g_drawSurface = s; }
+void DrawRelease( void ) {}
 void SurfaceDrawBoard( int player, const MRect *myRect ) { (void)player; (void)myRect; }
 void SurfaceDrawShadow( const MRect *myRect, int blob, int state ) { (void)myRect; (void)blob; (void)state; }
 void SurfaceDrawAlpha( const MRect *myRect, int blob, int mask, int state ) { (void)myRect; (void)blob; (void)mask; (void)state; }

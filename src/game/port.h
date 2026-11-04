@@ -27,9 +27,10 @@ typedef struct SDL_Rect {
 
 #include "draw.h"
 
-/* (the surface acquired is the one the drawing functions draw into: draw.h) */
-#define SDLU_AcquireSurface(s) (g_drawSurface = (s))
-#define SDLU_ReleaseSurface(s) ((void)0)
+/* (the surface acquired is the one the drawing functions draw into, until released, when the
+ * one acquired before is again, as the original's SDLU keeps them: draw.h) */
+#define SDLU_AcquireSurface(s) DrawAcquire(s)
+#define SDLU_ReleaseSurface(s) DrawRelease()
 
 #define SDL_abs(x) abs(x)
 #define SDL_memcpy memcpy

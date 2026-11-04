@@ -61,25 +61,47 @@ if zcc.found()
              '@DEPFILE@', '@OUTPUT@', '@INPUT@',
              '-D__Z88DK_ZXNEXT__', '-I' + meson.current_source_dir() / 'src',
              '-I' + meson.current_build_dir()]
-  # The game's code is more than main memory holds: its files' code in bank 20 (linked at
-  # 0x0000), bank 21 (0x4000) and bank 22 (0xc000), all mapped there by main() and kept
-  # (src/next_mem.h); main memory is 0x8000-0xbfff
+  # The game's code is more than main memory holds (src/next_mem.h): its files' code in bank 20
+  # (linked at 0x0000) and bank 21 (0x4000), mapped there by main() and kept; and in the
+  # switchable banks 22 and 23 (both at 0xc000), each mapped while its code runs, through stubs
+  # (tools/far_stubs.py, src/far_call.asm).  Main memory is 0x8000-0xbfff.  A bank's constants
+  # are with its code, but for score.c's (its digits' list, read by draw.c whatever is mapped)
   next_bank = {
     'players' : 'BANK_20', 'moving' : 'BANK_20', 'graphics' : 'BANK_20', 'graymonitor' : 'BANK_20',
+    'MTypes' : 'BANK_20',
     'zap' : 'BANK_21', 'grays' : 'BANK_21', 'next' : 'BANK_21', 'opponent' : 'BANK_21',
-    'score' : 'BANK_22',
-    'control' : 'BANK_22', 'level' : 'BANK_22', 'victory' : 'BANK_22', 'tweak' : 'BANK_22',
-    'random' : 'BANK_22', 'MTypes' : 'BANK_20',
+    'control' : 'BANK_22', 'tweak' : 'BANK_22', 'random' : 'BANK_22', 'score' : 'BANK_22',
+    'level' : 'BANK_23', 'victory' : 'BANK_23', 'hiscore' : 'BANK_23',
+    'video_load_next' : 'BANK_23',
   }
+  next_platform = ['video_next', 'video_load_next', 'pack_next', 'input_next'] # (in src/)
+  far_page = { 'BANK_22' : '44', 'BANK_23' : '46' }
+  far_files = []
+  foreach n, b : next_bank
+    if b in far_page
+      far_files += [far_page[b] + ':' + meson.current_source_dir() /
+                    (n in next_platform ? 'src' : 'src/game') / n + '.c']
+    endif
+  endforeach
+  far = custom_target('far_stubs',
+    output : ['far_names.h', 'far_stubs.asm'],
+    input : files('tools/far_stubs.py'),
+    command : [python, '@INPUT@', '@OUTDIR@'] + far_files,
+    depend_files : files('src/game/control.c', 'src/game/tweak.c', 'src/game/random.c',
+                         'src/game/score.c', 'src/game/level.c', 'src/game/victory.c',
+                         'src/game/hiscore.c', 'src/video_load_next.c'),
+  )
   next_objs = []
-  foreach n : common + ['video_next', 'pack_next', 'input_next']
+  foreach n : common + next_platform
     next_objs += custom_target('next_' + n,
       input : 'src' / n + '.c',
       output : n + '.o',
       depfile : n + '.d',
-      depends : assets, # (assets.h, before the first build has dependencies)
+      depends : [assets, far], # (assets.h, before the first build has dependencies)
       depend_files : next_cc_script,
-      command : next_cc + ['-I' + meson.current_source_dir() / 'src/game'],
+      command : next_cc + ['-I' + meson.current_source_dir() / 'src/game'] +
+                (n in next_bank ? ['--codeseg=' + next_bank[n], '--constseg=' + next_bank[n]] : []) +
+                (n in next_bank and next_bank[n] in far_page ? ['-DFAR_BANKED', '-DFAR_' + n] : []),
     )
   endforeach
   foreach n : game
@@ -87,13 +109,15 @@ if zcc.found()
       input : 'src/game' / n + '.c',
       output : 'game_' + n + '.o',
       depfile : 'game_' + n + '.d',
-      depends : assets,
+      depends : [assets, far],
       depend_files : next_cc_script,
       command : next_cc + ['-I' + meson.current_source_dir() / 'src/game'] +
-                (n in next_bank ? ['--codeseg=' + next_bank[n], '--constseg=' + next_bank[n]] : []),
+                (n in next_bank ? ['--codeseg=' + next_bank[n]] : []) +
+                (n in next_bank and n != 'score' ? ['--constseg=' + next_bank[n]] : []) +
+                (n in next_bank and next_bank[n] in far_page ? ['-DFAR_BANKED', '-DFAR_' + n] : []),
     )
   endforeach
-  next_asm = files('src/unlzsa2.asm', 'src/game/control_asm.asm')
+  next_asm = files('src/unlzsa2.asm', 'src/game/control_asm.asm', 'src/far_call.asm')
 
   next_link = [
     'env', 'ZCCCFG=' + z88dk_path / 'lib/config',
@@ -104,6 +128,7 @@ if zcc.found()
     '-pragma-define:CRT_ORG_BANK_20=0x0000',
     '-pragma-define:CRT_ORG_BANK_21=0x4000',
     '-pragma-define:CRT_ORG_BANK_22=0xc000',
+    '-pragma-define:CRT_ORG_BANK_23=0xc000',
     '-pragma-define:REGISTER_SP=0xbfe0', # below the IM 2 vectors (video_next.c)
     '-pragma-define:CLIB_MALLOC_HEAP_SIZE=0',
     '-pragma-define:CLIB_STDIO_HEAP_SIZE=0',
@@ -114,7 +139,7 @@ if zcc.found()
   # loading screen and loads the game from the file, leaving it open; the data pack after)
   nex = custom_target('cc_next',
     output : ['cc_next.nex'],
-    input : next_objs + next_asm,
+    input : next_objs + next_asm + [far[1]],
     depends : assets,
     depend_files : ['tools/nex_link.py', 'tools/nex_stub.asm'],
     command : [python, meson.current_source_dir() / 'tools/nex_link.py', '@OUTPUT@',

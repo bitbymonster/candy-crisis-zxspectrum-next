@@ -13,6 +13,8 @@
 /* The surface the original's drawing functions draw into: the one last acquired
  * (SDLU_AcquireSurface).  The surfaces are names only: pointers to draw.c's tokens. */
 extern struct SDL_Surface *g_drawSurface; /* (port.h's SDL_Surface: sdcc takes no typedef twice) */
+void DrawAcquire( struct SDL_Surface *s ); /* (SDLU_AcquireSurface: s drawn into, until...) */
+void DrawRelease( void );                  /* (SDLU_ReleaseSurface: the one before again) */
 
 /* What was drawn into a board's sprite surface (playerSpriteSurface) within rect, gone: the
  * original's CleanSpriteArea, which copies the board's picture over that surface there */

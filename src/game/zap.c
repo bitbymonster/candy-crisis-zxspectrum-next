@@ -482,6 +482,12 @@ void CleanChunks( int player, int x, int y, int level, int style )
 	int count, color, type;
 	MRect chunkRect;
 	
+	/* (port: the original erases the chunks drawn the tick before, and where they will be drawn
+	 * now; the port's sprite lists are begun again each tick (draw.c), so there is nothing to
+	 * erase - and finding the places takes long on the Z80) */
+	(void)count; (void)color; (void)type; (void)chunkRect; (void)player; (void)x; (void)y; (void)level; (void)style;
+	return;
+	
     SDLU_AcquireSurface( playerSpriteSurface[player] );
 		
     for( count=-3; count<=3; count++ )
@@ -514,7 +520,9 @@ void DrawChunks( int player, int x, int y, int level, int style )
 	
     SDLU_AcquireSurface( playerSpriteSurface[player] );
     
-    for( count=-3; count<=3; count++ )
+    /* (port: two chunks a blob, -2 and 2 of the original's six, -3 to 3: on the Z80 the six
+     * took too long, and more than the sprites can show) */
+    for( count=-2; count<=2; count+=4 )
     {
         if( count != 0 )
         {

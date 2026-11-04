@@ -48,6 +48,8 @@ STAGE = (136, 196, 48, 16)
 
 # the levels' pictures: backgroundID 1000, 1100 ... (level.c: picBoard + backgroundID)
 LEVEL_IDS = [1000 + 100 * i for i in range(12)] + [2300]
+OPP_FRAMES = 15         # the opponent's faces: kOppFrames (5) for each of 3 moods (opponent.c)
+OPP_PIECE = 3           # frames to a compressed piece (and to an 8K page on the Next)
 BLOB_FRAMES = 28        # kNoSuction .. kFlashBrightBlob (main.h)
 BLOB_COLOURS = 7        # kBlob .. kBlob7: the sheet's first seven rows
 MASTER_ROW = 3          # the red blob's shapes, for every colour
@@ -114,8 +116,30 @@ def quantise(rgb, colours=256):
     return out.astype(np.uint8), list(cand) + [0] * (256 - len(cand))
 
 
+def opponent_frames(res, lid):
+    """The level's opponent (PICT_5000 + its type: opponent.c LoadOpponent), each of its faces
+    cut out by its outline (PICT_5100's first row: the original draws them as a square of its
+    own backdrop) and shrunk to OPPONENT's size, over the screen's patch: a list of
+    OPP_FRAMES pairs (colour, coverage).  (The glows, PICT_5100's other rows, later.)"""
+    n = (lid - 1000) // 100
+    face, mask = load(res, f"PICT_{5000 + n}"), Image.open(os.path.join(res, f"PICT_{5100 + n}.png"))
+    _, _, w, h = OPPONENT
+    rgb = np.asarray(face).astype(float)
+    a = (np.asarray(mask)[:64] == 1).astype(float)
+    frames = []
+    for f in range(OPP_FRAMES):
+        fa = a[:, f * 64:f * 64 + 64]
+        fc = rgb[:, f * 64:f * 64 + 64] * fa[..., None]
+        cov = np.asarray(Image.fromarray(fa.astype(np.float32)).resize((w, h), Image.BOX)).astype(float)
+        col = np.stack([np.asarray(Image.fromarray(fc[..., k].astype(np.float32)).resize((w, h), Image.LANCZOS))
+                        for k in range(3)], 2)
+        frames.append((np.clip(col / np.maximum(cov, 1e-6)[..., None], 0, 255), np.clip(cov, 0, 1)))
+    return frames
+
+
 def compose_screen(res, lid):
-    """A level's screen as 320x256 RGB."""
+    """A level's screen as 320x256 RGB, and below it its opponent's faces over the screen's patch
+    there, 6 to a row (OPP_FRAMES x OPPONENT's size: screen_asset)."""
     scr = Image.new("RGB", (320, 256))
     scr.paste(scaled(load(res, f"PICT_{lid + 1}"), 320, 240), (0, 8))
     boards = [load(res, f"PICT_{lid}"), load(res, f"PICT_{lid + 5}") or load(res, f"PICT_{lid}")]
@@ -128,10 +152,21 @@ def compose_screen(res, lid):
         scr.paste(strip, SCORE[p][:2])
         x, y, w, h = NEXT[p]
         scr.paste(scaled(load(res, f"PICT_{lid + 2}"), w, h), (x, y))
-    return np.asarray(scr)
+    scr = np.asarray(scr).astype(float)
+    x, y, w, h = OPPONENT
+    under = scr[y:y + h, x:x + w].copy()
+    rows = (OPP_FRAMES + 5) // 6
+    out = np.zeros((256 + rows * h, 320, 3))
+    out[:256] = scr
+    for f, (col, cov) in enumerate(opponent_frames(res, lid)):
+        face = col * cov[..., None] + under * (1 - cov[..., None])
+        out[256 + f // 6 * h:256 + f // 6 * h + h, f % 6 * w:f % 6 * w + w] = face
+        if f == 0:
+            out[y:y + h, x:x + w] = face  # (the screen shows the first)
+    return np.clip(out + 0.5, 0, 255).astype(np.uint8)
 
 
-SCREEN_VERSION = 1  # (bump when the screens' conversion changes: the cache below is keyed by it)
+SCREEN_VERSION = 2  # (bump when the screens' conversion changes: the cache below is keyed by it)
 
 
 def cached(cache, key, make):
@@ -151,7 +186,8 @@ def cached(cache, key, make):
 def screen_key(res, lid):
     """What a level's screen is made from: its pictures and SCREEN_VERSION"""
     key = f"{SCREEN_VERSION} {lid}".encode()
-    for n in (lid, lid + 1, lid + 2, lid + 5):
+    opp = (lid - 1000) // 100
+    for n in (lid, lid + 1, lid + 2, lid + 5, 5000 + opp, 5100 + opp):
         for ext in (".png", ".jpg"):
             path = os.path.join(res, f"PICT_{n}{ext}")
             if os.path.exists(path):
@@ -160,12 +196,22 @@ def screen_key(res, lid):
 
 
 def screen_asset(rgb, lzsa):
+    """The palette (512 bytes); Layer 2's ten 8K pages, each compressed (a length, 2 bytes, then
+    the LZSA2 data), by columns (x * 256 + y); then the opponent's faces (one palette with the
+    screen), OPP_PIECE to a compressed piece, each by columns.  Returns (the bytes, the screen's
+    indices, the palette)."""
     idx, pal = quantise(rgb)
-    cols = idx.T.copy()  # by columns: x * 256 + y
+    cols = idx[:256].T.copy()  # by columns: x * 256 + y
     out = bytearray(nine_pairs(pal))
     flat = cols.reshape(-1).tobytes()
     for page in range(10):
         piece = lzsa2(flat[page * 8192:(page + 1) * 8192], lzsa)
+        out += len(piece).to_bytes(2, "little") + piece
+    _, _, w, h = OPPONENT
+    faces = [idx[256 + f // 6 * h:256 + f // 6 * h + h, f % 6 * w:f % 6 * w + w].T.tobytes()
+             for f in range(OPP_FRAMES)]
+    for f in range(0, OPP_FRAMES, OPP_PIECE):
+        piece = lzsa2(b"".join(faces[f:f + OPP_PIECE]), lzsa)
         out += len(piece).to_bytes(2, "little") + piece
     return bytes(out), idx, pal
 
@@ -305,7 +351,7 @@ def extras_asset(res):
     the digits' palette)."""
     rgb, op = scale_blobs(res)
     img = np.asarray(load(res, "PICT_200")).astype(float)
-    alpha = luma(img[LIGHT_ROW * 24:LIGHT_ROW * 24 + 24]) / 255.0
+    alpha = 1 - luma(img[LIGHT_ROW * 24:LIGHT_ROW * 24 + 24]) / 255.0  # (dark: opaque)
     h, w = alpha.shape
     up = np.repeat(np.repeat(alpha, 2, 0), 2, 1)
     alpha = up.reshape(h * 2 // 3, 3, w * 2 // 3, 3).mean((1, 3))  # (as scale_blobs shrinks)
@@ -417,7 +463,8 @@ def main():
         for p, (x, y, w, h) in enumerate(rects):
             lay.append(f"#define {name}{p}_X {x}\n#define {name}{p}_Y {y}")
     for name, (x, y, w, h) in (("OPPONENT", OPPONENT), ("STAGE", STAGE)):
-        lay.append(f"#define {name}_X {x}\n#define {name}_Y {y}")
+        lay.append(f"#define {name}_X {x}\n#define {name}_Y {y}\n#define {name}_W {w}\n#define {name}_H {h}")
+    lay.append(f"#define OPP_FRAMES {OPP_FRAMES}\n#define OPP_PIECE {OPP_PIECE}")
     with open(os.path.join(a.out, "assets.h"), "w") as f:
         f.write("/* Made by tools/build_assets.py: offsets in pack.bin */\n#ifndef ASSETS_H\n#define ASSETS_H\n")
         f.write("\n".join(defs + [f"#define LEVEL_SCREENS {len(LEVEL_IDS)}",

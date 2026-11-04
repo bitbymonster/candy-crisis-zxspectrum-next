@@ -73,7 +73,7 @@ those rows.  At least 20 lines from the top and bottom, 8 pixels from the sides.
      |      |   +-------+   |      |
      |board |   Next  Next  |board |    next windows 24x48, y 68-115, x 128 and 168
      | 6x12 |               |      |
-     |cells |   opponent    |      |    opponent 48x48, y 132-179 (not yet)
+     |cells |   opponent    |      |    opponent 48x48, y 132-179 (Layer 2)
      |96x192|   STAGE n     |      |    stage 48x16, y 196 (not yet)
  236 +------+               +------+
 ```
@@ -236,7 +236,7 @@ blobs would also be harder to read, at 12 pixels on a television.
 | 0x0000-0x3fff | now game code, bank 20 (`players.c`, ...); the ROM there for each file read |
 | 0x4000-0x7fff | now game code, bank 21 (`zap.c`, ...); bank 5 there while the video writes the tilemap, and for the computer player's search (its pages past the tile patterns) |
 | 0x8000-0xbfff | now main memory: the platform's code, the game's data, the stack, the IM 2 vectors |
-| 0xc000-0xffff | now game code, bank 22 (`control.c`, ...) |
+| 0xc000-0xffff | now game code, switched: bank 22 (`control.c`, ...) or bank 23 (`level.c`, ...), each while its code runs (`src/far_call.asm`) |
 
 All four slots are full (the banks have 176-648 bytes free, the stack 1.2K): the music (s3mplay
 maps its volume tables at 0x0000-0x3fff while mixing, and has its own code and tables) needs a
@@ -274,10 +274,11 @@ backdrop and opponent need to be unpacked.
    decides whether the game logic needs care for time.  *Done* (above): it does.
 3. **The logic, on the host**: one player against the computer, checked tick by tick against
    the original's traces.  *Done*, and on the Z80 too (`notes/progress.md`).
-4. **The Next build plays**: sprites for what moves, the chunks and blasts, input.
+4. **The Next build plays**: sprites for what moves, the chunks, input; the opponent's face.
 5. **Music in the game**: s3mplay integrated, songs read from the open `.nex` per level.
-6. **The rest**: sound effects, the opponents' faces, title, menus, tutorial, high scores,
-   victory pictures, settings file, two players.
+6. **The rest**: the effects (the hint glow, shadows, the bomb's blast, the floating chain
+   scores, the texts of a round won), the one-player layout, sound effects, title, menus,
+   tutorial, high scores, victory pictures, settings file, two players.
 
 ## Ideas for later
 

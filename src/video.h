@@ -29,8 +29,11 @@
 
 void video_init(void);
 
-/* A level's screen (assets.h ASSET_SCREEN_n) into Layer 2, with its palette */
+/* A level's screen (assets.h ASSET_SCREEN_n) into Layer 2, with its palette; and its opponent's
+ * faces, kept for video_opponent (the screen shows the first) */
 void video_load_screen(uint32_t asset);
+/* One of the opponent's faces (0 to OPP_FRAMES - 1) into Layer 2, at OPPONENT_X, OPPONENT_Y */
+void video_opponent(uint8_t frame);
 
 /* The tiles, the palettes (the tilemap's and the sprites') and the sprite patterns */
 void video_load_tiles(void);

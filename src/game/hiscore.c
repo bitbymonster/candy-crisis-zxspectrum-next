@@ -1,4 +1,5 @@
 // hiscore.c (port: what the game needs of it so far: the best combo and the high scores'
+#include "far.h" /* (port: first: the Next build's switchable banks) */
 // tables, and the potential combos; the original's screens and dialogs come later)
 
 #include "main.h"

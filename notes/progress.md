@@ -111,7 +111,50 @@ music.
   the original does on a yes; started again when it ends.
 * The Next's memory: the game's code in banks 20 (at 0x0000), 21 (0x4000) and 22 (0xc000), all
   mapped for good; main memory 0x8000-0xbfff.  The banks' constants with their code
-  (`--constseg`); z88dk's -SO3; the computer player's search pages in bank 5 past the tiles.
+  (`--constseg`); the computer player's search pages in bank 5 past the tiles.  (Since: below.)
 * Checked: screenshots of the host build and of the Next's in JNext (the computer's chain popping
   into chunks, scores, next windows); in JNext 597 game ticks in 600 frames (a few late frames,
   the computer's decisions, without music).  `tools/logic_check.sh` still all the same.
+
+## 2026-11-04: the play on the Next put right (the user's first look)
+
+* What was wrong, and why: the chunks of a pop left blobs behind on the tiles (the port's
+  SDLU_AcquireSurface did not restore the surface acquired before, so a release drew later blobs
+  into the wrong surface: now a stack, `DrawAcquire`/`DrawRelease`); blobs did not join sideways
+  (sdcc's -SO3 miscompiled `players.c`: the suction all 0 - back to -SO2); the grays were opaque
+  white squares (their alpha the wrong way round); a pop slowed the game to a crawl (each chunk
+  sprite searched the lists to clean them; now the boards' sprite lists begin again each tick,
+  as everything the original draws on the sprite surface it draws again each tick, and
+  `CleanChunks` does nothing).
+* Changes from the original, for the Z80: two chunks a popped blob, not six (zap.c: the time,
+  and the sprites).  The coordinates' two thirds as x 85 / 128 (no division).
+* A bounce or a losing board, where the original draws the board's picture on the sprite surface
+  and the column's blobs again over it: those blobs as tiles, snapped to the grid.
+* The memory: -SO2 made the code bigger, so the code at 0xc000 is now switched: bank 22
+  (`control.c`, `tweak.c`, `random.c`, `score.c`) and bank 23 (`level.c`, `victory.c`,
+  `hiscore.c`), each function reached through a stub in main memory (`tools/far_stubs.py`,
+  `src/far_call.asm`: maps the bank, calls, maps back what was there).
+* The sprites' attributes uploaded by an `outi` loop; a tile written with bank 5 mapped in and
+  bank 21 back directly.  A pop now costs at most ~410K cycles a frame (`tools/next_heatmap.py`).
+* `tools/screen_check.py` now compares a game in play: the JNext script takes the screenshot and
+  logs the tick and the seed; the host build (`$CC_SEED`) runs that seed to that tick.
+* Checked: `tools/logic_check.sh` all the same; `tools/z80_check.sh` the same in the 42 games run so far (levels 1-9; the rest still to run);
+  `tools/screen_check.py` 0 pixels different at ticks 19, 79, 259, 643, 647, 656, 955, 1413
+  (the computer's chain popping), 1949 and 2807.
+
+## 2026-11-04: the opponent's face
+
+* Each level's screen asset now holds its opponent's 15 faces (`PICT_5000` + the type: 5 for
+  each of 3 moods), cut out by their outline (`PICT_5100`'s first row: the original shows a square
+  of its own backdrop), shrunk to 48x48 and laid over this screen's backdrop there, quantised
+  with the screen (one palette).  On the Next they are unpacked with the screen into pages 30-34
+  (3 to a page), and `video_opponent` copies a face into Layer 2 (48 columns of 48 bytes) when
+  `DrawOpponent`'s frame changes.  Layer 2 rather than 8-bit sprites: the 16 palettes of the
+  4-bit sprites fill the sprite palette, and a face over the backdrop costs no sprites at all.
+* The glows (`PICT_5100`'s other rows, the panic's yellow): later, with the effects.
+* Main memory was full: the video's set-up and loading (`src/video_load_next.c`) moved to the
+  switchable bank 23; main memory has 1650 bytes for the stack.
+* Checked: `tools/screen_check.py` 0 pixels different at ticks 156, 952, 1410; in JNext the face
+  changes as the original's `UpdateOpponent` says (a glance, the blink's three frames 3 ticks
+  apart).
+

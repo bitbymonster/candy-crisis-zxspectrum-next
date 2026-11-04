@@ -11,10 +11,13 @@
  *   0x8000-0xbfdf  the program's main memory (bank 2): the platform's code, the game's data,
  *                  the stack down from 0xbfe0
  *   0xbfe0-0xbfff  the IM 2 vectors (video_next.c)
- *   0xc000-0xffff  game code: bank 22 (pages 44-45, linked at 0xc000: control.c and others)
+ *   0xc000-0xffff  game code, switchable: bank 22 (pages 44-45, linked at 0xc000: control.c and
+ *                  others), mapped at first, or bank 23 (pages 46-47: level.c and others), each
+ *                  while its code runs (src/far_call.asm)
  *
  *   pages 18-27    Layer 2 (16K banks 9-13)
  *   pages 28-29    the scratch pages: compressed data read from the pack
+ *   pages 30-34    the level's opponent's faces, OPP_PIECE (3) to a page (video_opponent)
  *   page 174       tools/nex_stub.asm's first page: the .nex's handle, the pack's offset
  *   pages 214-223  the loading screen (nex_stub.asm), free once the game has started */
 #ifndef NEXT_MEM_H
@@ -26,6 +29,7 @@
 #define L2_PAGE 18
 #define SCRATCH_PAGE 28
 #define SCRATCH_ADDR 0x4000
+#define OPP_PAGE 30
 #define STUB_PAGE 174
 #define AI_PAGES 0x7d00  /* (in bank 5, past the tile patterns: control.c, the search's pages) */
 #define IM2_TABLE ((uint16_t *)0xbfe0)

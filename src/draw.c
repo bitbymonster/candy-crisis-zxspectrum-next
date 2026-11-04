@@ -6,9 +6,15 @@
  *                                               the 8-pixel grid (half a cell is 8 pixels)
  *   a board's sprite surface (playerSpriteSurface)  a list of sprites, as the original's surface
  *                                               holds what moves over the board: drawn there,
- *                                               cleaned away by CleanSpriteArea; what is drawn
- *                                               within 2 pixels of the grid goes to the tiles
- *                                               instead (a bounce's few pixels of squash)
+ *                                               cleaned away by CleanSpriteArea; and begun
+ *                                               again each tick (DrawBeginTick), as everything
+ *                                               the original draws there is an animation it
+ *                                               draws again each tick.  But where the
+ *                                               original drew the board's picture on that surface
+ *                                               (a column bouncing, a losing board falling: it
+ *                                               then draws the column's blobs again there), the
+ *                                               tiles are cleared and those blobs drawn as tiles,
+ *                                               snapped to the grid
  *   the falling pair, the next windows          sprites of their own
  *   the score, the stage                        the original's digits, as tiles
  *   the gray monitor                            tiles
@@ -37,19 +43,38 @@ SDL_Surface *blastMaskSurface = (SDL_Surface *)&s_tokens[5];
 static const int16_t s_board_x[2] = { BOARD0_X, BOARD1_X };
 #define BOARD_ROW0 ((BOARD0_Y - TILE_Y0) / 8)   /* (the board's top tile row) */
 
+/* ---- the surface drawn into (the original's SDLU_AcquireSurface, SDLU_ReleaseSurface) ---- */
+
+static SDL_Surface *s_acquired[8];
+static uint8_t s_depth;
+
+void DrawAcquire( SDL_Surface *s )
+{
+	if( s_depth < 8 )
+		s_acquired[s_depth++] = g_drawSurface;
+	g_drawSurface = s;
+}
+
+void DrawRelease( void )
+{
+	if( s_depth )
+		g_drawSurface = s_acquired[--s_depth];
+}
+
 /* ---- coordinates ---- */
 
 /* A rect's top left, in the screen's pixels, for player p's board (row 0 of the grid is above
  * the board) */
+/* (two thirds as x 85 / 128, in 16 bits and without a division: a pixel out at most over the
+ * boards and beyond, the cells exact) */
 static int16_t s_x( uint8_t p, int16_t left )
 {
-	return s_board_x[p] + left * 2 / 3;
+	return s_board_x[p] + ( ( left * 85 + 64 ) >> 7 );
 }
 
 static int16_t s_y( int16_t top )
 {
-	int16_t v = ( top - kBlobVertSize ) * 2;
-	return BOARD0_Y + ( v >= 0 ? v / 3 : ( v - 2 ) / 3 );
+	return BOARD0_Y + ( ( ( top - kBlobVertSize ) * 85 + 64 ) >> 7 );
 }
 
 /* The player whose board a surface is, or -1 */
@@ -98,7 +123,7 @@ static void s_clear_tiles( uint8_t p, const MRect *r )
 
 /* ---- the boards' sprite lists ---- */
 
-#define SPRITES_A_BOARD 48
+#define SPRITES_A_BOARD 32
 typedef struct { MRect r; uint8_t pattern, pal; } Sprite;
 static Sprite s_sprites[2][SPRITES_A_BOARD];
 static uint8_t s_sprite_count[2];
@@ -112,6 +137,11 @@ static void s_add_sprite( uint8_t p, const MRect *r, uint8_t pattern, uint8_t pa
 	s->r = *r;
 	s->pattern = pattern;
 	s->pal = pal;
+}
+
+void DrawBeginTick( void )
+{
+	s_sprite_count[0] = s_sprite_count[1] = 0;
 }
 
 void DrawCleanSprites( int player, const MRect *myRect )
@@ -128,11 +158,16 @@ void DrawCleanSprites( int player, const MRect *myRect )
 	}
 }
 
-/* Whether a rect is within 2 of the screen's pixels of the 8-pixel grid */
-static uint8_t s_on_grid( uint8_t p, const MRect *r )
+/* Where the board's picture was last drawn on each sprite surface (SurfaceDrawBoard), for the
+ * frame: what is drawn within it there is the board's own blobs again, drawn as tiles */
+static MRect s_redrawn[2];
+static uint8_t s_redrawing[2];
+
+static uint8_t s_in_redrawn( uint8_t p, const MRect *r )
 {
-	int16_t x = s_x( p, r->left ) & 7, y = ( s_y( r->top ) - TILE_Y0 ) & 7;
-	return ( x <= 2 || x >= 6 ) && ( y <= 2 || y >= 6 );
+	const MRect *a = &s_redrawn[p];
+	return s_redrawing[p] && r->left >= a->left && r->right <= a->right &&
+	       r->top >= a->top - kBlobVertSize / 2 && r->bottom <= a->bottom + kBlobVertSize / 2;
 }
 
 /* A blob's palette: its colour's, darker while its charring is strong */
@@ -147,7 +182,7 @@ static uint8_t s_blob_pal( int blob, int charred )
 /* A frame drawn at a rect into a board's surface or its sprite surface */
 static void s_draw( uint8_t p, uint8_t sprites, const MRect *r, uint16_t tile, uint8_t pattern, uint8_t pal )
 {
-	if( sprites && !s_on_grid( p, r ) )
+	if( sprites && !s_in_redrawn( p, r ) )
 		s_add_sprite( p, r, pattern, pal );
 	else
 		s_frame_tiles( p, s_x( p, r->left ), s_y( r->top ), tile, pal );
@@ -158,8 +193,15 @@ static void s_draw( uint8_t p, uint8_t sprites, const MRect *r, uint16_t tile, u
 void SurfaceDrawBoard( int player, const MRect *myRect )
 {
 	/* (the board's picture: here no tiles; on the sprite surface as well, which in the original
-	 * hides the board's blobs beneath it) */
+	 * hides the board's blobs beneath it - and the blobs drawn there next are the board's own) */
+	uint8_t sprites;
+	int8_t p = s_player( g_drawSurface, &sprites );
 	s_clear_tiles( (uint8_t)player, myRect );
+	if( sprites && p >= 0 )
+	{
+		s_redrawn[p] = *myRect;
+		s_redrawing[p] = 1;
+	}
 }
 
 void SurfaceDrawBlob( int player, const MRect *myRect, int blob, int state, int charred )
@@ -292,6 +334,7 @@ void DrawSprites( void )
 		}
 	}
 	video_sprites_end( n );
+	s_redrawing[0] = s_redrawing[1] = 0; /* (for the frame: SurfaceDrawBoard) */
 }
 
 /* ---- the digits: the score, the stage ---- */
@@ -391,6 +434,21 @@ void DrawGrayMonitor( int player, int unallocated )
 
 void SetLayout( int onePlayer ) { (void)onePlayer; } /* (the two boards' layout only, for now) */
 
+/* The opponent's face shown (its pictures come with the level's screen: LoadStageScreen) */
+static uint8_t s_opp_frame;
+
+void LoadOpponent( int which ) { (void)which; }
+
+void DrawOpponent( int frame, int glows )
+{
+	(void)glows; /* (the glows: later) */
+	if( (unsigned)frame < OPP_FRAMES && frame != s_opp_frame )
+	{
+		s_opp_frame = (uint8_t)frame;
+		video_opponent( s_opp_frame );
+	}
+}
+
 void LoadStageScreen( int type )
 {
 	/* (the screens, build_assets.py LEVEL_IDS: backgroundID 1000-2100 by 100, then 2300) */
@@ -399,11 +457,10 @@ void LoadStageScreen( int type )
 		ASSET_SCREEN_5, ASSET_SCREEN_6, ASSET_SCREEN_7, ASSET_SCREEN_8, ASSET_SCREEN_9,
 		ASSET_SCREEN_10, ASSET_SCREEN_11, ASSET_SCREEN_12 };
 	video_load_screen( screens[type < 12 ? type : 12] );
+	s_opp_frame = 0; /* (the screen shows the opponent's first face) */
 }
 
 void DrawBoardPicture( int player, int pictID ) { (void)player; (void)pictID; } /* (not yet: two players' difficulty) */
 void DrawBoardDigit( int player, const MRect *myRect, int digit ) { (void)player; (void)myRect; (void)digit; }
-void LoadOpponent( int which ) { (void)which; }                    /* (not yet) */
-void DrawOpponent( int frame, int glows ) { (void)frame; (void)glows; } /* (not yet) */
 void DrawWinText( int player, int kind, long value ) { (void)player; (void)kind; (void)value; } /* (not yet) */
 int DrawZapScoreWidth( const char *text ) { return 12 * (int)strlen( text ); }

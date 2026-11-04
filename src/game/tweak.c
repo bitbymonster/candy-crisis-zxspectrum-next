@@ -1,4 +1,5 @@
 // tweak.c
+#include "far.h" /* (port: first: the Next build's switchable banks) */
 
 #include "main.h"
 #include "tweak.h"
