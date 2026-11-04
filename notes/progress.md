@@ -169,6 +169,6 @@ music.
   no division; checked against floor(2v / 3) for every v from -768 to 767), plain C on the host.
 * `$CC_CHECK_TILES` in the host build: each frame, every blob's or gray's top half on the boards
   with its bottom half beneath it, else (for 60 frames) the frame and place are reported.
-* Checked: before, every seed tried failed it at frame 703; after, seeds 1-8 run 20000 frames
+* Checked: before, every seed tried failed it at frame 703; after, seeds 1-12 run 20000 frames
   without a report; `tools/screen_check.py` 0 pixels different at ticks 653, 1410, 2800.
 
