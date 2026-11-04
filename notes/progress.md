@@ -138,7 +138,7 @@ music.
   bank 21 back directly.  A pop now costs at most ~410K cycles a frame (`tools/next_heatmap.py`).
 * `tools/screen_check.py` now compares a game in play: the JNext script takes the screenshot and
   logs the tick and the seed; the host build (`$CC_SEED`) runs that seed to that tick.
-* Checked: `tools/logic_check.sh` all the same; `tools/z80_check.sh` the same in the 42 games run so far (levels 1-9; the rest still to run);
+* Checked: `tools/logic_check.sh` all the same; `tools/z80_check.sh` all the same (61 games);
   `tools/screen_check.py` 0 pixels different at ticks 19, 79, 259, 643, 647, 656, 955, 1413
   (the computer's chain popping), 1949 and 2807.
 
