@@ -96,6 +96,13 @@ int GetGrenade( int player )
 	}
 }
 
+/* (port: the number RandomBefore scales, for control.c's spread search to draw now and scale
+ * later: RandomBefore( n ) is ( RandomRaw() * n ) >> 15) */
+int RandomRaw( void )
+{
+	return internalRandom();
+}
+
 int RandomBefore( int what )
 {	
 	/* (port: the original's RandomRange( 0.0, what-1 ) - internalRandom() / 32768.0 * what,

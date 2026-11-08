@@ -261,3 +261,30 @@ music.
   | 10 | 50% (41) | 82% (81) |
   | 11 | 59% (47) | 80% (72) |
   | 12 | 82% (77) | 83% (82) |
+
+## 2026-11-08: the computer's search spread over ticks; the controls sampled by the interrupt
+
+* **The search** (`control.c`, "(port: the search spread over ticks)"): `ChooseAIDestination`
+  sets up as the original (the shuffle's random numbers) and also draws the final pick's number
+  then (no test draws any, so the random numbers keep the original's order); `AIControl` then
+  tries 3 placements a tick (`AI_TRIES_A_TICK`: a count, so the host and the Next do the same)
+  until all are done, picks as the original, and starts moving a tick later.  The pair's colours
+  are kept from the start (a magic pair's change as it falls: found by the check below).  The
+  search's state is bit masks: 34 bytes of main memory.  The checks against the original build
+  with `-DPORT_AI_EXACT` (the whole search at once, as before).
+* **The controls** (`input_next.c`): the interrupt samples them at line 240 each frame, and a
+  control seen down counts as down at the next tick's `CheckKeys`: a tap between two slow ticks
+  is no longer lost.  (Not the game's moves in the interrupt: they would race with the tick it
+  interrupts.)
+* Checked: `$CC_CHECK_AI` (host: each spread decision against the whole search on the same board
+  and numbers): 36 games, levels 1-12, seeds 1-3, computer against computer, 20,000 frames each:
+  4,309 decisions, all the same.  `tools/logic_check.sh` all the same; `tools/screen_check.py` 0
+  pixels at 3 points at 60Hz and 1 at 50Hz.  One-frame taps of rotate in JNext (level 10, the
+  left player's falling piece): 20 of 20 turned it, against 20 of 23 before.  The stack's deepest
+  point (levels 5 and 11): 156 bytes above the data (773 for it).
+* The game's speed (`tools/game_load.py`, computer against computer, 60Hz): levels 10 and 11 from
+  50% and 59% to 57% and 61%; the rest within a few % (the search was under 2% of the time on
+  average: it was its stalls that mattered).
+* **What stalls now**: the tick lengths in level 10 (computer against computer, a minute): 57% a
+  frame or less, 24% 1.5-2 frames, 19% longer, up to 10 frames.  The longest are all in
+  `kZapBlobs` and `kKillBlobs` (a pop and its chunks flying): the next thing to make cheaper.

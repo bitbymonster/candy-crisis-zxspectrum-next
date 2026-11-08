@@ -5,6 +5,7 @@
 void InitRandom( int numPieces );
 int GetPiece( int player );
 int RandomBefore( int what );
+int RandomRaw( void ); /* (port: control.c's spread search) */
 int GetMagic( int player );
 int GetGrenade( int player );
 void AddExtraPiece( void );

@@ -4,7 +4,8 @@
 ; The copper plays a frame's samples from its program's two halves (s3mplay's next_main.c), each
 ; written while it plays the other: the first half (the frame's top) at line 240, from the ring's
 ; slot g_mus_r when it is even, the second at g_mus_line2, half a frame earlier, when odd.  Then:
-;   * at line 240, the sprites the game has finished with go up (video_next.c video_sprites_isr);
+;   * at line 240, the sprites the game has finished with go up (video_next.c video_sprites_isr),
+;     and the controls are sampled (input_next.c input_sample: a tap between slow ticks kept);
 ;   * the ring is mixed full again (music_engine.c mus_fill), with the music's pages mapped in
 ;     place of the game's (MMU0-3, and MMU6-7 for the samples), on a stack of its own in its data
 ;     page (MUS_STACK: the game's has little room), and the interrupts on, so that the next half's
@@ -17,7 +18,7 @@
         PUBLIC  _music_isr, _mus_install, _mus_call
         PUBLIC  _g_mus_r, _g_mus_w, _g_mus_halves, _g_mus_late, _g_mus_line2
         PUBLIC  _g_mus_half_bytes, _g_mus_src, _g_mus_off, _g_mus_fast
-        EXTERN  _mus_fill, _video_sprites_isr
+        EXTERN  _mus_fill, _video_sprites_isr, _input_sample
 
 VOL_PAGE        equ 52          ; (next_mem.h)
 SLOT_PAGE       equ 54
@@ -96,9 +97,12 @@ isr_sent:
         ld      hl, _g_mus_halves
         inc     (hl)
 
-        ; at line 240, the sprites
+        ; at line 240, the sprites, and the controls sampled
         bit     0, e
-        call    z, _video_sprites_isr
+        jr      nz, isr_mix
+        call    _video_sprites_isr
+        call    _input_sample
+isr_mix:
 
         ; the ring mixed full again, unless this interrupt came while doing so
         ld      a, (mus_busy)

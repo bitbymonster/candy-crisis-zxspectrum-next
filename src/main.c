@@ -63,6 +63,10 @@ int main( void )
 #else
 	/* ($CC_SEED: the seed the Next took, for tools/screen_check.py) */
 	g_port_seed = getenv( "CC_SEED" ) ? (uint32_t)strtoul( getenv( "CC_SEED" ), NULL, 0 ) : (uint32_t)time( NULL );
+	/* ($CC_LEVEL, $CC_AUTOPLAY: as a JNext script sets them on the Next) */
+	if( getenv( "CC_LEVEL" ) )
+		g_start_level = (uint8_t)atoi( getenv( "CC_LEVEL" ) );
+	g_autoplay = getenv( "CC_AUTOPLAY" ) != NULL;
 #endif
 	GameInit( );
 	for( ;; )

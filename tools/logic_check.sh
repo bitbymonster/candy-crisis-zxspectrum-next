@@ -18,7 +18,7 @@ out=$here/gen/logic
 mkdir -p "$out"
 py=$here/.venv/bin/python
 "$py" "$here/tools/reference/build.py" "$checkout" "$here/gen/reference" >/dev/null || exit 1
-cc -O1 -std=gnu11 -w -I"$here/src/game" -I"$here/tools/reference" "$here"/src/game/*.c \
+cc -O1 -std=gnu11 -w -DPORT_AI_EXACT -I"$here/src/game" -I"$here/tools/reference" "$here"/src/game/*.c \
     "$here/tools/reference/trace.c" "$here/tools/reference/port_main.c" -o "$out/port_trace" || exit 1
 failed=0
 # game NAME, then the environment for both

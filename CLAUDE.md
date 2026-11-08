@@ -45,6 +45,10 @@ code rather than writing new ones, and keep a note here of anything that differs
   (`tools/reference/build.py`, from the checkout, with trace hooks), tick by tick, CPU against
   CPU and a key-pressing "monkey" against the CPU.  Run after any change to `src/game`.
   `tools/trace_compare.py REF PORT` shows the first difference.
+* The computer player's search is spread over ticks (`control.c`, "the search spread"): a
+  change from the original's timing, so the checks build with `-DPORT_AI_EXACT` (the whole
+  search at once).  The spread one is checked by `$CC_CHECK_AI` in the host build (each decision
+  against the whole search; `=all` shows each), with `$CC_LEVEL` and `$CC_AUTOPLAY`.
 * `tools/z80_check.sh` (after logic_check.sh, which leaves the reference traces): the same with
   the port compiled by sdcc and run in z88dk's Z80 simulator: 16-bit int, sdcc's code.  About 2
   minutes a game.  It is what finds values passing 32767.
@@ -61,7 +65,7 @@ code rather than writing new ones, and keep a note here of anything that differs
   mid-tick at most frames.
 * JNext scripts can set memory (`set mem[@_x] = 1`): `g_start_level`, `g_autoplay` (main.c)
   start a game anywhere, the computer on both sides.  `on frame once when ...` (not `when ...
-  once`).
+  once`).  `press "key" for 1` is released before any code runs: `for 2` is about a frame.
 * A directly loaded `.nex` (`--load`) can read itself through esxDOS: JNext answers the stub's
   `F_READ` and the game's `F_SEEK` / `F_READ` on the handle the loader left open.
 

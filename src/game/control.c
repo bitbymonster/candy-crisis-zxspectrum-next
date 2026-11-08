@@ -57,6 +57,38 @@ static void s_load( void );
 static void s_load_board( signed char board[kGridAcross][kGridDown] );
 static int s_test( void );
 static int32_t s_score( void );
+/* (port: the search spread over ticks.  The original tries every placement when a piece comes,
+ * which on the Next with the music takes many frames, and the game stops meanwhile.  Here
+ * ChooseAIDestination draws its random numbers - the shuffle, and the final pick's, which no
+ * test draws before - and AIControl then tries AI_TRIES_A_TICK placements a tick until all are
+ * done, picks as the original does, and starts moving a tick later.  So the same destination,
+ * later by the ticks it took, and the random numbers in the same order (but AIControl's own,
+ * which come later too).  The checks against the original (tools/logic_check.sh, z80_check.sh)
+ * build with PORT_AI_EXACT: the whole search at once, as the original.) */
+#ifndef PORT_AI_EXACT
+#define AI_TRIES_A_TICK 3
+typedef struct
+{
+	uint32_t tries;       /* placement i = testX * 4 + testR: to try */
+	uint32_t ties;        /* those that scored best */
+	int32_t best;         /* (bestValue) */
+	uint8_t next;         /* the placement to look at next */
+	uint8_t count;        /* in ties (currentBest + 1) */
+	uint8_t on;           /* thinking */
+	uint16_t pick;        /* the final pick's random number (RandomRaw) */
+	signed char a, b;     /* the pair's colours then (a magic pair's change as it falls) */
+} Think;
+static Think s_think[2];
+static void s_think_tries( Think *t, int player, uint8_t n );
+static void s_think_end( Think *t, int player );
+#if !defined( __Z88DK_ZXNEXT__ ) && !defined( __SDCC )
+#include <stdio.h>
+static signed char s_check_grid[2][kGridAcross][kGridDown], s_check_colors[2][2];
+static int s_check_ai = -1, s_expect[2]; /* ($CC_CHECK_AI: each spread decision against the whole;
+                                          * "all": each one shown) */
+#endif
+#endif
+
 MTicks timeAI[2], timeMove[2];
 MBoolean moveQuick[2];
 AutoPatternPtr autoPattern = NULL;
@@ -238,6 +270,19 @@ void PlayerControl( int player )
 
 void AIControl( int player )
 {
+#ifndef PORT_AI_EXACT
+	if( s_think[player].on ) /* (port: the search, spread) */
+	{
+		AI_ON( );
+		s_clusters( grid[player] );
+		s_think_tries( &s_think[player], player, AI_TRIES_A_TICK );
+		s_clusters_ready = 0;
+		AI_OFF( );
+		if( s_think[player].next == kGridAcross * 4 )
+			s_think_end( &s_think[player], player );
+		return;
+	}
+#endif
 	if( timeAI[player] > GameTickCount() )
 		return;
 	
@@ -292,6 +337,9 @@ void ChooseAIDestination( int player )
 	
 	timeAI[player] = GameTickCount( ) + 1;
 	moveQuick[player] = true;
+#ifndef PORT_AI_EXACT
+	s_think[player].on = 0; /* (port: the last piece's search, if it landed first, given up) */
+#endif
 	
 	if( grenade[player] )
 	{
@@ -397,6 +445,42 @@ void ChooseAIDestination( int player )
 	shouldTry[0][leftRotate]			  = false;
 	shouldTry[kGridAcross-1][rightRotate] = false;
 	
+#ifndef PORT_AI_EXACT
+	{
+		/* (port: the search spread over ticks, from AIControl) */
+		Think *t = &s_think[player];
+		t->tries = 0;
+		for( testX = 0; testX < kGridAcross; testX++ )
+			for( testR = 0; testR < 4; testR++ )
+				if( shouldTry[testX][testR] )
+					t->tries |= (uint32_t)1 << (testX * 4 + testR);
+		t->ties = 0;
+		t->best = bestValue;
+		t->next = 0;
+		t->count = 0;
+		t->pick = (uint16_t)RandomRaw( );
+		t->a = colorA[player];
+		t->b = colorB[player];
+		t->on = 1;
+#if !defined( __Z88DK_ZXNEXT__ ) && !defined( __SDCC )
+		if( s_check_ai < 0 )
+			s_check_ai = !getenv( "CC_CHECK_AI" ) ? 0 : strcmp( getenv( "CC_CHECK_AI" ), "all" ) ? 1 : 2;
+		if( s_check_ai )
+		{
+			Think whole = *t;
+			s_clusters( grid[player] );
+			s_think_tries( &whole, player, 255 );
+			s_clusters_ready = 0;
+			s_think_end( &whole, player );
+			s_expect[player] = destinationX[player] * 4 + destinationR[player];
+			memcpy( s_check_grid[player], grid[player], sizeof( grid[player] ) );
+			s_check_colors[player][0] = colorA[player];
+			s_check_colors[player][1] = colorB[player];
+		}
+#endif
+		return;
+	}
+#endif
 	AI_ON( ); /* (port: the search's pages) */
 	s_clusters( grid[player] ); /* (port: for TestAIDestination's s_pops) */
 		
@@ -430,6 +514,75 @@ void ChooseAIDestination( int player )
 	destinationX[player] = bestX[currentBest];
 	destinationR[player] = bestR[currentBest];
 }
+
+#ifndef PORT_AI_EXACT
+/* (port: up to n of t's placements tried, from t->next, as ChooseAIDestination's loop; the
+ * board's clusters worked out, and the search's pages mapped) */
+static void s_think_tries( Think *t, int player, uint8_t n )
+{
+	uint8_t i;
+	int32_t value;
+	signed char a = colorA[player], b = colorB[player];
+	colorA[player] = t->a; /* (the colours when the search began, for TestAIDestination) */
+	colorB[player] = t->b;
+	for( i = t->next; i < kGridAcross * 4 && n; i++ )
+	{
+		if( !( t->tries & ( (uint32_t)1 << i ) ) )
+			continue;
+		n--;
+		value = TestAIDestination( player, i >> 2, i & 3 );
+		if( value > t->best )
+		{
+			t->best = value;
+			t->ties = 0;
+			t->count = 0;
+		}
+		if( value == t->best )
+		{
+			t->ties |= (uint32_t)1 << i;
+			t->count++;
+		}
+	}
+	t->next = i;
+	colorA[player] = a;
+	colorB[player] = b;
+}
+
+/* (port: the search done: ChooseAIDestination's pick, the RandomBefore( currentBest + 1 ) of the
+ * number drawn at its start; and the moves from the next tick, as after the original's) */
+static void s_think_end( Think *t, int player )
+{
+	uint8_t i, k = (uint8_t)( ( (uint32_t)t->pick * t->count ) >> 15 );
+	t->on = 0;
+	timeAI[player] = GameTickCount( ) + 1;
+	for( i = 0; i < kGridAcross * 4; i++ )
+	{
+		if( ( t->ties & ( (uint32_t)1 << i ) ) && k-- == 0 )
+		{
+			destinationX[player] = i >> 2;
+			destinationR[player] = i & 3;
+			break;
+		}
+	}
+	/* (none tried, where the original reads its uninitialised bestX[0]: where the piece is) */
+	if( i == kGridAcross * 4 )
+	{
+		destinationX[player] = blobX[player];
+		destinationR[player] = blobR[player];
+	}
+#if !defined( __Z88DK_ZXNEXT__ ) && !defined( __SDCC )
+	if( s_check_ai > 0 && t != &s_think[player] )
+		return; /* (the whole search, for the check) */
+	if( s_check_ai == 2 || ( s_check_ai > 0 && s_expect[player] != destinationX[player] * 4 + destinationR[player] ) )
+		fprintf( stderr, "CC_CHECK_AI: tick %ld player %d: spread %d,%d, whole %d,%d%s%s role %d\n",
+		         (long)GameTickCount( ), player, destinationX[player], destinationR[player],
+		         s_expect[player] >> 2, s_expect[player] & 3,
+		         memcmp( s_check_grid[player], grid[player], sizeof( grid[player] ) ) ? " (the board changed)" : "",
+		         s_check_colors[player][0] != colorA[player] || s_check_colors[player][1] != colorB[player] ? " (the colours changed)" : "",
+		         role[player] );
+#endif
+}
+#endif
 
 /* (port: the scores in int32_t: they pass 32767, and rensa, ten times larger for each chain, is
  * multiplied unsigned so that it wraps as the original's 32-bit int does) */

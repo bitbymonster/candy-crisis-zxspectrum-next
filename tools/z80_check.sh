@@ -16,7 +16,7 @@ mkdir -p "$out/obj"
 py=$here/.venv/bin/python
 zcc() {
     env ZCCCFG=$z/lib/config PATH=$z/bin:/usr/bin:/bin zcc +test -compiler=sdcc -clib=z80n -SO2 \
-        --max-allocs-per-node20000 --opt-code-size -I"$here/src/game" -I"$here/tools/reference" "$@"
+        --max-allocs-per-node20000 --opt-code-size -DPORT_AI_EXACT -I"$here/src/game" -I"$here/tools/reference" "$@"
 }
 # the game's files, compiled again only when changed
 for f in "$here"/src/game/*.c "$here"/src/game/*.asm "$here/tools/reference/port_main.c"; do
