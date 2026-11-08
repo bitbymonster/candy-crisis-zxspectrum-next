@@ -229,19 +229,19 @@ blobs would also be harder to read, at 12 pixels on a television.
 * **The logic on the Z80 is big: about 53K of code** (sdcc, size-optimised), more than main
   memory, so it will be banked as rainbowislands' code is.
 
-## Memory (first sketch)
+## Memory (as built: `src/next_mem.h` has the detail)
 
-| Where | What |
-|---|---|
-| 0x0000-0x3fff | now game code, bank 20 (`players.c`, ...); the ROM there for each file read |
-| 0x4000-0x7fff | now game code, bank 21 (`zap.c`, ...); bank 5 there while the video writes the tilemap, and for the computer player's search (its pages past the tile patterns) |
-| 0x8000-0xbfff | now main memory: the platform's code, the game's data, the stack, the IM 2 vectors |
-| 0xc000-0xffff | now game code, switched: bank 22 (`control.c`, ...) or bank 23 (`level.c`, ...), each while its code runs (`src/far_call.asm`) |
+| Where | The game | The music, in its line interrupt |
+|---|---|---|
+| 0x0000-0x3fff | game code, bank 20 (`players.c`, ...); the ROM there for each file read | the volume tables (pages 52-53); the ring's page (54) in their second half to write or send a half; the replayer's code (bank 25) for its ticks |
+| 0x4000-0x7fff | game code, bank 21 (`zap.c`, ...); bank 5 there while the video writes the tilemap, and for the computer player's search | at 0x4000 its data (page 55: the post table, the accumulators, the song, its stack); at 0x6000 the mixer and engine (page 48), or the loader (page 49) |
+| 0x8000-0xbfff | main memory: the platform's code, the game's data, the stack, the IM 2 vectors, the music's interrupt | (as the game) |
+| 0xc000-0xffff | game code, switched: bank 22 (`control.c`, ...) or bank 23 (`level.c`, `music_far.c`, ...), each while its code runs (`src/far_call.asm`) | the samples and patterns (`far_map`) |
+| pages 56-223 | | the song (up to ~70 pages), over the loader's pages once the game has started |
 
-All four slots are full (the banks have 176-648 bytes free, the stack 1.2K): the music (s3mplay
-maps its volume tables at 0x0000-0x3fff while mixing, and has its own code and tables) needs a
-new arrangement, with some code switched in and out (milestone 5).
-| banks | the current song (up to ~70 8K pages), the current level's picture, the blob patterns, fonts, the opponent's frames, the effects, the title pictures (compressed) |
+The interrupt saves the game's MMU0-3 and MMU6-7, maps its own, mixes, and maps the game's back,
+so the game's code can be anywhere.  Main memory has about 850 bytes for the stack; the game
+reaches 590 bytes deep, the interrupt adds ~30 (it mixes on its own stack, in its data page).
 
 Pictures and fonts compressed: 13 backdrops at 75K each raw.  Only the current level's
 backdrop and opponent need to be unpacked.

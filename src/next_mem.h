@@ -19,7 +19,25 @@
  *   pages 28-29    the scratch pages: compressed data read from the pack
  *   pages 30-34    the level's opponent's faces, OPP_PIECE (3) to a page (video_opponent)
  *   page 174       tools/nex_stub.asm's first page: the .nex's handle, the pack's offset
- *   pages 214-223  the loading screen (nex_stub.asm), free once the game has started */
+ *   pages 214-223  the loading screen (nex_stub.asm), free once the game has started
+ *
+ * The music (s3mplay's replayer and mixer: src/s3m/, src/music_*.c, music_isr.asm) is played by
+ * the line interrupt, whatever the game has mapped: it saves MMU0-3 and MMU6-7, maps its own,
+ * mixes, and puts the game's back.  While it mixes:
+ *
+ *   0x0000-0x3fff  the volume tables (VOL_PAGE, VOL_PAGE + 1); the second page swapped for the
+ *                  ring's (SLOT_PAGE, at SLOT_ADDR) to write a half, or to send one to the
+ *                  copper; and for the replayer's ticks, its code (REPLAY_PAGE: bank 25)
+ *   0x4000-0x5fff  MUS_DATA_PAGE (not in the .nex: made at run time): the post table (POST_ADDR,
+ *                  2K-aligned), the accumulators (ACC_ADDR), the song (SONG_ADDR: s3m.h), and
+ *                  the interrupt's stack while it mixes (from SONG_END up: music_isr.asm
+ *                  MUS_STACK); while a song loads, the post table's 2K is the loader's scratch
+ *   0x6000-0x7fff  MUS_CODE_PAGE (page 48): the mixer and the music's engine, their data too;
+ *                  or, while a song loads, MUS_LOAD_PAGE (page 49): the loader
+ *   0xc000-0xffff  far memory (far_map): the samples, the patterns; the loader's by MMU7
+ *
+ *   pages 56-223   the song (far.h FAR_FIRST_PAGE; a 2MB Next: on a 1MB one, to page 95),
+ *                  over the stub's page and the loading screen's, which are free by then */
 #ifndef NEXT_MEM_H
 #define NEXT_MEM_H
 
@@ -37,5 +55,22 @@
 #define CODE_LOW_PAGE 40  /* (bank 20, at 0x0000) */
 #define CODE_MID_PAGE 42  /* (bank 21, at 0x4000) */
 #define CODE_HIGH_PAGE 44 /* (bank 22, at 0xc000) */
+
+/* The music (above) */
+#define MUS_CODE_PAGE 48 /* (meson.build PAGE_48, at 0x6000) */
+#define MUS_LOAD_PAGE 49 /* (PAGE_49, at 0x6000) */
+#define REPLAY_PAGE 50   /* (BANK_25, at 0x0000) */
+#define VOL_PAGE 52
+#define SLOT_PAGE 54
+#define MUS_DATA_PAGE 55
+#define POST_ADDR 0x4000
+#define ACC_ADDR 0x4800
+#define SONG_ADDR 0x4b00
+#define SONG_END 0x5c00 /* (then the interrupt's stack, to 0x6000) */
+#define SLOT_ADDR 0x2000
+#define SLOT_SIZE 0x400
+#define RING 4
+/* (s3m_load.c's scratch: SCRATCH_ADDR, as above, but in MUS_DATA_PAGE's post table) */
+#define SCRATCH_SIZE 0x0800
 
 #endif

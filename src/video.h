@@ -43,10 +43,14 @@ void video_tile(uint8_t col, uint8_t row, uint16_t tile, uint8_t pal);
 
 /* Sprite n of the next frame: at x, y (the screen's pixels: may be off it), a pattern, a palette
  * offset.  The sprites not given are hidden; they appear together, at video_frame. */
+void video_sprites_begin(void);    /* (before the first) */
 void video_sprite(uint8_t n, int16_t x, int16_t y, uint8_t pattern, uint8_t pal);
 void video_sprites_end(uint8_t n); /* (n given this frame) */
 
-/* Wait for the next frame (and on the host, show it): 0 to go on, else the window was closed */
+/* Wait for the next frame (and on the host, show it): 0 to go on, else the window was closed.
+ * On the Next with the music playing, until the next game tick is due (a 60th of a second after
+ * the last, or at once if the game is behind); the sprites go up at the next line 240 after
+ * video_sprites_end (music.h) */
 int video_frame(void);
 
 #endif

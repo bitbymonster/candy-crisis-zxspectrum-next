@@ -19,7 +19,7 @@ assets = custom_target('assets',
   output : ['pack.bin', 'assets.h', 'loading.scr'],
   command : [python, meson.current_source_dir() / 'tools/build_assets.py',
              '-o', '@OUTDIR@', '--res', resources],
-  depend_files : files('tools/build_assets.py', 'tools/next_image.py'),
+  depend_files : files('tools/build_assets.py', 'tools/next_image.py', 'tools/mod2s3m.py'),
   build_by_default : true,
 )
 
@@ -72,9 +72,9 @@ if zcc.found()
     'zap' : 'BANK_21', 'grays' : 'BANK_21', 'next' : 'BANK_21', 'opponent' : 'BANK_21',
     'control' : 'BANK_22', 'tweak' : 'BANK_22', 'random' : 'BANK_22', 'score' : 'BANK_22',
     'level' : 'BANK_23', 'victory' : 'BANK_23', 'hiscore' : 'BANK_23',
-    'video_load_next' : 'BANK_23',
+    'video_load_next' : 'BANK_23', 'music_far' : 'BANK_23',
   }
-  next_platform = ['video_next', 'video_load_next', 'pack_next', 'input_next'] # (in src/)
+  next_platform = ['video_next', 'video_load_next', 'pack_next', 'input_next', 'music_next', 'music_far'] # (in src/)
   far_page = { 'BANK_22' : '44', 'BANK_23' : '46' }
   far_files = []
   foreach n, b : next_bank
@@ -89,7 +89,7 @@ if zcc.found()
     command : [python, '@INPUT@', '@OUTDIR@'] + far_files,
     depend_files : files('src/game/control.c', 'src/game/tweak.c', 'src/game/random.c',
                          'src/game/score.c', 'src/game/level.c', 'src/game/victory.c',
-                         'src/game/hiscore.c', 'src/video_load_next.c'),
+                         'src/game/hiscore.c', 'src/video_load_next.c', 'src/music_far.c'),
   )
   next_objs = []
   foreach n : common + next_platform
@@ -101,7 +101,29 @@ if zcc.found()
       depend_files : next_cc_script,
       command : next_cc + ['-I' + meson.current_source_dir() / 'src/game'] +
                 (n in next_bank ? ['--codeseg=' + next_bank[n], '--constseg=' + next_bank[n]] : []) +
-                (n in next_bank and next_bank[n] in far_page ? ['-DFAR_BANKED', '-DFAR_' + n] : []),
+                (n in next_bank and next_bank[n] in far_page ? ['-DFAR_BANKED', '-DFAR_' + n] : []) +
+                (get_option('force_hz') != 0 ? ['-DCC_FORCE_HZ=' + get_option('force_hz').to_string()] : []),
+    )
+  endforeach
+  # The music (src/next_mem.h): s3mplay's replayer, mixer and loader (src/s3m/) and the engine
+  # around them, each in the music's pages with its data (next_cc.sh --bss), compiled for speed
+  # but the loader
+  music_files = {
+    'src/s3m/mixer.c' : ['PAGE_48', true], 'src/music_engine.c' : ['PAGE_48', true],
+    'src/s3m/s3m.c' : ['BANK_25', true],
+    'src/s3m/s3m_load.c' : ['PAGE_49', false], 'src/music_load.c' : ['PAGE_49', false],
+  }
+  foreach f, how : music_files
+    n = f.split('/')[-1].split('.')[0]
+    next_objs += custom_target('next_music_' + n,
+      input : f,
+      output : 'music_' + n + '.o',
+      depfile : 'music_' + n + '.d',
+      depends : [assets, far],
+      depend_files : next_cc_script,
+      command : next_cc + ['-I' + meson.current_source_dir() / 'src/s3m',
+                           '--codeseg=' + how[0], '--constseg=' + how[0], '--bss=' + how[0]] +
+                (how[1] ? ['--fast'] : []),
     )
   endforeach
   foreach n : game
@@ -117,7 +139,8 @@ if zcc.found()
                 (n in next_bank and next_bank[n] in far_page ? ['-DFAR_BANKED', '-DFAR_' + n] : []),
     )
   endforeach
-  next_asm = files('src/unlzsa2.asm', 'src/draw_asm.asm', 'src/game/control_asm.asm', 'src/far_call.asm')
+  next_asm = files('src/unlzsa2.asm', 'src/draw_asm.asm', 'src/game/control_asm.asm', 'src/far_call.asm',
+                   'src/music_isr.asm', 'src/s3m/mix.asm')
 
   next_link = [
     'env', 'ZCCCFG=' + z88dk_path / 'lib/config',
@@ -129,6 +152,9 @@ if zcc.found()
     '-pragma-define:CRT_ORG_BANK_21=0x4000',
     '-pragma-define:CRT_ORG_BANK_22=0xc000',
     '-pragma-define:CRT_ORG_BANK_23=0xc000',
+    '-pragma-define:CRT_ORG_PAGE_48=0x6000', # the music's (src/next_mem.h)
+    '-pragma-define:CRT_ORG_PAGE_49=0x6000',
+    '-pragma-define:CRT_ORG_BANK_25=0x0000',
     '-pragma-define:REGISTER_SP=0xbfe0', # below the IM 2 vectors (video_next.c)
     '-pragma-define:CLIB_MALLOC_HEAP_SIZE=0',
     '-pragma-define:CLIB_STDIO_HEAP_SIZE=0',

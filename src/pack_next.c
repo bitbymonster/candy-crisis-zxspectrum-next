@@ -8,6 +8,7 @@
 #include <arch/zxn.h>
 #include <intrinsic.h>
 
+#include "music_play.h"
 #include "next_mem.h"
 
 #define F_READ 0x9d
@@ -51,9 +52,11 @@ static void s_read(void) __naked
 }
 
 /* One call, with the ROM in and DivMMC's automapping on; MMU0-1 and NR 0x0A put back after
- * (the interrupts left off) */
+ * (the interrupts left off).  The music is stopped first (music.h: video_frame starts it again),
+ * as its interrupt would map its pages over the ROM. */
 static void s_call(void (*fn)(void))
 {
+    music_halt();
     intrinsic_di();
     uint8_t mmu0 = ZXN_READ_REG(0x50), mmu1 = ZXN_READ_REG(0x51), nr0a = ZXN_READ_REG(0x0a);
     ZXN_NEXTREG(0x50, 0xff);

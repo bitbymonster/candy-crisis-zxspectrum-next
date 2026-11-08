@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Check that the Next build shows exactly what the host build's model of the video shows:
 JNext's screenshot of the .nex at a frame (headless, well after it has loaded), against the host
-build's picture of the same game at the same tick, pixel for pixel.
+build's picture of the same game at the same tick, pixel for pixel.  The game is held between two
+ticks at --frame (src/video_next.c g_vf_hold), and the picture taken a few frames later, once the
+last tick's sprites are up: with the music taking the time, the game is mid-tick at most frames,
+the screen a mixture.
 
 The game starts by itself, from a seed of the moment: a JNext script takes the screenshot and
 logs the tick count and the seed then, and the host build runs from that seed (minus the ticks:
@@ -42,11 +45,13 @@ with tempfile.TemporaryDirectory() as tmp:
     host, nxt = os.path.join(out, "host.bmp"), os.path.join(out, "next.png")
     script = os.path.join(tmp, "shot.jds")
     with open(script, "w") as f:
-        f.write(f'on frame when FRAME == {a.frame} do\n  screenshot "{nxt}"\n'
+        f.write(f'on frame when FRAME == {a.frame} do\n  set mem[@_g_vf_hold] = 1\nend\n'
+                f'on frame once when FRAME >= {a.frame + 3} and mem[@_g_vf_shown] == 1 do\n'
+                f'  screenshot "{nxt}"\n'
                 '  log "ticks ${mem[@_g_ticks]} ${mem[@_g_ticks+1]} ${mem[@_g_ticks+2]} ${mem[@_g_ticks+3]}"\n'
                 '  log "seed ${mem[@_g_port_seed]} ${mem[@_g_port_seed+1]} ${mem[@_g_port_seed+2]} '
                 '${mem[@_g_port_seed+3]}"\nend\n'
-                f'on frame when FRAME == {a.frame + 10} do\n  exit 0\nend\n')  # (the picture written)
+                f'on frame when FRAME == {a.frame + 30} do\n  exit 0\nend\n')  # (the picture written)
     log = subprocess.run(["perl", "-e", "alarm 120; exec @ARGV", JNEXT, "--headless", "--silent",
                           "--load", os.path.join(build, "cc_next.nex"),
                           "--map", os.path.join(build, "cc_next.map"), "--script", script],

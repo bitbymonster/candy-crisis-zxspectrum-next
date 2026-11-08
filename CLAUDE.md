@@ -56,7 +56,12 @@ code rather than writing new ones, and keep a note here of anything that differs
 ## Testing on the Next (JNext): from rainbowislands
 
 * `tools/screen_check.py`: the host build's picture against JNext's screenshot of the `.nex`,
-  pixel for pixel.  Run it after any change to the video on either side; it must say 0.
+  pixel for pixel.  Run it after any change to the video on either side; it must say 0.  It
+  holds the game between ticks to take it (`video_next.c g_vf_hold`): with the music the game is
+  mid-tick at most frames.
+* JNext scripts can set memory (`set mem[@_x] = 1`): `g_start_level`, `g_autoplay` (main.c)
+  start a game anywhere, the computer on both sides.  `on frame once when ...` (not `when ...
+  once`).
 * A directly loaded `.nex` (`--load`) can read itself through esxDOS: JNext answers the stub's
   `F_READ` and the game's `F_SEEK` / `F_READ` on the handle the loader left open.
 
@@ -104,6 +109,21 @@ The music's mixer takes a large, fixed share of every frame, so the game must be
 rainbowislands' `CLAUDE.md` "Performance" holds what was learned: measure first (in JNext,
 with the profile tools there), count late frames not the average, avoid small C helpers and
 wrappers in hot paths (each costs a frame set-up), and put hot loops in asm.
+
+## The music (src/s3m, src/music_*): from s3mplay
+
+* `src/s3m/` is s3mplay's replayer, mixer and loader (its commit 4950a91), changed only where
+  the game needs it, each change marked "(candycrisis: ...)".  A fix there belongs in s3mplay too.
+* The line interrupt mixes, with the music's pages mapped over the game's (`next_mem.h`), on its
+  own stack, interrupts on.  **The Next's hardware IM 2 is a daisy chain**: an interrupt stays in
+  service until a `RETI`, and can't come again before - so the interrupt does a `RETI` to itself
+  before it mixes (`music_isr.asm isr_reti`), or the next half's waits and the copper plays a
+  frame twice (not counted as late: only the DAC comparison shows it).
+* `tools/music_check.py LEVEL...` (the Next's DAC writes in play against s3mplay_host's) after
+  any change to the music or the interrupt; `tools/game_load.py` for the game's speed with it.
+* Compiling the music's files: `next_cc.sh --fast` (speed, as s3mplay) and `--bss=SECTION`
+  (their globals in their page: sdcc's `--dataseg` moves only initialised ones).
+* The pack's reads stop the music (`pack_next.c`): the interrupt would map over the ROM.
 
 ## Next hardware notes
 

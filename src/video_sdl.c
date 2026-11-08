@@ -110,6 +110,10 @@ void video_sprite(uint8_t n, int16_t x, int16_t y, uint8_t pattern, uint8_t pal)
     s_spr_next[n].pal = pal;
 }
 
+void video_sprites_begin(void)
+{
+}
+
 void video_sprites_end(uint8_t n)
 {
     s_spr_next_n = n;

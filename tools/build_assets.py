@@ -33,6 +33,7 @@ from PIL import Image
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import next_image  # noqa: E402
+import mod2s3m  # noqa: E402
 
 LZSA_CANDIDATES = ["lzsa", os.path.expanduser("~/Developer/specnext/rockfall/dependencies/lzsa/lzsa")]
 
@@ -47,6 +48,7 @@ OPPONENT = (136, 132, 48, 48)
 STAGE = (136, 196, 48, 16)
 
 # the levels' pictures: backgroundID 1000, 1100 ... (level.c: picBoard + backgroundID)
+SONGS = 15  # (the original's music.c k_songs + 1: ChooseMusic(0-14))
 LEVEL_IDS = [1000 + 100 * i for i in range(12)] + [2300]
 OPP_FRAMES = 15         # the opponent's faces: kOppFrames (5) for each of 3 moods (opponent.c)
 OPP_PIECE = 3           # frames to a compressed piece (and to an 8K page on the Next)
@@ -456,6 +458,19 @@ def main():
     if a.check:
         Image.fromarray(check).resize((check.shape[1] * 3, check.shape[0] * 3), Image.NEAREST).save(
             os.path.join(a.check, "blobs.png"))
+
+    # the music: ChooseMusic(n)'s song, the original's mod_(128 + n): its S3Ms as they are, its
+    # MODs converted (tools/mod2s3m.py), as the original's music.c looks for the .mod first
+    songs = []
+    for n in range(SONGS):
+        mod = os.path.join(a.res, f"mod_{128 + n}.mod")
+        if os.path.exists(mod):
+            data = mod2s3m.convert(open(mod, "rb").read())
+        else:
+            data = open(os.path.join(a.res, f"mod_{128 + n}.s3m"), "rb").read()
+        songs.append(f"{{ ASSET_SONG_{n}, {len(data)}UL }}")
+        add(f"SONG_{n}", data)
+    defs += [f"#define SONGS {SONGS}", "#define SONG_TABLE { " + ", ".join(songs) + " }"]
 
     lay = ["/* The screen layout (tools/build_assets.py, notes/design.md): x, y, w, h */",
            f"#define TILE_Y0 {TILE_Y0} /* tile row r at line 8r + TILE_Y0 */"]

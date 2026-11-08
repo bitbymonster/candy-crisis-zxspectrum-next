@@ -172,3 +172,67 @@ music.
 * Checked: before, every seed tried failed it at frame 703; after, seeds 1-12 run 20000 frames
   without a report; `tools/screen_check.py` 0 pixels different at ticks 653, 1410, 2800.
 
+
+## 2026-11-08: the music in the game (milestone 5 begun)
+
+* `src/s3m/`: s3mplay's replayer, mixer and loader (its commit 4950a91), changed where the game
+  needs it ("candycrisis:"): the song at a fixed address, the replayer's code swapped in for its
+  ticks, `FastMusic`'s tempo (x1.3), the loader reading the pack.  `NOTICE` has st3play's licence.
+  The 15 songs are in the pack (`build_assets.py`: the MODs through `mod2s3m.py`); 4.9MB in all.
+* **The music is played by the line interrupt** (`src/music_isr.asm`), whatever the game is
+  doing: at line 240 it sends the copper the frame's first half and puts up the sprites the game
+  has finished; at line 240 - lines/2 the second half; then it maps the music's pages over the
+  game's (`next_mem.h`: volume tables, data page, mixer page; the samples at 0xc000), switches to
+  its own stack in its data page, turns interrupts on and mixes the ring full, and maps the
+  game's pages back.  Main memory keeps only the interrupt and the starting and stopping
+  (`music_next.c`); the set-up and `ChooseMusic` are in bank 23 (`music_far.c`), the engine and
+  the loader in pages of their own (`music_engine.c`, `music_load.c`).  A song is loaded when
+  a level changes (as the original's `ChooseMusic`), unless it is the one loaded already; the
+  pack's reads stop the music, and `video_frame` starts it again.
+* **The game's clock is the interrupt's count of half frames**: a tick each 60th of a second at
+  50Hz or 60Hz, at once if the game is behind, up to 5 ticks; more are let go
+  (`video_frame`).  The sprites go up at line 240 from the last finished tick, so a slow tick
+  never shows a half-made set.
+* What went wrong on the way: the Next's hardware IM 2 keeps an interrupt in service until a
+  `RETI`, so the next half's interrupt waited while a long mix ran past its line, and the copper
+  played a frame twice, not counted as late.  Found by the DAC comparison (one frame behind
+  s3mplay_host from 1.4s into level 3's song); fixed by a `RETI` before mixing.  Before that the
+  stack: the mixing on the game's stack left 154 bytes; on its own, 232 (the game itself reaches
+  590 bytes deep; main memory has ~850 for it).
+* **Checked**: `tools/music_check.py` (new): the game's DAC writes in JNext, computer against
+  computer, against s3mplay_host's mixing of the level's song: levels 1, 2, 3, 5, 6, 10, 11, 12 at
+  60Hz and 1, 2, 3, 5, 10, 11 at 50Hz, 30 seconds each (380,000-465,000 samples): all the same,
+  none late.  `tools/screen_check.py` 0 pixels different at 8 points at 50Hz and 60Hz (it now holds
+  the game between two ticks for its picture: with the music the game is mid-tick at most frames).
+  `tools/logic_check.sh` all the same.
+* **The game's speed with its music** (`tools/game_load.py`, new: JNext at 60Hz, a minute from a
+  second after each level's song starts; speed = ticks run against 60 a second; late = ticks begun
+  after they were due; most = the most ticks due at once):
+
+  | Level (song) | computer v computer: speed, late | the computer alone (left idle): speed, late |
+  |---|---|---|
+  | 1 (128, MOD) | 100%, 6% | 96%, 6% |
+  | 2 (129) | 85%, 49% | 90%, 32% |
+  | 3 (130) | 53%, 66% | 81%, 39% |
+  | 4 (131, MOD) | 91%, 33% | 90%, 13% |
+  | 5 (132) | 66%, 64% | 85%, 35% |
+  | 6 (133) | 68%, 50% | 86%, 23% |
+  | 7 (134) | 72%, 57% | 86%, 24% |
+  | 8 (135) | 80%, 49% | 87%, 15% |
+  | 9 (136) | 71%, 58% | 82%, 29% |
+  | 10 (137) | 41%, 85% | 81%, 45% |
+  | 11 (138) | 47%, 90% | 72%, 57% |
+  | 12 (139, MOD) | 77%, 68% | 82%, 30% |
+
+  "Most" reaches 12 ticks (the measure's cap) on most levels: single ticks of 8 frames and more.
+* **Where the time goes** (JNext's profiler, 30 seconds of computer against computer):
+  * level 10: the music 65% of the machine (mixing 64%, the interrupt and sprites 1%), the game
+    34%, idle 0.6%.  The game's largest: `KillBlobs` 4.3%, `DropBlobs` 2.5%, sdcc's frame set-up
+    (`__sdcc_enter_ix`) 2%, the tile drawing (`s_frame_tiles`, `s_clear_tiles`, `video_tile`)
+    5%; the computer player's search under 2%.
+  * level 3: the music 89% in that stretch (s3mplay measured song 130 at 81% on average), the
+    game 11% (about 50,000 cycles a frame), idle nothing.
+  So the game costs ~100,000-300,000 cycles a tick when things move (pops, falls, chains), and
+  has 50,000-170,000 a frame.  Next: the user's call between making the music cheaper (s3mplay's
+  fixed cost, the rate) and the game's ticks (the drawing of what moves; ticks run without
+  drawing when behind; the chunks and falls drawn less often).

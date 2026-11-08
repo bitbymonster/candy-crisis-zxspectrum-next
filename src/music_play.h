@@ -1,0 +1,38 @@
+/* The music, for the platform (the game's own calls are the original's, in src/game/music.h:
+ * ChooseMusic, FastMusic...).
+ *
+ * On the Next, s3mplay's replayer and mixer (src/s3m/) play a song from the data pack (its
+ * SONG_n assets) through the DACs, driven by the copper: the line interrupt sends it each half
+ * frame's samples and mixes the next ones (music_isr.asm, music_engine.c), whatever the game is
+ * doing, which gets the time left.  Memory: next_mem.h.  The same interrupt counts the half
+ * frames, which is the game's clock (video_frame), and puts up the sprites at line 240.
+ *
+ * Once started (ChooseMusic), it runs to the end, a song or silence (ChooseMusic(-1)), but for
+ * reading the pack: pack_next.c stops it (music_halt), and video_frame starts it again.
+ *
+ * The host build plays nothing yet (music_host.c). */
+#ifndef MUSIC_PLAY_H
+#define MUSIC_PLAY_H
+
+#include <stdint.h>
+
+/* Once, before the game: the machine's timing */
+void music_init(void);
+
+#ifdef __Z88DK_ZXNEXT__
+/* Running (the interrupt on): the half frames are counted */
+extern uint8_t g_mus_running;
+/* Half frames, counted by the interrupt while running (mod 256) */
+extern volatile uint8_t g_mus_halves;
+/* Tenths of a game tick (a 60th of a second) a half frame: 5 at 60Hz, 6 at 50Hz */
+extern uint8_t g_mus_tenths;
+/* Halves the copper had to play again, as none was mixed in time */
+extern uint16_t g_mus_late;
+
+/* Stopped (the copper, the interrupt), for the pack's reads: a no-op if not running */
+void music_halt(void);
+/* Running again after music_halt, where the song was (or not, if it was never started) */
+void music_resume(void);
+#endif
+
+#endif

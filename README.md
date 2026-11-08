@@ -21,7 +21,7 @@ computer opponents and the music are kept.  `notes/design.md` has the plan.
   repository.  They are converted at build time from a Candy Crisis checkout's
   `CandyCrisisResources/` directory (below).
 * The S3M replayer (from the `s3mplay` project) is derived from 8bitbubsy's st3play, under the
-  BSD 3-clause licence, which is compatible with the GPL; its notice will be kept in `NOTICE`.
+  BSD 3-clause licence, which is compatible with the GPL; its notice is in `NOTICE`.
 
 ### Credits
 
@@ -55,18 +55,23 @@ ninja -C builddir
 Makes `builddir/cc_next.nex` (the Next) and `builddir/candycrisis` (the host build, SDL3), and
 `builddir/pack.bin`, the data both read.  Converting the pictures takes about a minute.
 
-So far the game shows a level's screen with some blobs on the boards (`notes/progress.md`).
+So far: a one-player game against the computer, with each level's music, from level 1
+(`notes/progress.md`).
 
 * Run the Next build in JNext: `/Applications/jnext.app/Contents/MacOS/jnext builddir/cc_next.nex`
 * Run the host build from `builddir` (it reads `pack.bin` there, or `$CC_PACK`).
   `CC_SCREENSHOT=file.bmp CC_SCREENSHOT_FRAME=n` writes frame n's picture and ends.
 * `tools/screen_check.py` checks that both show exactly the same picture.
+* `tools/music_check.py LEVEL...` checks that the Next plays each level's song during the game
+  exactly as s3mplay's host build mixes it; `tools/game_load.py` measures how the game keeps up
+  with the music.  Both want a build that sets the refresh rate (`meson setup builddir60
+  -Dforce_hz=60`, or 50), as JNext keeps the last one it ran at.
 
 ### The .nex
 
 As rainbowislands' `.nex`, it loads itself: NextZXOS loads a small loader
 (`tools/nex_stub.asm`), which shows the loading screen (the title picture) while it reads the
 game's banks from the file.  Here it then leaves the file open, and the game reads the rest of
-it, the data pack (pictures, tiles, and later the songs), as it needs them, with NextZXOS's
+it, the data pack (pictures, tiles and the songs), as it needs them, with NextZXOS's
 esxDOS calls (`src/pack_next.c`).  Everything is in the one file, which must stay where it was
 loaded from while the game runs.

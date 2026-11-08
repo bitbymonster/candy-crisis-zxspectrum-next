@@ -14,9 +14,11 @@ void UpdateSound( void ) {}
 void PlayStereo( int player, short which ) { (void)player; (void)which; }
 void PlayStereoFrequency( int player, short which, short freq ) { (void)player; (void)which; (void)freq; }
 void PlayMono( int which ) { (void)which; }
+#ifndef __Z88DK_ZXNEXT__ /* (port: the Next's are src/music_next.c) */
 void ChooseMusic( short which ) { (void)which; }
 void FastMusic( void ) {}
 void SlowMusic( void ) {}
+#endif
 
 MTicks tutorialTime;
 void UpdateBalloon( void ) {}

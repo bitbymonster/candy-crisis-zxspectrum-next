@@ -1,3 +1,6 @@
 # A Candy Crisis checkout's CandyCrisisResources/: empty for
 # ~/Developer/opensource/CandyCrisis/CandyCrisisResources
 option('resources', type : 'string', value : '')
+# The Next's refresh rate, set by the game (50 or 60), for tests: JNext keeps the last run's rate
+# and follows only the program's own write (0: as the machine is)
+option('force_hz', type : 'integer', value : 0)

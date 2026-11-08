@@ -25,7 +25,8 @@ if "--minus" in args:
 mapfile, prof = args[0], args[1]
 frames = int(args[2]) if len(args) > 2 else 1
 top = int(args[3]) if len(args) > 3 else 40
-BANK_PAGES = {20: (40, 41), 21: (42, 43), 22: (44, 45), 23: (46, 47)}  # (src/next_mem.h)
+BANK_PAGES = {20: (40, 41), 21: (42, 43), 22: (44, 45), 23: (46, 47), 25: (50, 51),  # (src/next_mem.h)
+              1048: (48,), 1049: (49,)}  # (the music's pages: PAGE_n as region 1000 + n)
 
 syms = collections.defaultdict(list)  # region -> [(addr, name)]
 for line in open(mapfile):
@@ -33,9 +34,10 @@ for line in open(mapfile):
     if not m:
         continue
     name, addr, module, section = m.group(1), int(m.group(2), 16), m.group(3), m.group(4)
-    if name.startswith(("l_", "i_", ".")) or not (section.startswith(("code", "BANK_"))):
+    if name.startswith(("l_", "i_", ".")) or not (section.startswith(("code", "BANK_", "PAGE_"))):
         continue
-    region = int(section[5:]) if section.startswith("BANK_") else 0
+    region = (int(section[5:]) if section.startswith("BANK_") else
+              1000 + int(section[5:]) if section.startswith("PAGE_") else 0)
     syms[region].append((addr, name))
 for r in syms:
     syms[r].sort()
@@ -59,5 +61,5 @@ for path, sign in ((prof, 1), (minus, -1)):
         t[(region, name)] += ts
 print("total %d T-states, %d per frame over %d frames" % (total, total // frames, frames))
 for (region, name), ts in t.most_common(top):
-    where = "bank %d" % region if region else "main"
+    where = "page %d" % (region - 1000) if region > 1000 else "bank %d" % region if region else "main"
     print("  %-34s %-8s %8d per frame  %5.1f%%" % (name, where, ts // frames, 100.0 * ts / total))

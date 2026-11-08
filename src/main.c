@@ -1,7 +1,7 @@
 /* Candy Crisis for the ZX Spectrum Next.
  *
  * For now (notes/progress.md): a one-player game against the computer, from level 1, started
- * again after it ends; the title, the menus and the music come later. */
+ * again after it ends, with the music (on the Next); the title and the menus come later. */
 #include <stdint.h>
 
 #include "main.h"
@@ -12,6 +12,7 @@
 #include "assets.h"
 #include "pack.h"
 #include "video.h"
+#include "music_play.h"
 
 #ifdef __Z88DK_ZXNEXT__
 #include <arch/zxn.h>
@@ -36,6 +37,10 @@ void PortTotalVictory( void )
 {
 }
 
+/* (tests: set by a JNext script before the game starts, as tools/game_load.py does: the level
+ * to start at, and the computer on both sides) */
+uint8_t g_start_level = 1, g_autoplay;
+
 int main( void )
 {
 #ifdef __Z88DK_ZXNEXT__
@@ -53,6 +58,7 @@ int main( void )
 		return 1;
 	video_load_tiles( );
 #ifdef __Z88DK_ZXNEXT__
+	music_init( );
 	g_port_seed = ZXN_READ_REG( 0x1f ) * 257UL + 1; /* (the raster line, as things have taken) */
 #else
 	/* ($CC_SEED: the seed the Next took, for tools/screen_check.py) */
@@ -61,8 +67,8 @@ int main( void )
 	GameInit( );
 	for( ;; )
 	{
-		InitGame( kPlayerControl, kAIControl );
-		level = 1;
+		InitGame( g_autoplay ? kAIControl : kPlayerControl, kAIControl );
+		level = g_start_level;
 		showStartMenu = false;
 		BeginRound( true );
 		while( !showStartMenu )

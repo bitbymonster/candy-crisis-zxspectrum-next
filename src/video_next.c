@@ -8,11 +8,13 @@
 #include <z80.h>
 
 #include "assets.h"
+#include "music_play.h"
 #include "next_mem.h"
 #include "pack.h"
 
 static uint8_t s_attr[SPRITES_MAX * 5]; /* the next frame's sprites (their attributes) */
 static uint8_t s_shown, s_next;          /* the sprites shown, and given for the next frame */
+static volatile uint8_t s_fresh;         /* s_attr finished (video_sprites_end), not yet shown */
 
 /* (every interrupt's handler, here in main memory: video_load_next.c video_init) */
 void video_null_isr(void) __naked
@@ -53,9 +55,40 @@ void video_sprite(uint8_t n, int16_t x, int16_t y, uint8_t pattern, uint8_t pal)
     a[4] = 0x80 | (uint8_t)((pattern & 1) << 6) | ((y >> 8) & 1); /* (4 bits a pixel) */
 }
 
+void video_sprites_begin(void)
+{
+    s_fresh = 0;
+}
+
 void video_sprites_end(uint8_t n)
 {
     s_next = n;
+    s_fresh = 1;
+}
+
+/* The sprites given to the hardware (and those shown before and not now, hidden) */
+static void s_sprites(void)
+{
+    z80_outp(0x303b, 0);
+    s_upload_n = (uint16_t)s_next * 5;
+    s_upload();
+    for (uint8_t i = s_next; i < s_shown; i++) {
+        z80_outp(0x303b, i);
+        z80_outp(0x57, 0);
+        z80_outp(0x57, 0);
+        z80_outp(0x57, 0);
+        z80_outp(0x57, 0);
+    }
+    s_shown = s_next;
+    s_fresh = 0;
+}
+
+/* (the music's interrupt at line 240, below the picture: music_isr.asm) the sprites, if the game
+ * has finished a set since the last */
+void video_sprites_isr(void)
+{
+    if (s_fresh)
+        s_sprites();
 }
 
 void video_tile(uint8_t col, uint8_t row, uint16_t tile, uint8_t pal)
@@ -68,24 +101,53 @@ void video_tile(uint8_t col, uint8_t row, uint16_t tile, uint8_t pal)
     ZXN_NEXTREGA(0x52, CODE_MID_PAGE);
 }
 
+/* The game's clock (music.h): tenths of a tick due, from the half frames counted */
+static uint8_t s_halves, s_due;
+/* (for measuring, tools/game_load.py) ticks begun late (due already when the last ended), the
+ * ticks let go (behind by more than video_frame catches up), the most due at once (tenths) */
+uint16_t g_vf_late, g_vf_lost;
+uint8_t g_vf_most;
+/* (for tools/screen_check.py, which sets g_vf_hold) the game held between two ticks, and the last
+ * one's sprites up (g_vf_shown): the screen shows it, whole */
+volatile uint8_t g_vf_hold, g_vf_shown;
+
 int video_frame(void)
 {
-    /* until the raster is past line 240 (below the picture), by the line's low byte */
-    while (ZXN_READ_REG(0x1f) == 240)
-        ;
-    while (ZXN_READ_REG(0x1f) != 240)
-        ;
-    /* then the sprites given (and those shown before and not now, hidden) */
-    z80_outp(0x303b, 0);
-    s_upload_n = (uint16_t)s_next * 5;
-    s_upload();
-    for (uint8_t i = s_next; i < s_shown; i++) {
-        z80_outp(0x303b, i);
-        z80_outp(0x57, 0);
-        z80_outp(0x57, 0);
-        z80_outp(0x57, 0);
-        z80_outp(0x57, 0);
+    music_resume(); /* (if the pack's reads stopped it) */
+    while (g_vf_hold) {
+        if (!g_mus_running)
+            s_sprites();
+        g_vf_shown = !s_fresh;
     }
-    s_shown = s_next;
-    return 0;
+    if (!g_mus_running) {
+        /* until the raster is past line 240 (below the picture), by the line's low byte; then
+         * the sprites */
+        while (ZXN_READ_REG(0x1f) == 240)
+            ;
+        while (ZXN_READ_REG(0x1f) != 240)
+            ;
+        s_sprites();
+        return 0;
+    }
+    /* With the music, its interrupt puts up the sprites, and the game's next tick is due
+     * every 60th of a second: at once if behind (by up to 4 ticks: more is let go) */
+    for (uint8_t first = 1;; first = 0) {
+        uint8_t h = g_mus_halves;
+        uint8_t d = h - s_halves;
+        s_halves = h;
+        if (d > 16)
+            d = 16;
+        s_due += d * g_mus_tenths;
+        if (s_due > g_vf_most)
+            g_vf_most = s_due;
+        if (s_due > 50) {
+            g_vf_lost += s_due - 50;
+            s_due = 50;
+        }
+        if (s_due >= 10) {
+            g_vf_late += first;
+            s_due -= 10;
+            return 0;
+        }
+    }
 }

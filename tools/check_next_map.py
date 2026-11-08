@@ -25,6 +25,12 @@ for bank, org in ((20, 0x0000), (21, 0x4000), (22, 0xc000), (23, 0xc000)):
     print(f"  bank {bank} (at {org:#06x}): {tail - org} bytes, {org + 0x4000 - tail} free")
     if tail > org + 0x4000:
         sys.exit(f"error: bank {bank} ends at {tail:#x}, past {org + 0x4000:#x}")
+# the music's (src/next_mem.h)
+for name, org, size in (("PAGE_48", 0x6000, 0x2000), ("PAGE_49", 0x6000, 0x2000), ("BANK_25", 0x0000, 0x4000)):
+    tail = syms.get(f"__{name}_tail", org)
+    print(f"  {name} (at {org:#06x}): {tail - org} bytes, {org + size - tail} free")
+    if tail > org + size:
+        sys.exit(f"error: {name} ends at {tail:#x}, past {org + size:#x}")
 if room < STACK_MIN:
     sys.exit(f"error: only {room} bytes left for the stack (need {STACK_MIN})")
 open(sys.argv[2], "w").write(f"{room}\n")

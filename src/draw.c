@@ -329,6 +329,7 @@ void DrawNext( int player, int which, int offset, int blobB, int frameB, int blo
 void DrawSprites( void )
 {
 	uint8_t n = 0, p, i;
+	video_sprites_begin( );
 	for( p=0; p<2; p++ )
 	{
 		for( i=0; i<2; i++ )
