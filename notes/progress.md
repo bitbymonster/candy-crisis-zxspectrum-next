@@ -288,3 +288,19 @@ music.
 * **What stalls now**: the tick lengths in level 10 (computer against computer, a minute): 57% a
   frame or less, 24% 1.5-2 frames, 19% longer, up to 10 frames.  The longest are all in
   `kZapBlobs` and `kKillBlobs` (a pop and its chunks flying): the next thing to make cheaper.
+
+## 2026-11-08: Layer 2 double-buffered for a level's screen
+
+* The user saw a new level's screen being unpacked over the old one, in the old palette.  Now
+  Layer 2 has a second screen at pages 214-223 (banks 107-111, the loading screen's, free once the
+  game has started; the songs' far memory now ends at page 213, still 158 pages): a level's
+  screen and its faces are unpacked into the screen not shown, its palette into Layer 2's palette
+  not in use, then at line 240 both are shown at once (NR 0x12 and NR 0x43 bit 2;
+  `video_load_next.c video_load_screen`).  The opponent's faces go into the screen shown.  The
+  song loader's test of the RAM's size (page 223 against 95) now puts its byte back: it was a
+  pixel of the second screen.
+* Checked: in JNext, the right player made to lose on level 1 (a JNext script fills its middle
+  column), the left left alone, so that the game goes on to level 2: a screenshot each frame
+  through the change, against level 1's last and level 2's first: frames 1431-1446 (the loading)
+  all level 1's picture, frame 1447 on all level 2's, none between.  `tools/screen_check.py` 0
+  pixels at 2 points at 60Hz and 1 at 50Hz.

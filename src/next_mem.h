@@ -15,11 +15,13 @@
  *                  others), mapped at first, or bank 23 (pages 46-47: level.c and others), each
  *                  while its code runs (src/far_call.asm)
  *
- *   pages 18-27    Layer 2 (16K banks 9-13)
+ *   pages 18-27    Layer 2 (16K banks 9-13), and its second screen at pages 214-223 (banks
+ *                  107-111): a level's screen is unpacked into the one not shown
+ *                  (video_load_next.c)
  *   pages 28-29    the scratch pages: compressed data read from the pack
  *   pages 30-34    the level's opponent's faces, OPP_PIECE (3) to a page (video_opponent)
  *   page 174       tools/nex_stub.asm's first page: the .nex's handle, the pack's offset
- *   pages 214-223  the loading screen (nex_stub.asm), free once the game has started
+ *   pages 214-223  the loading screen (nex_stub.asm), then Layer 2's second screen
  *
  * The music (s3mplay's replayer and mixer: src/s3m/, src/music_*.c, music_isr.asm) is played by
  * the line interrupt, whatever the game has mapped: it saves MMU0-3 and MMU6-7, maps its own,
@@ -36,8 +38,8 @@
  *                  or, while a song loads, MUS_LOAD_PAGE (page 49): the loader
  *   0xc000-0xffff  far memory (far_map): the samples, the patterns; the loader's by MMU7
  *
- *   pages 56-223   the song (far.h FAR_FIRST_PAGE; a 2MB Next: on a 1MB one, to page 95),
- *                  over the stub's page and the loading screen's, which are free by then */
+ *   pages 56-213   the song (far.h FAR_FIRST_PAGE; a 2MB Next: on a 1MB one, to page 95),
+ *                  over the stub's page, which is free by then */
 #ifndef NEXT_MEM_H
 #define NEXT_MEM_H
 
@@ -45,6 +47,8 @@
 #define TILE_PATTERNS 0x4c00 /* (NR 0x6F: 0x0C) */
 #define L2_BANK 9
 #define L2_PAGE 18
+#define L2_BANK2 107
+#define L2_PAGE2 214
 #define SCRATCH_PAGE 28
 #define SCRATCH_ADDR 0x4000
 #define OPP_PAGE 30

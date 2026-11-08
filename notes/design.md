@@ -237,7 +237,8 @@ blobs would also be harder to read, at 12 pixels on a television.
 | 0x4000-0x7fff | game code, bank 21 (`zap.c`, ...); bank 5 there while the video writes the tilemap, and for the computer player's search | at 0x4000 its data (page 55: the post table, the accumulators, the song, its stack); at 0x6000 the mixer and engine (page 48), or the loader (page 49) |
 | 0x8000-0xbfff | main memory: the platform's code, the game's data, the stack, the IM 2 vectors, the music's interrupt | (as the game) |
 | 0xc000-0xffff | game code, switched: bank 22 (`control.c`, ...) or bank 23 (`level.c`, `music_far.c`, ...), each while its code runs (`src/far_call.asm`) | the samples and patterns (`far_map`) |
-| pages 56-223 | | the song (up to ~70 pages), over the loader's pages once the game has started |
+| pages 56-213 | | the song (up to ~70 pages), over the loader's page once the game has started |
+| pages 214-223 | Layer 2's second screen (over the loading screen): a level's screen is unpacked into the one not shown, then both it and its palette shown at once | |
 
 The interrupt saves the game's MMU0-3 and MMU6-7, maps its own, mixes, and maps the game's back,
 so the game's code can be anywhere.  Main memory has about 850 bytes for the stack; the game

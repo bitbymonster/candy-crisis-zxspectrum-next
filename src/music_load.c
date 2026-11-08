@@ -81,13 +81,17 @@ uint32_t io_size(void)
 /* Song g_mus_which loaded: true if it was */
 bool mus_load(void)
 {
-    /* the far memory there is: to page 223 with 2MB, to 95 with 1MB (where 223 is 95) */
+    /* the far memory there is: to page 223 with 2MB, to 95 with 1MB (where 223 is 95); the byte
+     * tested put back (page 223 is Layer 2's second screen: next_mem.h) */
+    volatile uint8_t *b = (volatile uint8_t *)0xe000;
     ZXN_WRITE_MMU7(223);
-    *(volatile uint8_t *)0xe000 = 0x55;
+    uint8_t was = *b;
+    *b = 0x55;
     ZXN_WRITE_MMU7(95);
-    *(volatile uint8_t *)0xe000 = 0xaa;
+    *b = 0xaa;
     ZXN_WRITE_MMU7(223);
-    g_far_top = (uint32_t)(*(volatile uint8_t *)0xe000 == 0x55 ? 224 : 96) << 13;
+    g_far_top = (uint32_t)(*b == 0x55 ? L2_PAGE2 : 96) << 13;
+    *b = was;
 
     s_base = s_songs[g_mus_which][0];
     s_size = s_songs[g_mus_which][1];

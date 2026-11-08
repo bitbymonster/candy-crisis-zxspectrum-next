@@ -50,9 +50,15 @@ static void s_unpack(void) __naked
 
 /* n 9-bit colours (2 bytes each, as NR 0x44 takes them) into the palette chosen by sel (NR
  * 0x43), from index first */
+/* Layer 2's two screens (next_mem.h): the one shown (0: L2_BANK, 1: L2_BANK2), which is also
+ * which of Layer 2's two palettes is in use (NR 0x43 bit 2).  A level's screen is unpacked into
+ * the other with its palette, and both shown at once when it is ready (video_load_screen). */
+static uint8_t s_l2;
+#define L2_PAGE_OF(s) ((s) ? L2_PAGE2 : L2_PAGE)
+
 static void s_palette(uint8_t sel, uint8_t first, const uint8_t *src, uint16_t n)
 {
-    ZXN_NEXTREGA(0x43, sel); /* (auto-increment on) */
+    ZXN_NEXTREGA(0x43, sel | s_l2 << 2); /* (auto-increment on; Layer 2's palette in use kept) */
     ZXN_NEXTREGA(0x40, first);
     while (n--) {
         ZXN_NEXTREGA(0x44, src[0]);
@@ -131,7 +137,7 @@ void video_init(void)
         z80_outp(0x57, 0);
     }
     memset(s_pal, 0, sizeof(s_pal));
-    s_palette(0x10, 0, s_pal, 256);
+    s_palette(0x10, 0, s_pal, 256); /* (the first, in use) */
     z80_outp(0x123b, 0x02);        /* Layer 2 shown */
 }
 
@@ -147,7 +153,7 @@ void video_load_screen(uint32_t asset)
     for (uint8_t i = 0; i < 10; i++) {
         pack_read(&s_len, 2);
         pack_read((void *)SCRATCH_ADDR, s_len);
-        ZXN_NEXTREGA(0x51, L2_PAGE + i); /* (MMU1: one 8K page of Layer 2, then as it was) */
+        ZXN_NEXTREGA(0x51, L2_PAGE_OF(!s_l2) + i); /* (MMU1: a page of the screen not shown) */
         s_src = SCRATCH_ADDR;
         s_dst = 0x2000;
         s_unpack();
@@ -163,7 +169,16 @@ void video_load_screen(uint32_t asset)
         ZXN_NEXTREGA(0x51, mmu1);
     }
     s_unbank5(); /* (MMU2-3 as they were) */
-    s_palette(0x10, 0, s_pal, 256);
+    /* its palette into Layer 2's palette not in use; then, below the picture, both shown (the
+     * music is stopped while the pack is read: nothing can delay this) */
+    s_palette(s_l2 ? 0x10 : 0x50, 0, s_pal, 256);
+    while (ZXN_READ_REG(0x1f) == 240)
+        ;
+    while (ZXN_READ_REG(0x1f) != 240 || (ZXN_READ_REG(0x1e) & 1))
+        ;
+    s_l2 = !s_l2;
+    ZXN_NEXTREGA(0x12, s_l2 ? L2_BANK2 : L2_BANK);
+    ZXN_NEXTREGA(0x43, s_l2 << 2);
 }
 
 void video_opponent(uint8_t frame)
@@ -175,7 +190,7 @@ void video_opponent(uint8_t frame)
     uint8_t mmu0 = ZXN_READ_REG(0x50), mmu1 = ZXN_READ_REG(0x51);
     ZXN_NEXTREGA(0x50, OPP_PAGE + piece);
     for (uint8_t x = OPPONENT_X; x < OPPONENT_X + OPPONENT_W; x++) {
-        ZXN_NEXTREGA(0x51, L2_PAGE + (x >> 5));
+        ZXN_NEXTREGA(0x51, L2_PAGE_OF(s_l2) + (x >> 5));
         memcpy((uint8_t *)0x2000 + ((x & 31) << 8) + OPPONENT_Y, src, OPPONENT_H);
         src += OPPONENT_H;
     }
