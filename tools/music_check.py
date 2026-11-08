@@ -22,6 +22,7 @@ sys.path.insert(0, HERE)
 import mod2s3m  # noqa: E402
 
 JNEXT = "/Applications/jnext.app/Contents/MacOS/jnext"
+MUS_RATE = {60: (8040, 67), 50: (8000, 80)}  # (samples a second, a half: src/music_engine.c s_set_rate)
 RES = os.path.expanduser("~/Developer/opensource/CandyCrisis/CandyCrisisResources")
 
 
@@ -56,7 +57,7 @@ def run(a, level, tmp):
                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True).stdout
     host = os.path.join(tmp, f"level{level}.dac")
     subprocess.run([os.path.join(a.s3mplay, "builddir/s3mplay_host"), s3m, "-d", host,
-                    "-s", str(a.seconds + 30)] + (["-60"] if a.hz == 60 else []),
+                    "-s", str(a.seconds + 30), "-r", str(MUS_RATE[a.hz][0]), "-n", str(MUS_RATE[a.hz][1])],
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
     cmp = subprocess.run([sys.executable, os.path.join(a.s3mplay, "tools/dac_compare.py"), trace, host],
                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)

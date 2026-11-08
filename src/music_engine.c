@@ -31,17 +31,12 @@ static uint8_t s_samples; /* a frame's */
 static uint8_t s_half;    /* a half's */
 static uint8_t s_silence;
 
-/* The samples a frame for the song: about 11kHz, or 9.6kHz with more than 12 sample channels
- * that have notes (s3mplay next_main.c s_set_rate) */
+/* The samples a frame: about 8kHz, every song (8040Hz at 60Hz, 8000Hz at 50Hz; tools/music_check.py
+ * MUS_RATE).  s3mplay plays at 11kHz (9.6kHz with more than 12 channels playing), but in the game
+ * the mixing's time is the game's: at 8kHz it costs about a quarter less. */
 static void s_set_rate(void)
 {
-    uint8_t channels = 0;
-    for (uint16_t u = song.used; u; u >>= 1)
-        channels += u & 1;
-    if (channels > 12)
-        s_samples = g_mus_hz60 ? 160 : 192;
-    else
-        s_samples = g_mus_hz60 ? 184 : 220;
+    s_samples = g_mus_hz60 ? 134 : 160;
     s_half = s_samples / 2;
     g_mus_half_bytes = (uint16_t)s_half * 8;
 }
@@ -50,11 +45,7 @@ static void s_set_rate(void)
 void mus_start(void)
 {
     if (!g_mus_song) {
-        if (!s_samples) { /* (the rate of the commonest songs, for the silence) */
-            s_samples = g_mus_hz60 ? 184 : 220;
-            s_half = s_samples / 2;
-            g_mus_half_bytes = (uint16_t)s_half * 8;
-        }
+        s_set_rate();
         s_silence = 0x80;
         return;
     }

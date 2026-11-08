@@ -236,3 +236,28 @@ music.
   has 50,000-170,000 a frame.  Next: the user's call between making the music cheaper (s3mplay's
   fixed cost, the rate) and the game's ticks (the drawing of what moves; ticks run without
   drawing when behind; the chunks and falls drawn less often).
+
+## 2026-11-08: the music mixed at 8kHz
+
+* Every song is mixed at about 8kHz in the game (`music_engine.c s_set_rate`: 134 samples a frame
+  at 60Hz, 8040Hz; 160 at 50Hz, 8000Hz), not s3mplay's 11kHz (9.6kHz past 12 channels): the
+  mixing's time is the game's.  (The user: a coming Next core removes many wait states, about 30%
+  faster, not yet in JNext.)
+* Checked: `tools/music_check.py` (s3mplay_host at the same rate, `-r -n`): levels 1, 2, 3, 5,
+  10, 11 at 60Hz and 1, 3, 10, 11 at 50Hz, all the same, none late.
+* The game's speed (`tools/game_load.py`, as before; 11kHz's in brackets):
+
+  | Level | computer v computer | the computer alone |
+  |---|---|---|
+  | 1 | 100% (100) | 96% (96) |
+  | 2 | 91% (85) | 93% (90) |
+  | 3 | 85% (53) | 94% (81) |
+  | 4 | 93% (91) | 91% (90) |
+  | 5 | 74% (66) | 88% (85) |
+  | 6 | 73% (68) | 86% (86) |
+  | 7 | 81% (72) | 87% (86) |
+  | 8 | 85% (80) | 87% (87) |
+  | 9 | 78% (71) | 85% (82) |
+  | 10 | 50% (41) | 82% (81) |
+  | 11 | 59% (47) | 80% (72) |
+  | 12 | 82% (77) | 83% (82) |
