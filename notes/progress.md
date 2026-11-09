@@ -656,3 +656,29 @@ window upwards is now clipped at its top, as on the boards); `SCREEN_VERSION` 3.
 in from below still shows under its window (the clip window goes on to the boards' bottom), as
 it did under the old windows.
 * Checked: `tools/screen_check.py` 0 (60Hz default, 50Hz frame 2000, level 10 at frame 2400).
+
+## 2026-11-09 (7): the losing board's fall
+
+The blobs sliding off a losing board (`victory.c` `DropLosers`) were left behind, jumping about,
+until the board was cleared at stage 120.  The fall is kept in 1/256ths of a pixel (the
+original's float), in `last[]` and `thisDrop`, which were `int`: 16 bits here, and a column
+falls 312 pixels (79,872) - past 32,767 (128 pixels) it went negative and the column was drawn
+again near the top.  Now `int32_t`.  (The host build's `int` is 32 bits: it was right, and
+`tools/screen_check.py` there showed 4,683 pixels different mid-fall, the Next's to the host's.)
+
+Then the speed: each tick drew every column's blobs through `SurfaceDrawBlob` (~8K each), 2 to
+3.5 frames a tick on level 2's board.  The blobs wholly on the board now go through
+`DrawColumnBlobs` (the Z80 column routine, `draw_column_asm.asm`, with a mode for the losing
+blobs' states: suction & kUpDown, or kDying); the others (row 0 above the board, those over its
+bottom: sprites, or clipped tiles) as before, and the loop passes over the rows drawn.  A
+`DropLosers` call (level 6, seed 0x1a1b): median 125K, 90% 244K, most 283K; the fall takes about
+100 frames, the board emptied column by column.  What is left is ~13K a column (the 32-bit
+arithmetic of the fall, the far call, the column's set-up).
+
+* `JNext` tests made the right player lose (a gray put at its piece's cell, grid[1][2][1],
+  when its next piece comes) and took screenshots of its board through the fall.
+* Checked: `tools/screen_check.py` 0 through a natural loss (level 6, seed 0x1a1b, the right
+  player at tick 3287: frames 4100-4300 at 60Hz, 3480-3540 at 50Hz), and its default game and
+  level 10; `tools/logic_check.sh` all the same; `tools/z80_check.sh` level 6 the same; the
+  host's pictures the same as the last commit's (3 games, 8,000 frames, level 6's loss among
+  them).

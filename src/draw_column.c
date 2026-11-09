@@ -68,7 +68,7 @@ void DrawColumnBlob( int player, int x, int top, int blob, int state, int charre
 extern const signed char *dc_grid, *dc_suction, *dc_charred;
 extern uint16_t dc_gain, dc_entry, dc_tile_blob, dc_tile_gray;
 extern int16_t dc_top;
-extern uint8_t dc_count, dc_blink, dc_frac, dc_row_add, dc_pal_grays, dc_pal_charred, dc_clear_rows;
+extern uint8_t dc_count, dc_blink, dc_frac, dc_row_add, dc_pal_grays, dc_pal_charred, dc_clear_rows, dc_mode;
 extern uint16_t dc_clear;
 #define BOARD_ROW0 ( ( BOARD0_Y - TILE_Y0 ) / 8 ) /* (draw.c's) */
 int16_t draw_column_tiles( void );
@@ -100,7 +100,7 @@ void DrawFallingGrays( int player, MRect *myRect, int n )
 /* (draw.h) the loop and DrawColumnBlob's tiles, in Z80 code */
 int DrawColumnBlobs( int player, int x, const MRect *board, int n, const signed char *grid,
                      const signed char *suction, const signed char *charred, int top, int gain,
-                     int blink )
+                     int blink, int losing )
 {
 	/* (SurfaceDrawBoard's: the tiles under board cleared - s_clear_tiles' rows, its two columns -
 	 * by the Z80 code, first; and the rect noted) */
@@ -126,6 +126,7 @@ int DrawColumnBlobs( int player, int x, const MRect *board, int n, const signed 
 	dc_row_add = BOARD0_Y - TILE_Y0 + 4;
 	dc_pal_grays = PAL_GRAYS;
 	dc_pal_charred = PAL_CHARRED;
+	dc_mode = (uint8_t)losing;
 	return draw_column_tiles( );
 }
 #endif

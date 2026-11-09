@@ -35,9 +35,13 @@ void DrawColumnBlob( int player, int x, int top, int blob, int state, int charre
 /* (port) Bounce's SurfaceDrawBoard( player, board ) of a column on the sprite surface, then n of
  * its blobs, as Bounce's loop draws them, from the cell at grid (suction, charred: the same
  * cell's) upwards: the first at top, each next one kBlobVertSize up less gain hundredths of a
- * pixel; grays drawn with blink, blobs with their suction (kSquish if none, gain over 300).  Each
- * rect's top must be kBlobVertSize or more (below the board's top).  The top for the next cell
- * up */
+ * pixel; grays drawn with blink, blobs with their suction (kSquish if none, gain over 300) - or,
+ * losing (DropLosers), their suction & kUpDown (kDying if none).  Each rect must be within the
+ * board (top kBlobVertSize or more, bottom kBlobVertSize * kGridDown at most).  The top for the
+ * next cell up */
+int DrawColumnBlobs( int player, int x, const MRect *board, int n, const signed char *grid,
+                     const signed char *suction, const signed char *charred, int top, int gain,
+                     int blink, int losing );
 /* (port) DropGrays' n grays falling in column x of player's board, from top upwards: each
  * rect kBlobVertSize up, cleaned (CleanSpriteArea) and the gray drawn on the sprite surface
  * (SurfaceDrawAlpha( rect, kGray, kLight, kGrayNoBlink )); *myRect left at the last's */
@@ -45,9 +49,6 @@ void DrawFallingGrays( int player, MRect *myRect, int n );
 /* (port) SurfaceDrawBoard then SurfaceDrawAlpha( kGray, kLight, state ) of cell x, y on player's
  * board surface (BlinkGrays): the cell's tiles the gray's; none for row 0, above the board */
 void DrawBoardGray( int player, int x, int y, int state );
-int DrawColumnBlobs( int player, int x, const MRect *board, int n, const signed char *grid,
-                     const signed char *suction, const signed char *charred, int top, int gain,
-                     int blink );
 #endif
 
 /* The score window: the board's top strip, "SCORE" and the score, right aligned */

@@ -26,8 +26,9 @@
 
 MTicks winTime, loseTime;
 int winStage, loseStage;
-/* (port: last[] in 1/256ths of a pixel, not floats; drop[] is set but never read) */
-int last[kGridAcross];
+/* (port: last[] in 1/256ths of a pixel, not floats - int32_t: a column falls 312 pixels, past
+ * 32767/256; drop[] is set but never read) */
+int32_t last[kGridAcross];
 
 void InitVictory( void )
 {
@@ -147,8 +148,11 @@ void Lose( int player )
 void DropLosers( int player, int skip )
 {
 	int x, y, suck;
-	int beginDrop[] = { 28, 14, 0, 7, 21, 35 };
-	int thisDrop; /* (port: in 1/256ths, not a float) */
+	static const int beginDrop[] = { 28, 14, 0, 7, 21, 35 }; /* (port: static) */
+#ifdef __Z88DK_ZXNEXT__
+	int ya, yb; /* (port: the rows drawn by DrawColumnBlobs) */
+#endif
+	int32_t thisDrop; /* (port: in 1/256ths, not a float: int32_t, as last[]) */
 	MRect myRect;
 	
 	SDLU_AcquireSurface( playerSpriteSurface[player] );
@@ -163,7 +167,30 @@ void DropLosers( int player, int skip )
 			CalcBlobRect( x, 0, &myRect );
 			myRect.top = last[x] >> 8;
 			myRect.bottom = kGridDown * kBlobVertSize;
+#ifdef __Z88DK_ZXNEXT__
+			/* (port: SurfaceDrawBoard, and the blobs wholly on the board - rows ya to yb - at once
+			 * in Z80 code: draw.h DrawColumnBlobs; the others, above the board's top or over its
+			 * bottom, by the loop below as the original draws them) */
+			ya = 1;
+			yb = 0;
+			{
+				int t0 = (int)( thisDrop >> 8 );
+				if( t0 <= kGridDown*kBlobVertSize - kBlobVertSize ) /* (else none wholly on the board) */
+				{
+					ya = t0 >= kBlobVertSize ? 0 : 1;
+					yb = ( kGridDown*kBlobVertSize - kBlobVertSize - t0 ) / kBlobVertSize;
+					if( yb > kGridDown-1 ) yb = kGridDown-1;
+				}
+				if( yb >= ya )
+					DrawColumnBlobs( player, x, &myRect, yb - ya + 1, &grid[player][x][yb],
+					                 &suction[player][x][yb], &charred[player][x][yb],
+					                 t0 + yb * kBlobVertSize, 0, kGrayNoBlink, 1 );
+				else
+					DrawColumnBlobs( player, x, &myRect, 0, 0, 0, 0, 0, 0, kGrayNoBlink, 1 );
+			}
+#else
 			SurfaceDrawBoard( player, &myRect );
+#endif
 			SetUpdateRect( player, &myRect );
 
 			if( (thisDrop >> 8) <  (kGridDown*kBlobVertSize) )
@@ -174,6 +201,15 @@ void DropLosers( int player, int skip )
 				y=0;
 				while( myRect.top < (kGridDown*kBlobVertSize) )
 				{
+#ifdef __Z88DK_ZXNEXT__
+					if( y == ya && yb >= ya ) /* (port: rows ya to yb drawn above: passed over) */
+					{
+						myRect.top += ( yb - ya + 1 ) * kBlobVertSize;
+						myRect.bottom += ( yb - ya + 1 ) * kBlobVertSize;
+						y = yb + 1;
+						continue;
+					}
+#endif
 					if( grid[player][x][y] >= kFirstBlob && 
 						grid[player][x][y] <= kLastBlob )
 					{

@@ -375,7 +375,7 @@ void Bounce( int player )
                 if( last <= y )
                 {
                     top = DrawColumnBlobs( player, x, &blobRect, y - last + 1, g, s, ch, top, gain,
-                                           currentBlinkGraphic );
+                                           currentBlinkGraphic, 0 );
                     g -= y - last + 1;
                     s -= y - last + 1;
                     ch -= y - last + 1;

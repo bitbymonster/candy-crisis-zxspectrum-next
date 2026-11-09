@@ -8,7 +8,8 @@
 ; cell's
 ;   kGray            the gray's tiles (dc_tile_gray + dc_blink * 4), palette dc_pal_grays
 ;   kBlob..kBlob7    the blob's (dc_tile_blob + state * 4), state its suction, but kSquish for
-;                    kNoSuction while dc_gain > 300; its colour's palette, + dc_pal_charred while
+;                    kNoSuction while dc_gain > 300 - or, dc_mode 1 (victory.c DropLosers), its
+;                    suction & kUpDown, kDying if that is 0; its colour's palette, + dc_pal_charred while
 ;                    its charring is strong (draw.c draw_blob_pal)
 ;   else             nothing
 ; at its rect's top snapped to the tile grid: tile row (dc_row_add + two_thirds(top - 24)) >> 3
@@ -24,11 +25,13 @@
         PUBLIC  _draw_column_tiles, _draw_column_tiles_end, _draw_falling_grays_end
         PUBLIC  _dc_grid, _dc_suction, _dc_charred, _dc_count, _dc_blink, _dc_gain, _dc_top
         PUBLIC  _dc_frac, _dc_entry, _dc_tile_blob, _dc_tile_gray, _dc_row_add, _dc_pal_grays
-        PUBLIC  _dc_pal_charred, _dc_clear, _dc_clear_rows
+        PUBLIC  _dc_pal_charred, _dc_clear, _dc_clear_rows, _dc_mode
         EXTERN  _two_thirds
 
         DEFC    GRAY = 10               ; (kGray)
         DEFC    SQUISH = 17             ; (kSquish)
+        DEFC    UP_DOWN = 5             ; (kUpDown)
+        DEFC    DYING = 16              ; (kDying)
         DEFC    COLS2 = 80              ; (a tile row's entries: TILEMAP_COLS * 2)
 
 _draw_column_tiles:
@@ -96,7 +99,17 @@ colour:
         ld      (pal), a
 not_charred:
         ld      hl, (_dc_suction)
-        ld      a, (hl)
+        ld      b, (hl)
+        ld      a, (_dc_mode)
+        or      a
+        jr      z, bounce_state
+        ld      a, b                    ; (DropLosers: suction & kUpDown, or kDying)
+        and     UP_DOWN
+        jr      nz, state
+        ld      a, DYING
+        jr      state
+bounce_state:
+        ld      a, b
         or      a
         jr      nz, state
         ld      hl, (_dc_gain)          ; (kNoSuction: squished while gain > 300)
@@ -229,6 +242,7 @@ _dc_pal_grays:  defb    0
 _dc_pal_charred: defb   0
 _dc_clear:      defw    0
 _dc_clear_rows: defb    0
+_dc_mode:       defb    0
 tile:           defw    0
 pal:            defb    0
 mmu2:           defb    0
