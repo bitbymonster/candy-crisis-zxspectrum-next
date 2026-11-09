@@ -92,6 +92,32 @@ void GameTick( void )
 	UpdateSound( );
 }
 
+#ifdef __SDCC
+/* (port: the Next's, n's digits from bcd_asm.asm's BCD conversion, not ten 32-bit divisions by
+ * 10) */
+extern unsigned char g_bcd[5];
+void bcd_u32( unsigned long n ) __z88dk_fastcall;
+
+char *PortFormatInt( char *s, long n )
+{
+	unsigned char k = 10, d, on = 0;
+	if( n < 0 )
+	{
+		*s++ = '-';
+		n = -n;
+	}
+	bcd_u32( (unsigned long)n );
+	while( k-- )
+	{
+		d = ( k & 1 ) ? g_bcd[k >> 1] >> 4 : g_bcd[k >> 1] & 15;
+		on |= d || !k;
+		if( on )
+			*s++ = (char)( '0' + d );
+	}
+	*s = 0;
+	return s;
+}
+#else
 char *PortFormatInt( char *s, long n )
 {
 	char digits[11];
@@ -112,6 +138,7 @@ char *PortFormatInt( char *s, long n )
 	*s = 0;
 	return s;
 }
+#endif
 
 uint32_t g_port_seed;
 

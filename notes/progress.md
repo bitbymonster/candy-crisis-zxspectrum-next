@@ -458,3 +458,22 @@ computer, seed 0x1a1b, level 10, 30 seconds.
 * Checked: `tools/logic_check.sh` and `tools/z80_check.sh` (levels 5 and 10, seed 1: 22,470
   ticks) all the same; the host's pictures the same as before these changes, frame by frame
   (levels 3 and 10, two seeds, 4,000 frames each).
+
+## 2026-11-09: The effects made cheaper (4): the score drawn from BCD
+
+* The scores stay binary in the game (the user asked whether BCD would pay: they are only added
+  to and compared; only their drawing divided, and there the conversion was a third of the
+  cost, the drawing of all 12 characters each time the rest).
+* `src/game/bcd_asm.asm`: a 32-bit number to ten BCD digits, a shift and a `DAA` a bit (about
+  6000 cycles; sdcc's ten 32-bit divisions by 10 took 50000).  The C in `draw.c` is the host's.
+* `draw.c s_panel` (the scores, the stage): digits straight from the BCD nibbles, their tiles
+  from their index (`characterList`'s '0' is at 27), and only the characters that changed drawn
+  (what each panel's columns show is kept, forgotten when a level's screen is loaded).
+  `game.c PortFormatInt` (the chain scores' text) uses the conversion too on the Next.
+* (`characterList` has no zero at its end: `s_char`'s search for a space ran past it to some 0
+  in memory.  Spaces are blank tiles now without it.)
+* A score redraw: 141K cycles to 27K; a Kill tick's 90th percentile (level 10): 276K to 195K.
+* Checked: `bcd_u32` and the Next's `PortFormatInt` in z88dk's simulator against division (416
+  and 315 values, edges included: none differ); `tools/logic_check.sh`, `tools/z80_check.sh` (level
+  3, seed 2) all the same; the host's pictures the same as before these changes (4 games, 4,000
+  frames); `tools/screen_check.py` 0 at 60Hz and 50Hz.

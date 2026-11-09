@@ -400,29 +400,73 @@ static void s_char( uint8_t col, uint8_t row, char c )
 	video_tile( col, row + 1, TILE_DIGIT + i * 2 + 1, PAL_DIGITS );
 }
 
-/* A label (two characters) at the left of a 12-tile panel, and n right aligned */
-static void s_panel( int16_t x, int16_t y, char label, long n )
+/* n (0 to 4294967295) as ten BCD digits, two a byte, the lowest first: g_bcd (on the Next in
+ * asm, src/game/bcd_asm.asm: a shift and a DAA a bit, not ten divisions by 10 of a 32-bit
+ * number) */
+#ifdef __SDCC
+extern uint8_t g_bcd[5]; /* (src/game/bcd_asm.asm) */
+void bcd_u32( uint32_t n ) __z88dk_fastcall;
+#else
+uint8_t g_bcd[5];
+static void bcd_u32( uint32_t n )
 {
-	uint8_t col = (uint8_t)( x / 8 ), row = (uint8_t)( ( y - TILE_Y0 ) / 8 ), c;
-	char digits[12], *e = PortFormatInt( digits, n );
-	s_char( col, row, label );
-	s_char( col + 1, row, label + 1 );
+	uint8_t i;
+	for( i=0; i<10; i++, n /= 10 )
+		g_bcd[i >> 1] = (uint8_t)( ( i & 1 ) ? g_bcd[i >> 1] | ( n % 10 ) << 4 : n % 10 );
+}
+#endif
+
+/* What each panel's 12 columns show (the score's two, the stage's; 0 not known): only the
+ * characters that change are drawn again */
+static char s_shown[3][12];
+#define DIGIT_0 27 /* ('0' in score.c's characterList, the digits in order after it) */
+
+static void s_put( uint8_t panel, uint8_t col, uint8_t row, uint8_t c, char ch )
+{
+	if( s_shown[panel][c] == ch )
+		return;
+	s_shown[panel][c] = ch;
+	col += c;
+	if( ch >= '0' && ch <= '9' )
+	{
+		uint16_t t = TILE_DIGIT + ( DIGIT_0 + ch - '0' ) * 2;
+		video_tile( col, row, t, PAL_DIGITS );
+		video_tile( col, row + 1, t + 1, PAL_DIGITS );
+	}
+	else if( ch == ' ' )
+	{
+		video_tile( col, row, TILE_BLANK, 0 );
+		video_tile( col, row + 1, TILE_BLANK, 0 );
+	}
+	else
+		s_char( col, row, ch );
+}
+
+/* A label (two characters) at the left of a 12-tile panel, and n right aligned */
+static void s_panel( uint8_t panel, int16_t x, int16_t y, char label, long n )
+{
+	uint8_t col = (uint8_t)( x >> 3 ), row = (uint8_t)( ( y - TILE_Y0 ) >> 3 ), c, k, d, on = 0;
+	s_put( panel, col, row, 0, label );
+	s_put( panel, col, row, 1, label + 1 );
+	bcd_u32( n < 0 ? 0 : (uint32_t)n ); /* (a score is never below 0) */
 	for( c=2; c<12; c++ )
 	{
-		int8_t i = (int8_t)( e - digits ) - ( 12 - c );
-		s_char( col + c, row, i >= 0 ? digits[i] : ' ' );
+		k = 11 - c; /* (the digit: 0 the units) */
+		d = ( k & 1 ) ? g_bcd[k >> 1] >> 4 : g_bcd[k >> 1] & 15;
+		on |= d || !k;
+		s_put( panel, col, row, c, on ? (char)( '0' + d ) : ' ' );
 	}
 }
 
 void DrawScore( int player, long value )
 {
 	static const int16_t score_x[2] = { SCORE0_X, SCORE1_X }, score_y[2] = { SCORE0_Y, SCORE1_Y };
-	s_panel( score_x[player], score_y[player], kCharacterScore, value );
+	s_panel( (uint8_t)player, score_x[player], score_y[player], kCharacterScore, value );
 }
 
 void DrawStageNumber( int level )
 {
-	s_panel( STAGE_X - 24, STAGE_Y, kCharacterStage, level );
+	s_panel( 2, STAGE_X - 24, STAGE_Y, kCharacterStage, level );
 }
 
 /* ---- the gray monitor ---- */
@@ -502,6 +546,7 @@ void LoadStageScreen( int type )
 		ASSET_SCREEN_10, ASSET_SCREEN_11, ASSET_SCREEN_12 };
 	video_load_screen( screens[type < 12 ? type : 12] );
 	s_opp_frame = 0; /* (the screen shows the opponent's first face) */
+	memset( s_shown, 0, sizeof( s_shown ) ); /* (the panels drawn afresh) */
 }
 
 void DrawBoardPicture( int player, int pictID ) { (void)player; (void)pictID; } /* (not yet: two players' difficulty) */
