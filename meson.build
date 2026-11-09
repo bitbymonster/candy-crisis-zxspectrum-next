@@ -24,7 +24,7 @@ assets = custom_target('assets',
   build_by_default : true,
 )
 
-common = ['main', 'draw', 'draw_column', 'input', 'keys', 'config'] # src/NAME.c, in both builds
+common = ['main', 'draw', 'draw_column', 'input', 'keys', 'config', 'menu'] # src/NAME.c, in both builds
 # The game's code (src/game: the original's, notes/progress.md), in both builds; draw_stub.c is
 # the trace checks' display (tools/logic_check.sh), not the game's
 game = ['MTypes', 'control', 'game', 'gameticks', 'graphics', 'graymonitor', 'grays', 'hiscore',
@@ -75,7 +75,7 @@ if zcc.found()
     'level' : 'BANK_23', 'victory' : 'BANK_23', 'hiscore' : 'BANK_23',
     'video_load_next' : 'BANK_23', 'music_far' : 'BANK_23', 'sound_next' : 'BANK_22',
     'draw_column' : 'BANK_23',
-    'keys' : 'BANK_18', 'config' : 'BANK_18', # (the front end's)
+    'keys' : 'BANK_18', 'config' : 'BANK_18', 'menu' : 'BANK_18', # (the front end's)
   }
   next_platform = ['video_next', 'video_load_next', 'pack_next', 'input_next', 'music_next', 'music_far',
                    'sound_next'] # (in src/)
@@ -94,7 +94,7 @@ if zcc.found()
     depend_files : files('src/game/control.c', 'src/game/tweak.c', 'src/game/random.c',
                          'src/game/score.c', 'src/game/level.c', 'src/game/victory.c',
                          'src/game/hiscore.c', 'src/video_load_next.c', 'src/music_far.c',
-                         'src/sound_next.c', 'src/draw_column.c', 'src/keys.c', 'src/config.c'),
+                         'src/sound_next.c', 'src/draw_column.c', 'src/keys.c', 'src/config.c', 'src/menu.c'),
   )
   next_objs = []
   foreach n : common + next_platform

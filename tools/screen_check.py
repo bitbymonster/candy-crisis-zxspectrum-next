@@ -55,8 +55,7 @@ with tempfile.TemporaryDirectory() as tmp:
         # (the computer's search a fixed number of placements a tick, as the host build's, not as
         # many as there is time for: src/game/control.c g_ai_tries)
         start = "  set mem[@_g_ai_tries] = 3\n"
-        if a.level:
-            start += f"  set mem[@_g_start_level] = {a.level}\n"
+        start += f"  set mem[@_g_start_level] = {a.level or 1}\n"  # (straight into a game: no menu)
         if a.autoplay:
             start += "  set mem[@_g_autoplay] = 1\n"
         if a.seed is not None:

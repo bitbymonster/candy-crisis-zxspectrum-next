@@ -14,6 +14,7 @@
 #include "video.h"
 #include "music_play.h"
 #include "config.h"
+#include "menu.h"
 
 #ifdef __Z88DK_ZXNEXT__
 #include <arch/zxn.h>
@@ -39,8 +40,8 @@ void PortTotalVictory( void )
 }
 
 /* (tests: set by a JNext script before the game starts, as tools/game_load.py does: the level
- * to start at, and the computer on both sides) */
-uint8_t g_start_level = 1, g_autoplay;
+ * to start at, straight into a game without the menu, and the computer on both sides) */
+uint8_t g_start_level, g_autoplay;
 
 int main( void )
 {
@@ -65,16 +66,27 @@ int main( void )
 #else
 	/* ($CC_SEED: the seed the Next took, for tools/screen_check.py) */
 	g_port_seed = getenv( "CC_SEED" ) ? (uint32_t)strtoul( getenv( "CC_SEED" ), NULL, 0 ) : (uint32_t)time( NULL );
-	/* ($CC_LEVEL, $CC_AUTOPLAY: as a JNext script sets them on the Next) */
+	/* ($CC_LEVEL, $CC_AUTOPLAY: as a JNext script sets them on the Next; $CC_SEED alone is
+	 * level 1, without the menu) */
 	if( getenv( "CC_LEVEL" ) )
 		g_start_level = (uint8_t)atoi( getenv( "CC_LEVEL" ) );
+	else if( getenv( "CC_SEED" ) )
+		g_start_level = 1;
 	g_autoplay = getenv( "CC_AUTOPLAY" ) != NULL;
 #endif
 	GameInit( );
 	for( ;; )
 	{
-		InitGame( g_autoplay ? kAIControl : kPlayerControl, kAIControl );
-		level = g_start_level;
+		uint8_t item = g_start_level ? MENU_1P : TitleMenu( );
+		if( item == MENU_QUIT )
+		{
+#ifdef __Z88DK_ZXNEXT__
+			ZXN_NEXTREG( 0x02, 0x01 ); /* (a soft reset: the Next's menu) */
+#endif
+			return 0;
+		}
+		InitGame( g_autoplay ? kAIControl : kPlayerControl, item == MENU_2P ? kPlayerControl : kAIControl );
+		level = g_start_level ? g_start_level : 1;
 		showStartMenu = false;
 		BeginRound( true );
 		while( !showStartMenu )

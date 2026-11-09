@@ -29,9 +29,15 @@
 
 void video_init(void);
 
-/* A level's screen (assets.h ASSET_SCREEN_n) into Layer 2, with its palette; and its opponent's
- * faces, kept for video_opponent (the screen shows the first) */
-void video_load_screen(uint32_t asset);
+/* A level's screen (assets.h ASSET_SCREEN_n) into Layer 2, with its palette; and if faces, its
+ * opponent's faces, kept for video_opponent (the screen shows the first).  The menu's screen
+ * (ASSET_SCREEN_MENU) has none. */
+void video_load_screen(uint32_t asset, uint8_t faces);
+/* n of the shown Layer 2 palette's entries from first, as the Next's NR 0x44 takes them (2 bytes
+ * each) */
+void video_l2_palette(uint8_t first, const uint8_t *src, uint16_t n);
+/* The sprites shown only on lines y0 to y1 (the screen's: video_init's the boards' rows) */
+void video_sprite_clip(uint8_t y0, uint8_t y1);
 /* One of the opponent's faces (0 to OPP_FRAMES - 1) into Layer 2, at OPPONENT_X, OPPONENT_Y */
 void video_opponent(uint8_t frame);
 

@@ -155,7 +155,7 @@ void video_init(void)
     z80_outp(0x123b, 0x02);        /* Layer 2 shown */
 }
 
-void video_load_screen(uint32_t asset)
+void video_load_screen(uint32_t asset, uint8_t faces)
 {
     pack_seek(asset);
     s_scratch();
@@ -170,7 +170,7 @@ void video_load_screen(uint32_t asset)
         s_unpack();
         ZXN_NEXTREGA(0x51, mmu1);
     }
-    for (uint8_t i = 0; i < OPP_FRAMES / OPP_PIECE; i++) {
+    for (uint8_t i = 0; faces && i < OPP_FRAMES / OPP_PIECE; i++) {
         pack_read(&s_len, 2);
         pack_read((void *)SCRATCH_ADDR, s_len);
         ZXN_NEXTREGA(0x51, OPP_PAGE + i); /* (the faces' pages, then as it was) */

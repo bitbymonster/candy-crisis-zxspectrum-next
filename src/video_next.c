@@ -139,6 +139,30 @@ void video_clear(uint8_t col, uint8_t row, uint8_t cols, uint8_t rows)
     ZXN_NEXTREGA(0x52, CODE_MID_PAGE);
 }
 
+void video_l2_palette(uint8_t first, const uint8_t *src, uint16_t n)
+{
+    /* (Layer 2's palette in use: NR 0x43 bit 2, which video_load_screen leaves set as it is,
+     * the rest 0; then as it was) */
+    uint8_t sel = ZXN_READ_REG(0x43);
+    ZXN_NEXTREGA(0x43, sel & 0x04 ? 0x50 | 0x04 : 0x10);
+    ZXN_NEXTREGA(0x40, first);
+    while (n--) {
+        ZXN_NEXTREGA(0x44, src[0]);
+        ZXN_NEXTREGA(0x44, src[1]);
+        src += 2;
+    }
+    ZXN_NEXTREGA(0x43, sel);
+}
+
+void video_sprite_clip(uint8_t y0, uint8_t y1)
+{
+    ZXN_NEXTREG(0x1c, 0x02); /* (the sprites' clip index reset) */
+    ZXN_NEXTREG(0x19, 0);
+    ZXN_NEXTREG(0x19, 159);
+    ZXN_NEXTREGA(0x19, y0);
+    ZXN_NEXTREGA(0x19, y1);
+}
+
 /* The game's clock (music.h): tenths of a tick due, from the half frames counted */
 static uint8_t s_halves, s_due;
 /* (for measuring, tools/game_load.py) ticks begun late (due already when the last ended), the

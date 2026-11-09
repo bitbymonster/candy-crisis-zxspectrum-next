@@ -68,7 +68,7 @@ void video_init(void)
     SDL_SetTextureScaleMode(s_tex, SDL_SCALEMODE_NEAREST);
 }
 
-void video_load_screen(uint32_t asset)
+void video_load_screen(uint32_t asset, uint8_t faces)
 {
     static uint8_t pal[512], piece[0x4000];
     pack_seek(asset);
@@ -79,13 +79,26 @@ void video_load_screen(uint32_t asset)
         pack_read(piece, (uint16_t)(len[0] | len[1] << 8));
         lzsa2_unpack(piece, s_l2 + i * 8192);
     }
-    for (int i = 0; i < OPP_FRAMES; i += OPP_PIECE) {
+    for (int i = 0; faces && i < OPP_FRAMES; i += OPP_PIECE) {
         uint8_t len[2];
         pack_read(len, 2);
         pack_read(piece, (uint16_t)(len[0] | len[1] << 8));
         lzsa2_unpack(piece, s_opp[i]);
     }
     s_palette(s_l2_pal, s_l2_pal8, 0, pal, 256);
+}
+
+void video_l2_palette(uint8_t first, const uint8_t *src, uint16_t n)
+{
+    s_palette(s_l2_pal, s_l2_pal8, first, src, n);
+}
+
+static int s_clip0 = BOARD0_Y, s_clip1 = BOARD0_Y + 191;
+
+void video_sprite_clip(uint8_t y0, uint8_t y1)
+{
+    s_clip0 = y0;
+    s_clip1 = y1;
 }
 
 void video_opponent(uint8_t frame)
@@ -175,12 +188,12 @@ static void s_render(void)
         }
     }
     /* the sprites, in front, a later one in front of an earlier (as the Next's), clipped to the
-     * boards' rows (video_next.c) */
+     * boards' rows (video_next.c), or as video_sprite_clip sets */
     for (int i = 0; i < s_spr_n; i++) {
         const uint8_t *p = s_sprite_pat[s_spr[i].pattern];
         for (int sy = 0; sy < 16; sy++) {
             int y = (s_spr[i].y + sy) & 511; /* (9-bit coordinates, as the hardware's) */
-            if (y < BOARD0_Y || y > BOARD0_Y + 191)
+            if (y < s_clip0 || y > s_clip1)
                 continue;
             for (int sx = 0; sx < 16; sx++) {
                 int x = (s_spr[i].x + sx) & 511;

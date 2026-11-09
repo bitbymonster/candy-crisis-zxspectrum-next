@@ -771,3 +771,33 @@ The start of the front end (a title menu next).  From rainbowislands' `keys.c` /
   `keys=O,P,Q,A+SPACE` / `joystick=0` (`--esxdos-stub-root`) O is the left and E nothing.
   `tools/screen_check.py` 0 (the default game; level 10 tick 1516).  (`config_save`: with the
   controls menu.)
+
+## 2026-11-09 (12): the title menu
+
+`menu.c` (bank 18): the original's `GameStartMenu`, without the mouse.
+
+* The picture: `PICT_302` at half size (`build_assets.py` `menu_screen`, the pack's
+  `SCREEN_MENU`: a level's screen's form, no faces), its items' rects (`k_titleItemDefs`, the
+  credits left out) each quantised to 16 Layer 2 colours of their own after the rest's 144.  So an
+  item is lit or darkened by its palette entries alone (`video_l2_palette`, in main memory: the
+  menu's data is in bank 18, not seen from bank 23): the original's `titleGlow`, 192 for the
+  others, stepping 6 a frame.  The items not yet in the port (tutorial, solitaire, controls, high
+  scores) are dim gray (1 of 7, the brighter half of the item's pixels) and passed over.
+* Moving: up and down by rows (the four, then the bottom row: controls, high scores, quit), left
+  and right along the bottom; the cursor keys, either player's controls (rotate up, drop down) or
+  joysticks; ENTER, SPACE or fire chooses (`kChime`), and the game waits for it to be let go.
+* The falling blobs: the original's, in its coordinates (16 splats, one added every 5 frames at a
+  side, falling 6 + bottom / 20, splatting with `GetZapStyle` style 4), as sprites at half size;
+  the sprites' clip window the whole screen meanwhile (`video_sprite_clip`).  The title's song.
+* `main.c`: the menu, then a game: one player against the computer, or two players
+  (`kPlayerControl` both: the original's random level's screen); back to the menu when it ends
+  (`showStartMenu`).  Quit: a soft reset (NR 0x02), NextZXOS's menu.  The pieces' seed also
+  counts the menu's frames.
+* Tests: `g_start_level` 0 is the menu; the scripts that set it go straight into a game, as
+  before (`screen_check.py` now always sets it); on the host `$CC_SEED` or `$CC_LEVEL` do.
+* Main memory: 922 bytes for the stack (was 1,099).
+* Checked in JNext: the menu's screenshot against the host's at its 100th frame, 0 pixels differ
+  (the sprites too); A twice from One Player goes to Two Player then Quit (passing solitaire and
+  high scores); ENTER on One Player starts a game against the computer (`control` 0 1), on Two
+  Player one of two players (0 0); `showStartMenu` set mid-game brings the menu back; Quit shows
+  NextZXOS's welcome.  `tools/screen_check.py` 0 (the default game, level 10).

@@ -594,6 +594,51 @@ def scorch_asset(res, frame0, pals):
     return frames, defs
 
 
+# The title menu (the original's level.c GameStartMenu, its first title): PICT_302, the items'
+# names in it, each in a rect (k_titleItemDefs: top, left, bottom, right, of 640x480) that the
+# original darkens unless chosen.  The port's items, in the order of src/menu.h's MENU_*: the
+# original's but for the credits (a secret item, the logo's blob).
+MENU_RECTS = [(155, 203, 207, 426), (225, 179, 281, 451), (297, 182, 352, 454), (358, 183, 428, 458),
+              (429, 280, 478, 390), (430, 187, 479, 280), (433, 390, 477, 446)]
+MENU_PENS = 16             # Layer 2's colours for each item, after the rest's
+MENU_PAL0 = 256 - MENU_PENS * len(MENU_RECTS)
+
+
+def menu_rects():
+    """MENU_RECTS on the Next's screen (half size, 8 lines down): x0, y0, x1, y1 (exclusive)"""
+    return [(l // 2, t // 2 + 8, (r + 1) // 2, (b + 1) // 2 + 8) for t, l, b, r in MENU_RECTS]
+
+
+def menu_screen(res):
+    """The menu's screen: (320x256 indices, palette).  The picture but the items' rects in
+    MENU_PAL0 colours; each item's rect in MENU_PENS of its own after them, so that the game can
+    darken or light an item by its palette entries alone."""
+    scr = Image.new("RGB", (320, 256))
+    scr.paste(scaled(load(res, "PICT_302"), 320, 240), (0, 8))
+    rgb = np.asarray(scr).copy()
+    rest = rgb.copy()
+    for x0, y0, x1, y1 in menu_rects():
+        rest[y0:y1, x0:x1] = 0
+    idx, pal = quantise(rest, MENU_PAL0)
+    pal = pal[:MENU_PAL0]
+    for i, (x0, y0, x1, y1) in enumerate(menu_rects()):
+        q, p = quantise(rgb[y0:y1, x0:x1], MENU_PENS)
+        idx[y0:y1, x0:x1] = q + MENU_PAL0 + MENU_PENS * i
+        pal += p[:MENU_PENS]
+    return idx, pal
+
+
+def menu_asset(res, lzsa):
+    """The menu's screen as a level's (screen_asset), without the faces"""
+    idx, pal = menu_screen(res)
+    out = bytearray(nine_pairs(pal))
+    flat = idx.T.copy().reshape(-1).tobytes()
+    for page in range(10):
+        piece = lzsa2(flat[page * 8192:(page + 1) * 8192], lzsa)
+        out += len(piece).to_bytes(2, "little") + piece
+    return bytes(out), idx, pal
+
+
 def loading_screen(res):
     scr = Image.new("RGB", (320, 256))
     scr.paste(scaled(load(res, "PICT_300"), 320, 240), (0, 8))
@@ -662,6 +707,15 @@ def main():
             im = Image.fromarray(idx, "P")
             im.putpalette(next_image.NEXT_RGB[np.array(pal)].astype(np.uint8).reshape(-1).tolist())
             im.save(os.path.join(a.check, f"screen_{i:02d}.png"))
+    menu_key = f"{SCREEN_VERSION} menu {MENU_RECTS} {MENU_PENS}".encode() + open(os.path.join(a.res, "PICT_302.jpg"), "rb").read()
+    data, idx, pal = cached(os.path.join(a.out, "screen_cache"), menu_key, lambda: menu_asset(a.res, lzsa))
+    add("SCREEN_MENU", data)
+    defs += [f"#define MENU_PAL0 {MENU_PAL0}", f"#define MENU_PENS {MENU_PENS}",
+             f"#define MENU_ITEMS {len(MENU_RECTS)}"]
+    if a.check:
+        im = Image.fromarray(idx, "P")
+        im.putpalette(next_image.NEXT_RGB[np.array(pal)].astype(np.uint8).reshape(-1).tolist())
+        im.save(os.path.join(a.check, "menu.png"))
     if a.check:
         Image.fromarray(check).resize((check.shape[1] * 3, check.shape[0] * 3), Image.NEAREST).save(
             os.path.join(a.check, "blobs.png"))
