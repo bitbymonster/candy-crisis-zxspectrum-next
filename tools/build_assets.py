@@ -236,6 +236,56 @@ def scale_blobs(res):
     return rgb, cov >= 0.5
 
 
+def pupils(frame):
+    """The pupils in an original 24x24 frame (RGB): small dark spots (luma under 80, at most 12
+    pixels) whose surroundings are mostly the eye's white (bright and grey) - at two thirds' size
+    an eye is a few pixels and its pupil blurs into them.  Returns [(y, x)] each one's centre at
+    two thirds' size, the pixel to draw it in"""
+    lum = luma(frame)
+    sat = frame.max(2) - frame.min(2)
+    dark = lum < 80
+    white = (lum > 180) & (sat < 60)
+    seen = np.zeros(dark.shape, bool)
+    out = []
+    h, w = dark.shape
+    for y0 in range(h):
+        for x0 in range(w):
+            if not dark[y0, x0] or seen[y0, x0]:
+                continue
+            comp, stack = [], [(y0, x0)]
+            seen[y0, x0] = True
+            while stack:
+                y, x = stack.pop()
+                comp.append((y, x))
+                for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                    yy, xx = y + dy, x + dx
+                    if 0 <= yy < h and 0 <= xx < w and dark[yy, xx] and not seen[yy, xx]:
+                        seen[yy, xx] = True
+                        stack.append((yy, xx))
+            if len(comp) > 12:
+                continue
+            cs = set(comp)
+            rim = {(y + dy, x + dx) for y, x in comp for dy in (-1, 0, 1) for dx in (-1, 0, 1)
+                   if (y + dy, x + dx) not in cs and 0 <= y + dy < h and 0 <= x + dx < w}
+            if not rim or sum(white[p] for p in rim) < 0.6 * len(rim):
+                continue
+            cy = np.mean([p[0] for p in comp])
+            cx = np.mean([p[1] for p in comp])
+            out.append((int(round((cy + 0.5) * 2 / 3 - 0.5)), int(round((cx + 0.5) * 2 / 3 - 0.5))))
+    return out
+
+
+def mark_pupils(q, img, row, frames, pen, dark_pens):
+    """In the scaled frames q (a list of 16x16 arrays, or one array of them side by side), each
+    original frame's pupils (pupils()) drawn in pen where the pixel there is not dark already
+    (dark_pens) and is part of the blob"""
+    for f in range(frames):
+        fr = q[f] if isinstance(q, list) else q[:, f * 16:f * 16 + 16]
+        for y, x in pupils(img[row * 24:row * 24 + 24, f * 24:f * 24 + 24]):
+            if 0 <= y < 16 and 0 <= x < 16 and fr[y, x] and fr[y, x] not in dark_pens:
+                fr[y, x] = pen
+
+
 def kmeans(v, k, seed=1, iters=40):
     rng = np.random.default_rng(seed)
     c = v[rng.choice(len(v), k, replace=False)].copy()
@@ -264,6 +314,8 @@ def blobs_asset(res):
     shades = shades[order]
     q = np.zeros(m_op.shape, np.uint8)
     q[m_op] = rank[lab] + 1
+    # (each pupil at least a pixel of the darkest shade: the eyes are a few pixels across here)
+    mark_pupils(q, np.asarray(load(res, "PICT_200")).astype(float), MASTER_ROW, BLOB_FRAMES, 1, (1, 2))
 
     # each colour's palette: the eyes and outlines (colours without much colour) as the master's;
     # the coloured shades from the same brightness rank among that colour's own pixels
@@ -376,6 +428,13 @@ def extras_asset(res):
     bottoms = [cell(BOMB_BOTTOM_ROW, f) for f in range(BOMB_FRAMES)]
     q, gb_pal = quantised(grays + tops + bottoms)
     gq, tq, bq = q[:GRAY_FRAMES], q[GRAY_FRAMES:GRAY_FRAMES + BOMB_FRAMES], q[GRAY_FRAMES + BOMB_FRAMES:]
+    # (the grays' pupils too, in their palette's darkest pen: found in the grays as shown, their
+    # colour by their alpha over GRAY_BEHIND, at full size)
+    a24 = 1 - luma(img[LIGHT_ROW * 24:LIGHT_ROW * 24 + 24]) / 255.0
+    shown = img[GRAY_ROW * 24:GRAY_ROW * 24 + 24] * a24[..., None] + GRAY_BEHIND * (1 - a24[..., None])
+    gl = luma(next_image.NEXT_RGB[np.array(gb_pal)].astype(float))
+    order = list(np.argsort(gl) + 1)
+    mark_pupils(gq, shown, 0, GRAY_FRAMES, order[0], tuple(order[:2]))
 
     dimg = np.asarray(load(res, "PICT_203")).astype(float)
     dm = Image.open(os.path.join(res, "PICT_204.png"))

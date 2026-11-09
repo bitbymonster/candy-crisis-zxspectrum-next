@@ -710,3 +710,14 @@ made by `build_assets.py text_asset`):
   50Hz), its default game and level 6's loss; JNext screenshots of a round won (the texts, then
   the next round's screen clean); `tools/logic_check.sh` all the same; `tools/z80_check.sh`
   level 10 the same.
+
+## 2026-11-09 (9): the blobs' pupils
+
+At two thirds' size an eye is a few pixels, and its pupil (a 2x2 black dot in a white eye at
+24x24) was averaged away: grey eyes without pupils.  `build_assets.py` `pupils` finds them in
+each original frame (small dark spots, mostly surrounded by the eye's white) and `mark_pupils`
+draws each one's centre, at two thirds, in the darkest pen (black in every colour's palette),
+unless the pixel there is dark already.  The blobs' frames (the master row, every colour) and the
+grays' (found in the grays as shown: their colour by their alpha over GRAY_BEHIND).
+* Checked: the frames before and after (the blobs gain their pupils; the grays, which kept theirs,
+  darker ones); a game's screenshot; `tools/screen_check.py` 0.
