@@ -41,3 +41,132 @@ _two_thirds:
         add     hl, de
         ret
 
+
+; draw.c DrawCleanSprites( int player, const MRect *myRect ): the sprites on player's board
+; (draw_sprites[player], draw_sprite_count[player]) that meet myRect taken off the list, each
+; replaced by the list's last, as the C (draw.c, the host's) does.  Meeting: s.left < m.right,
+; m.left < s.right, s.top < m.bottom, m.top < s.bottom, signed: compared unsigned with the top
+; bits flipped.  In sdcc's calling convention (the arguments on the stack, the caller's to take
+; off); IX kept.
+
+        PUBLIC  _DrawCleanSprites
+        EXTERN  _draw_sprites, _draw_sprite_count
+
+        DEFC    SPRITE = 10             ; (draw_local.h Sprite: MRect top, left, bottom, right; 2 bytes)
+
+_DrawCleanSprites:
+        push    ix
+        ld      hl, 4
+        add     hl, sp
+        ld      b, (hl)                 ; B: the player
+        inc     hl
+        inc     hl
+        ld      a, (hl)
+        inc     hl
+        ld      h, (hl)
+        ld      l, a                    ; HL: myRect
+        ld      de, cs_m                ; its four, the top bits flipped
+        ld      c, 4
+cs_copy:
+        ld      a, (hl)
+        ld      (de), a
+        inc     hl
+        inc     de
+        ld      a, (hl)
+        xor     0x80
+        ld      (de), a
+        inc     hl
+        inc     de
+        dec     c
+        jr      nz, cs_copy
+        ld      hl, _draw_sprite_count
+        ld      a, b
+        add     hl, a
+        ld      (cs_count), hl
+        ld      d, b                    ; the player's list: x 320 (32 sprites of 10)
+        ld      e, 160
+        mul     d, e
+        ex      de, hl
+        add     hl, hl
+        ld      de, _draw_sprites
+        add     hl, de
+        push    hl
+        pop     ix                      ; IX: the sprite
+        ld      c, 0                    ; C: its index
+cs_next:
+        ld      hl, (cs_count)
+        ld      a, c
+        cp      (hl)
+        jr      nc, cs_done
+        ; s.left < m.right
+        ld      l, (ix + 2)
+        ld      a, (ix + 3)
+        xor     0x80
+        ld      h, a
+        ld      de, (cs_m + 6)
+        or      a
+        sbc     hl, de
+        jr      nc, cs_keep
+        ; m.left < s.right
+        ld      e, (ix + 6)
+        ld      a, (ix + 7)
+        xor     0x80
+        ld      d, a
+        ld      hl, (cs_m + 2)
+        or      a
+        sbc     hl, de
+        jr      nc, cs_keep
+        ; s.top < m.bottom
+        ld      l, (ix + 0)
+        ld      a, (ix + 1)
+        xor     0x80
+        ld      h, a
+        ld      de, (cs_m + 4)
+        or      a
+        sbc     hl, de
+        jr      nc, cs_keep
+        ; m.top < s.bottom
+        ld      e, (ix + 4)
+        ld      a, (ix + 5)
+        xor     0x80
+        ld      d, a
+        ld      hl, (cs_m + 0)
+        or      a
+        sbc     hl, de
+        jr      nc, cs_keep
+        ; taken off: the last in its place (itself, if it is the last), the count one less
+        ld      hl, (cs_count)
+        dec     (hl)
+        ld      d, (hl)                 ; (the new count: the last's index)
+        ld      e, SPRITE
+        mul     d, e
+        ld      a, c                    ; HL: the list's start, from IX less index x 10
+        push    de
+        ld      d, a
+        ld      e, SPRITE
+        mul     d, e
+        push    ix
+        pop     hl
+        or      a
+        sbc     hl, de
+        pop     de
+        add     hl, de                  ; HL: the last
+        push    ix
+        pop     de                      ; DE: this one
+        push    bc
+        ld      bc, SPRITE
+        ldir
+        pop     bc
+        jr      cs_next                 ; (this index again)
+cs_keep:
+        inc     c
+        ld      de, SPRITE
+        add     ix, de
+        jr      cs_next
+cs_done:
+        pop     ix
+        ret
+
+        SECTION bss_user
+cs_m:           defs    8               ; myRect's top, left, bottom, right, the top bits flipped
+cs_count:       defw    0

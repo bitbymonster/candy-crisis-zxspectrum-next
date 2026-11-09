@@ -137,10 +137,11 @@ static void s_clear_tiles( uint8_t p, const MRect *r )
 
 /* ---- the boards' sprite lists ---- */
 
-#define SPRITES_A_BOARD 32
-typedef struct { MRect r; uint8_t pattern, pal; } Sprite;
-static Sprite s_sprites[2][SPRITES_A_BOARD];
-static uint8_t s_sprite_count[2];
+/* (draw_local.h: SPRITES_A_BOARD, Sprite) */
+Sprite draw_sprites[2][SPRITES_A_BOARD];
+uint8_t draw_sprite_count[2];
+#define s_sprites draw_sprites
+#define s_sprite_count draw_sprite_count
 
 static void s_add_sprite( uint8_t p, const MRect *r, uint8_t pattern, uint8_t pal )
 {
@@ -163,6 +164,8 @@ int DrawSpriteCount( int player )
 	return s_sprite_count[player];
 }
 
+/* (on the Next in Z80 code, draw_asm.asm: the same) */
+#ifndef __SDCC
 void DrawCleanSprites( int player, const MRect *myRect )
 {
 	uint8_t i = 0;
@@ -176,11 +179,14 @@ void DrawCleanSprites( int player, const MRect *myRect )
 			i++;
 	}
 }
+#endif
 
 /* Where the board's picture was last drawn on each sprite surface (SurfaceDrawBoard), for the
  * frame: what is drawn within it there is the board's own blobs again, drawn as tiles */
-static MRect s_redrawn[2];
-static uint8_t s_redrawing[2];
+MRect draw_redrawn[2]; /* (draw_local.h) */
+uint8_t draw_redrawing[2];
+#define s_redrawn draw_redrawn
+#define s_redrawing draw_redrawing
 
 static uint8_t s_in_redrawn( uint8_t p, const MRect *r )
 {
@@ -280,6 +286,19 @@ void SurfaceDrawAlpha( const MRect *myRect, int blob, int mask, int state )
 	if( p < 0 || blob != kGray )
 		return;
 	s_draw( (uint8_t)p, sprites, myRect, TILE_GRAY + state * 4, (uint8_t)( SPR_GRAY + state ), PAL_GRAYS );
+}
+
+void DrawBoardGray( int player, int x, int y, int state )
+{
+	/* (s_on_cell's tiles for the cell's rect: SurfaceDrawBoard's blank, then the gray's) */
+	if( y >= 1 )
+		video_tile4( (uint8_t)( s_board_x[player] / 8 + x * 2 ), (uint8_t)( BOARD_ROW0 + ( y - 1 ) * 2 ),
+		             TILE_GRAY + state * 4, PAL_GRAYS );
+}
+
+void DrawGrayChunk( int player, const MRect *myRect, int state )
+{
+	s_draw( (uint8_t)player, 1, myRect, TILE_GRAY + state * 4, (uint8_t)( SPR_GRAY + state ), PAL_GRAYS );
 }
 
 void SurfaceDrawSprite( const MRect *myRect, int blob, int state )

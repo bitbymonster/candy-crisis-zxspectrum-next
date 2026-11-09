@@ -70,14 +70,22 @@ void BlinkGrays( int player )
     {
         if( rowBounce[player][x] == -1 )
         {
-            for( y=kGridDown-1; y>=0; y-- )
+            /* (port: the column's cells by pointers, not indexed each time) */
+            const signed char *g = &grid[player][x][kGridDown-1], *s = &suction[player][x][kGridDown-1];
+            for( y=kGridDown-1; y>=0; y--, g--, s-- )
             {			
-                if( (grid[player][x][y] == kGray) &&
-                    (suction[player][x][y] == kGrayNoBlink) )
+                if( (*g == kGray) &&
+                    (*s == kGrayNoBlink) )
                 {
                     CalcBlobRect( x, y, &myRect );
+#ifdef __Z88DK_ZXNEXT__
+                    /* (port: SurfaceDrawBoard then SurfaceDrawAlpha of the cell, as their tiles
+                     * directly: draw.h DrawBoardGray) */
+                    DrawBoardGray( player, x, y, currentBlinkGraphic );
+#else
                     SurfaceDrawBoard( player, &myRect );
                     SurfaceDrawAlpha( &myRect, kGray, kLight, currentBlinkGraphic );
+#endif
                     CleanSpriteArea( player, &myRect );
                 }					
             }
@@ -214,12 +222,18 @@ void DropGrays( int player )
 				
 				SDLU_AcquireSurface( playerSpriteSurface[player] );
 
+#ifdef __Z88DK_ZXNEXT__
+				/* (port: the loop below at once, in Z80 code: draw.h) */
+				DrawFallingGrays( player, &myRect, grays[player][grayX] );
+				(void)count;
+#else
 				for( count=0; count<grays[player][grayX]; count++ )
 				{
 					OffsetMRect( &myRect, 0, -kBlobVertSize );
 					CleanSpriteArea( player, &myRect );
 					SurfaceDrawAlpha( &myRect, kGray, kLight, kGrayNoBlink );					
 				}
+#endif
 
 				SDLU_ReleaseSurface( playerSpriteSurface[player] );
 			}
@@ -333,7 +347,9 @@ void Bounce( int player )
             
             CalcBlobRect( x, rows, &blobRect );
             blobRect.bottom = kBlobVertSize * kGridDown;
-            SurfaceDrawBoard( player, &blobRect );
+#ifndef __Z88DK_ZXNEXT__
+            SurfaceDrawBoard( player, &blobRect ); /* (port: on the Next, in DrawColumnBlobs) */
+#endif
             SetUpdateRect( player, &blobRect );
             
             /* (port: the blobs' rects' top, the original's blobTop / 100: blobTop from
@@ -347,7 +363,27 @@ void Bounce( int player )
             s = &suction[player][x][kGridDown-1];
             ch = &charred[player][x][kGridDown-1];
             
-            for( y=kGridDown-1; y>=rows; y--, g--, s--, ch-- )
+            y = kGridDown-1;
+#ifdef __Z88DK_ZXNEXT__
+            /* (port: SurfaceDrawBoard, then the blobs down to row 1, at once, in Z80 code (draw.h
+             * DrawColumnBlobs: always, as rows is at most kGridDown-1).  Their rects' tops are at
+             * least their rows' (compress only lowers them), so below the board's top; row 0's,
+             * if any, by the loop below.  The frac it leaves is not needed: no blob is above row
+             * 0) */
+            {
+                int last = rows > 0 ? rows : 1;
+                if( last <= y )
+                {
+                    top = DrawColumnBlobs( player, x, &blobRect, y - last + 1, g, s, ch, top, gain,
+                                           currentBlinkGraphic );
+                    g -= y - last + 1;
+                    s -= y - last + 1;
+                    ch -= y - last + 1;
+                    y = last - 1;
+                }
+            }
+#endif
+            for( ; y>=rows; y--, g--, s--, ch-- )
             {
                 suck = *s;
                 blob = *g;

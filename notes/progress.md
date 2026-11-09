@@ -572,3 +572,48 @@ Level 10, computer against computer, a player's part of a tick (median / 90% / m
 Left: a Bounce tick is still up to ~0.5M with several tall columns (each blob ~5K: the loop
 and `DrawColumnBlob` in C; a column in asm would be ~5K in all); the shuffle's 48 random numbers
 (~80K) and `DetermineEmotion` (41K) in the new piece's tick.
+
+## 2026-11-09 (3): the grays' fall, landing and blinking in Z80 code
+
+Level 10, computer against computer, seed 0x1a1b; the games differ between runs (the search's
+timing), so these are a minute's distribution each.
+
+* **A landed column** (`grays.c` Bounce on the Next): `SurfaceDrawBoard`'s clearing and the
+  blobs down to row 1 in one routine (`src/draw_column_asm.asm` `draw_column_tiles`, from
+  `draw_column.c` `DrawColumnBlobs`): ~24K a column, was ~14K + ~5K a blob.  Row 0's blob (a
+  column full to the top) still by the C.
+* **The splat** (`zap.c`): `CleanSplat` tests the box round its 8 rects once
+  (`DrawSpritesIn`) and does nothing if no sprite meets it; `DrawSplat`'s chunks straight to
+  `s_draw` (`DrawGrayChunk`): 24K to 17K.
+* **The falling grays** (`DropGrays`): a column's grays in one routine
+  (`draw_falling_grays`: each a sprite appended directly), their cleaning skipped when no
+  sprite meets the column's whole span (exact: the column's own grays meet only edge to edge).
+  `DrawCleanSprites` in Z80 code (`draw_asm.asm`, 130 bytes less main memory than sdcc's).
+  ~7K a falling gray to ~1K.
+* **The blink** (`BlinkGrays`): each gray on the board was `SurfaceDrawBoard`,
+  `SurfaceDrawAlpha` and `CleanSpriteArea` (~12K); now its four tiles directly
+  (`DrawBoardGray`), the board walked by pointers.  Its worst tick 267K to 31K.
+* Room: `draw_column.c` in bank 23 (behind stubs: a call a column), `sound_next.c` in bank 22;
+  the Z80 routines in bank 21, which must be above 0x6000 as they map bank 5 at 0x4000
+  (`tools/check_next_map.py` checks).  Stack room 909 bytes.
+
+| (K cycles) | median | 90% | most |
+|---|---|---|---|
+| DropGrays tick, before this work (2026-11-09 (2)) | 121 | 421 | 724 |
+| DropGrays tick, now | 89 | 288 | 400 |
+| Bounce call, at the start of the day | 526 | 1335 | 1389 |
+| Bounce call, now | 10 | 235 | 291 |
+
+`tools/game_load.py` barely moves (89.3%, 73.2%, 85.6%; `--human` 95.9%, 92.3%, 91.6%): the
+grays' ticks are few; what changed is how long they stall.
+
+* `tools/screen_check.py` has `--level`, `--autoplay`, `--seed` (a computer-against-computer
+  game, so that the grays fall and land at known ticks: level 10, seed 0x1a1b, ticks
+  1340-1380 at frames ~2330-2420 at 60Hz, ~2070 at 50Hz).
+* Checked: `tools/screen_check.py` 0 at 60Hz (13 frames, through the fall, the landing of six
+  columns and after) and 50Hz (5), and its default game; `tools/logic_check.sh` all the same;
+  `tools/z80_check.sh` levels 10 (seed 1), 11 (seed 2, monkey 1) the same; the host's pictures
+  the same as before this work (5 games, 8,000 frames).
+
+Left: the splat's chunks (17K a column: `s_draw`'s C), the column's own costs in `Bounce`
+(`GetRowHeight`, the far call), `PlaceGrayRow` 42-61K when a column lands.

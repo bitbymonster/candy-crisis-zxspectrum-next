@@ -21,11 +21,34 @@ void DrawRelease( void );                  /* (SDLU_ReleaseSurface: the one befo
 void DrawCleanSprites( int player, const MRect *myRect );
 /* (port) the sprites on player's board this tick so far: none, nothing for CleanSpriteArea to do */
 int DrawSpriteCount( int player );
+/* (port) whether any sprite on player's board this tick so far meets myRect: if not, cleaning
+ * it or anything within it (CleanSpriteArea) does nothing */
+int DrawSpritesIn( int player, const MRect *myRect );
+/* (port) as SurfaceDrawAlpha( myRect, kGray, kLight, state ) on player's sprite surface */
+void DrawGrayChunk( int player, const MRect *myRect, int state );
 /* (port) a blob or gray of player's board column x drawn again at top (Bounce: after
  * SurfaceDrawBoard on the column, on the sprite surface), its rect at 24 * x, top: as
  * SurfaceDrawAlpha( rect, kGray, kLight, state ) for a gray, else SurfaceDrawBlob( player, rect,
  * blob, state, charred ) - without their tests, which there always find the same */
 void DrawColumnBlob( int player, int x, int top, int blob, int state, int charred );
+#ifdef __Z88DK_ZXNEXT__
+/* (port) Bounce's SurfaceDrawBoard( player, board ) of a column on the sprite surface, then n of
+ * its blobs, as Bounce's loop draws them, from the cell at grid (suction, charred: the same
+ * cell's) upwards: the first at top, each next one kBlobVertSize up less gain hundredths of a
+ * pixel; grays drawn with blink, blobs with their suction (kSquish if none, gain over 300).  Each
+ * rect's top must be kBlobVertSize or more (below the board's top).  The top for the next cell
+ * up */
+/* (port) DropGrays' n grays falling in column x of player's board, from top upwards: each
+ * rect kBlobVertSize up, cleaned (CleanSpriteArea) and the gray drawn on the sprite surface
+ * (SurfaceDrawAlpha( rect, kGray, kLight, kGrayNoBlink )); *myRect left at the last's */
+void DrawFallingGrays( int player, MRect *myRect, int n );
+/* (port) SurfaceDrawBoard then SurfaceDrawAlpha( kGray, kLight, state ) of cell x, y on player's
+ * board surface (BlinkGrays): the cell's tiles the gray's; none for row 0, above the board */
+void DrawBoardGray( int player, int x, int y, int state );
+int DrawColumnBlobs( int player, int x, const MRect *board, int n, const signed char *grid,
+                     const signed char *suction, const signed char *charred, int top, int gain,
+                     int blink );
+#endif
 
 /* The score window: the board's top strip, "SCORE" and the score, right aligned */
 void DrawScore( int player, long value );

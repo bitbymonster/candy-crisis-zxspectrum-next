@@ -31,6 +31,10 @@ for name, org, size in (("PAGE_48", 0x6000, 0x2000), ("PAGE_49", 0x6000, 0x2000)
     print(f"  {name} (at {org:#06x}): {tail - org} bytes, {org + size - tail} free")
     if tail > org + size:
         sys.exit(f"error: {name} ends at {tail:#x}, past {org + size:#x}")
+# code that maps bank 5 over 0x4000-0x5fff to write the tilemap must not be there itself
+for name in ("_draw_column_tiles", "_draw_falling_grays_end"):
+    if name in syms and 0x4000 <= syms[name] < 0x6000:
+        sys.exit(f"error: {name} at {syms[name]:#x}, within 0x4000-0x5fff (src/draw_column_asm.asm)")
 if room < STACK_MIN:
     sys.exit(f"error: only {room} bytes left for the stack (need {STACK_MIN})")
 open(sys.argv[2], "w").write(f"{room}\n")

@@ -1,6 +1,8 @@
 /* The original's soundfx.c on the Next (sound_play.h): each effect asked for is left for the
  * interrupt - an AY effect in the queue, for its player's chip (PlayMono's: the middle's), or a
- * sample for the music's engine.  In bank 21, as main memory has little room (meson.build). */
+ * sample for the music's engine.  In bank 22, as main memory has little room (meson.build), its
+ * functions reached through the far calls' stubs (far.h). */
+#include "far.h" /* (first: the switchable banks) */
 #include "sound_play.h"
 
 #include "main.h"

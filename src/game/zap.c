@@ -661,9 +661,31 @@ void CleanSplat( int player, int x, int y, int level )
 	MRect chunkRect, cellRect;
 
 	/* (port: what the chunks' rects would clean is the sprites drawn on the board so far this
-	 * tick (draw.c): if none, nothing - and their rects not worked out) */
+	 * tick (draw.c) that meet them: if none meets the box round them all, nothing) */
 	if( !DrawSpriteCount( player ) )
 		return;
+	{
+		int l, dx0 = 127, dx1 = -128, dy0 = 127, dy1 = -128, dx, dy;
+		for( count=-2; count<=2; count++ )
+			for( l=level-1; l<=level; l++ )
+				if( count != 0 && l >= 0 && l < kZapFrames )
+				{
+					dx = zapOffsetX[count+3][l];
+					dy = zapOffsetY[count+3][l];
+					if( dx < dx0 ) dx0 = dx;
+					if( dx > dx1 ) dx1 = dx;
+					if( dy < dy0 ) dy0 = dy;
+					if( dy > dy1 ) dy1 = dy;
+				}
+		if( dx0 > dx1 )
+			return; /* (no rect) */
+		chunkRect.left = x * kBlobHorizSize + dx0;
+		chunkRect.right = x * kBlobHorizSize + kBlobHorizSize + dx1;
+		chunkRect.top = y * kBlobVertSize + dy0;
+		chunkRect.bottom = y * kBlobVertSize + kBlobVertSize + dy1;
+		if( !DrawSpritesIn( player, &chunkRect ) )
+			return;
+	}
 
     SDLU_AcquireSurface( playerSpriteSurface[player] );
     
@@ -697,7 +719,7 @@ void CleanSplat( int player, int x, int y, int level )
 void DrawSplat( int player, int x, int y, int level )
 {
 	int count;
-	MRect chunkRect, cellRect;
+	MRect chunkRect;
 	
     SDLU_AcquireSurface( playerSpriteSurface[player] );
     
@@ -706,14 +728,18 @@ void DrawSplat( int player, int x, int y, int level )
      * GetZapStyle's style 4 directly) */
     if( level < kZapFrames )
     {
-        CalcBlobRect( x, y, &cellRect );
+        /* (and the chunk's rect worked out in place, and drawn as SurfaceDrawAlpha( &chunkRect,
+         * kGray, kLight, type ) would draw it there: draw.h DrawGrayChunk) */
+        int left = x * kBlobHorizSize, top = y * kBlobVertSize, type = chunkGraphic[level];
         for( count=-2; count<=2; count++ )
         {
             if( count != 0 )
             {
-                chunkRect = cellRect;
-                OffsetMRect( &chunkRect, zapOffsetX[count+3][level], zapOffsetY[count+3][level] );
-                SurfaceDrawAlpha( &chunkRect, kGray, kLight, chunkGraphic[level] );
+                chunkRect.left = left + zapOffsetX[count+3][level];
+                chunkRect.top = top + zapOffsetY[count+3][level];
+                chunkRect.right = chunkRect.left + kBlobHorizSize;
+                chunkRect.bottom = chunkRect.top + kBlobVertSize;
+                DrawGrayChunk( player, &chunkRect, type );
             }
         }
     }

@@ -73,8 +73,8 @@ if zcc.found()
     'zap' : 'BANK_21', 'grays' : 'BANK_21', 'next' : 'BANK_21', 'opponent' : 'BANK_21',
     'control' : 'BANK_22', 'tweak' : 'BANK_22', 'random' : 'BANK_22', 'score' : 'BANK_22',
     'level' : 'BANK_23', 'victory' : 'BANK_23', 'hiscore' : 'BANK_23',
-    'video_load_next' : 'BANK_23', 'music_far' : 'BANK_23', 'sound_next' : 'BANK_21',
-    'draw_column' : 'BANK_21',
+    'video_load_next' : 'BANK_23', 'music_far' : 'BANK_23', 'sound_next' : 'BANK_22',
+    'draw_column' : 'BANK_23',
   }
   next_platform = ['video_next', 'video_load_next', 'pack_next', 'input_next', 'music_next', 'music_far',
                    'sound_next'] # (in src/)
@@ -83,7 +83,7 @@ if zcc.found()
   foreach n, b : next_bank
     if b in far_page
       far_files += [far_page[b] + ':' + meson.current_source_dir() /
-                    (n in next_platform ? 'src' : 'src/game') / n + '.c']
+                    (n in next_platform or n in common ? 'src' : 'src/game') / n + '.c']
     endif
   endforeach
   far = custom_target('far_stubs',
@@ -92,7 +92,8 @@ if zcc.found()
     command : [python, '@INPUT@', '@OUTDIR@'] + far_files,
     depend_files : files('src/game/control.c', 'src/game/tweak.c', 'src/game/random.c',
                          'src/game/score.c', 'src/game/level.c', 'src/game/victory.c',
-                         'src/game/hiscore.c', 'src/video_load_next.c', 'src/music_far.c'),
+                         'src/game/hiscore.c', 'src/video_load_next.c', 'src/music_far.c',
+                         'src/sound_next.c', 'src/draw_column.c'),
   )
   next_objs = []
   foreach n : common + next_platform
@@ -146,7 +147,8 @@ if zcc.found()
   endforeach
   next_asm = files('src/unlzsa2.asm', 'src/draw_asm.asm', 'src/game/control_asm.asm', 'src/far_call.asm',
                    'src/music_isr.asm', 'src/s3m/mix.asm', 'src/sfx_frame.asm', 'src/game/zap_asm.asm',
-                   'src/game/bcd_asm.asm', 'src/game/players_asm.asm', 'src/game/random_asm.asm')
+                   'src/game/bcd_asm.asm', 'src/game/players_asm.asm', 'src/game/random_asm.asm',
+                   'src/draw_column_asm.asm')
 
   next_link = [
     'env', 'ZCCCFG=' + z88dk_path / 'lib/config',
