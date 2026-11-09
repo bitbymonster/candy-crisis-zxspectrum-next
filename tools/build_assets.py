@@ -44,8 +44,8 @@ LZSA_CANDIDATES = ["lzsa", os.path.expanduser("~/Developer/specnext/rockfall/dep
 TILE_Y0 = 4
 BOARD = [(8, 44, 96, 192), (216, 44, 96, 192)]   # 6x12 cells of 16
 GRAY = [(8, 20, 96, 16), (216, 20, 96, 16)]      # the gray monitors, above the boards
-SCORE = [(112, 20, 96, 16), (112, 44, 96, 16)]   # in the middle column
-NEXT = [(128, 68, 24, 48), (168, 68, 24, 48)]
+SCORE = [(112, 20, 96, 16), (112, 220, 96, 16)]  # in the middle column: the left's at the top, the right's at the bottom
+NEXT = [(128, 44, 24, 48), (168, 44, 24, 48)]     # (level with the boards' tops: the sprites' clip window's)
 OPPONENT = (136, 132, 48, 48)
 STAGE = (136, 196, 48, 16)
 
@@ -170,7 +170,7 @@ def compose_screen(res, lid):
     return np.clip(out + 0.5, 0, 255).astype(np.uint8)
 
 
-SCREEN_VERSION = 2  # (bump when the screens' conversion changes: the cache below is keyed by it)
+SCREEN_VERSION = 3  # (bump when the screens' conversion changes: the cache below is keyed by it)
 
 
 def cached(cache, key, make):

@@ -68,14 +68,15 @@ those rows.  At least 20 lines from the top and bottom, 8 pixels from the sides.
  x:  8      104 112     208 216      312
  y:  +------+   +-------+   +------+
  20  | gray |   |score 1|   | gray |    gray monitors 96x16, above their boards
- 36  +------+   +-------+   +------+
- 44  +------+   |score 2|   +------+    scores 96x16, in the middle
-     |      |   +-------+   |      |
-     |board |   Next  Next  |board |    next windows 24x48, y 68-115, x 128 and 168
-     | 6x12 |               |      |
-     |cells |   opponent    |      |    opponent 48x48, y 132-179 (Layer 2)
-     |96x192|   STAGE n     |      |    stage 48x16, y 196 (not yet)
- 236 +------+               +------+
+ 36  +------+   +-------+   +------+    scores 96x16, in the middle: the left's at the top
+ 44  +------+   Next  Next  +------+    next windows 24x48, y 44-91, x 128 and 168 (level
+     |      |               |      |      with the boards' tops: the sprites' clip window)
+     |board |               |board |
+     | 6x12 |   opponent    |      |    opponent 48x48, y 132-179 (Layer 2)
+     |cells |   STAGE n     |      |    stage 48x16, y 196 (not yet)
+     |96x192|   +-------+   |      |
+ 220 |      |   |score 2|   |      |    the right's score at the bottom, level with the boards'
+ 236 +------+   +-------+   +------+
 ```
 
 * The boards at x 8-103 and 216-311 (tile columns 1-12 and 27-38), y 44-235 (tile rows 5-28).

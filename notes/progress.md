@@ -647,3 +647,12 @@ the board stands still and the victory's sample (1.35 s) is over; `BeginRound` p
   loading), the song's 34 frames earlier, in the win's still screen.  The first tick of the
   round at the same frame (1943, 1944): the time is moved, not saved.
 * Checked: `tools/logic_check.sh` all the same.
+
+## 2026-11-09 (6): the right score at the bottom, the next windows at the boards' top
+
+`build_assets.py`: the right player's score at y 220 (level with the boards' bottom), the next
+windows at y 44 (the boards' top, where the sprites' clip window starts: a pair leaving a
+window upwards is now clipped at its top, as on the boards); `SCREEN_VERSION` 3.  A pair coming
+in from below still shows under its window (the clip window goes on to the boards' bottom), as
+it did under the old windows.
+* Checked: `tools/screen_check.py` 0 (60Hz default, 50Hz frame 2000, level 10 at frame 2400).
