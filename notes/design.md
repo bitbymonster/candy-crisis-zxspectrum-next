@@ -80,6 +80,15 @@ those rows.  At least 20 lines from the top and bottom, 8 pixels from the sides.
 ```
 
 * The boards at x 8-103 and 216-311 (tile columns 1-12 and 27-38), y 44-235 (tile rows 5-28).
+* The next windows' bottom edge is not clipped: the sprites' one clip window is the boards'
+  (y 44-235), so a pair sliding in from below shows under its window (by up to a blob and a
+  half, for the few frames of the slide: `next.c ShowPull`'s slide).  Left as it is for now
+  (2026-11-09).  If it is ever to be pixel perfect: cover sprites beneath each window, the
+  picture's own pixels there (24 wide, as deep as the slide reaches below: ~32 lines, so 2 x 2
+  16x16 sprites a window; 8-bit patterns, or 4-bit if 16 colours do for that patch of the
+  backdrop), shown after the next windows' blob sprites (a later sprite is in front), so that the
+  blobs pass behind what looks like the background.  Not the copper (its program is the
+  music's DAC writes, 8 bytes a sample, filled by the mixer), nor a mid-frame line interrupt.
 * Vertically 20 + 16 (gray monitor) + 8 + 192 (board) + 20 = 256.
 * The panels' backgrounds are from the original's own pictures: the board (`PICT_1x00`, the
   right one `1x05` where there is one), the gray monitor's and the scores' a strip of the
