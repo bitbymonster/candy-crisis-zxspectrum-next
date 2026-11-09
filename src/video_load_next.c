@@ -246,6 +246,14 @@ void video_sprite_colour(uint8_t index, uint8_t r, uint8_t g, uint8_t b)
 }
 
 /* (video.h; in this bank, as main memory is full) */
+void video_tile_palette(uint8_t pal, const uint8_t *src)
+{
+    uint8_t sel = ZXN_READ_REG(0x43);
+    s_palette(0x30, pal << 4, src, 16);
+    ZXN_NEXTREGA(0x43, sel);
+}
+
+/* (video.h; in this bank, as main memory is full) */
 void video_sprite_palette(uint8_t first, const uint8_t *src, uint16_t n)
 {
     uint8_t sel = ZXN_READ_REG(0x43);

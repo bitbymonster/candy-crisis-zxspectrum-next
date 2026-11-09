@@ -88,6 +88,11 @@ void video_load_screen(uint32_t asset, uint8_t faces)
     s_palette(s_l2_pal, s_l2_pal8, 0, pal, 256);
 }
 
+void video_tile_palette(uint8_t pal, const uint8_t *src)
+{
+    s_palette(s_tile_pal, NULL, (uint8_t)(pal << 4), src, 16);
+}
+
 void video_l2_palette(uint8_t first, const uint8_t *src, uint16_t n)
 {
     s_palette(s_l2_pal, s_l2_pal8, first, src, n);

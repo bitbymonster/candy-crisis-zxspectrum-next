@@ -12,8 +12,10 @@
 #include "zap.h"
 #include "music.h"
 #include "soundfx.h"
+#include "score.h"
 
 #include "assets.h"
+#include "config.h"
 #include "keys.h"
 #include "pack.h"
 #include "video.h"
@@ -23,7 +25,7 @@
 #define GLOW_OFF 192
 #define GLOW_STEP 6
 #define GLOW_DISABLED GLOW_OFF
-#define ENABLED ((1 << MENU_1P) | (1 << MENU_2P) | (1 << MENU_QUIT))
+#define ENABLED ((1 << MENU_1P) | (1 << MENU_2P) | (1 << MENU_CONTROLS) | (1 << MENU_QUIT))
 
 /* the original's level.c's falling blobs */
 #define SPLATS 16      /* kNumSplats */
@@ -38,6 +40,8 @@ static uint8_t s_item, s_bottom;
 static int16_t s_top[SPLATS], s_left[SPLATS];
 static int8_t s_state[SPLATS];
 static uint8_t s_colour[SPLATS], s_add, s_time;
+
+static uint8_t s_hidden; /* the items hidden (the controls' page) */
 
 static uint8_t s_enabled(uint8_t i) { return (ENABLED >> i) & 1; }
 
@@ -55,6 +59,8 @@ static void s_item_palette(uint8_t i)
         uint8_t b = (uint8_t)((((hi & 3) << 1 | (lo & 1)) * k + 127) / 255);
         if (!s_enabled(i))
             r = g = b = (uint8_t)((hi >> 5) + ((hi >> 2) & 7) + ((hi & 3) << 1 | (lo & 1)) > 4 ? 1 : 0);
+        if (s_hidden)
+            r = g = b = 0;
         out[n] = (uint8_t)(r << 5 | g << 2 | b >> 1);
         out[n + 1] = b & 1;
     }
@@ -128,7 +134,7 @@ static uint8_t s_splats(void)
 {
     uint8_t n = 0;
     s_time++;
-    if (--s_add == 0) {
+    if (--s_add == 0 && !s_hidden) { /* (none new over the controls' page) */
         for (uint8_t b = 0; b < SPLATS; b++) {
             if (s_state[b] == IDLE_SPLAT) {
                 uint8_t side = (uint8_t)RandomBefore(2);
@@ -179,9 +185,200 @@ static uint8_t s_splats(void)
     return n;
 }
 
+/* A frame of the menu's screen: the blobs, the frame shown, the keys read: nonzero if the window
+ * was closed (the host's) */
+static uint8_t s_frame(void)
+{
+    video_sprites_begin();
+    video_sprites_end(s_splats());
+    if (video_frame())
+        return 1;
+    input_read();
+    return 0;
+}
+
+/* ---- the controls (keys.h): a page over the menu's screen, its items hidden.  A row for each
+ * control and the joysticks, a column for each player; then the defaults, and done.  The text
+ * in the score's font (score.c characterList, as tiles: draw.c s_char), the chosen in yellow
+ * (the tilemap's palette 7, the charred blobs' once: no longer used) ---- */
+
+#define PAL_CHOSEN 7
+#define C_ROWS 7       /* the four controls, the joystick, the defaults, done */
+#define C_JOY 4
+#define C_DEFAULTS 5
+#define C_DONE 6
+#define C_LABEL 3      /* (columns: the labels', each player's) */
+#define C_P0 13
+#define C_P1 26
+#define C_WIDTH 12
+
+static const uint8_t s_c_row[C_ROWS] = {13, 15, 17, 19, 21, 24, 27}; /* (tile rows: 2 each) */
+static const char *const s_c_label[C_ROWS] = {"LEFT", "RIGHT", "ROTATE", "DROP", "JOYSTICK",
+                                              "DEFAULTS", "DONE"};
+static uint8_t s_c_row_at, s_c_col; /* the cell chosen: its row, column (0, 1: the player) */
+
+/* the text of n characters (at most C_WIDTH: blanks after) at col, row in palette pal */
+static void s_text(uint8_t col, uint8_t row, const char *text, uint8_t n, uint8_t width, uint8_t pal)
+{
+    for (uint8_t i = 0; i < width; i++, col++) {
+        char c = i < n ? text[i] : ' ';
+        uint8_t k = 0;
+        while (k < 41 && characterList[k] != c)
+            k++;
+        if (k == 41) {
+            video_tile(col, row, TILE_BLANK, 0);
+            video_tile(col, row + 1, TILE_BLANK, 0);
+        } else {
+            video_tile(col, row, TILE_DIGIT + k * 2, pal);
+            video_tile(col, row + 1, TILE_DIGIT + k * 2 + 1, pal);
+        }
+    }
+}
+
+/* a cell of the page: a control's keys, a joystick ("NONE", "1", "2"), or "PRESS A KEY" (waiting
+ * for one); in yellow if chosen */
+static void s_cell(uint8_t r, uint8_t p, uint8_t waiting)
+{
+    char text[C_WIDTH + 8];
+    uint8_t n = 0, pal = r == s_c_row_at && p == s_c_col ? PAL_CHOSEN : PAL_DIGITS;
+    if (waiting) {
+        for (const char *t = "PRESS A KEY"; *t; t++)
+            text[n++] = *t;
+    } else if (r == C_JOY) {
+        if (g_joystick[p])
+            text[n++] = (char)('0' + g_joystick[p]);
+        else
+            for (const char *t = "NONE"; *t; t++)
+                text[n++] = *t;
+    } else {
+        n = key_name(g_keys[p][r][0], text);
+        if (g_keys[p][r][1] != KEY_NONE) {
+            text[n++] = ' ';
+            n += key_name(g_keys[p][r][1], text + n);
+        }
+        if (n > C_WIDTH)
+            n = C_WIDTH;
+    }
+    s_text(p ? C_P1 : C_P0, s_c_row[r], text, n, C_WIDTH, pal);
+}
+
+static void s_c_label_at(uint8_t r)
+{
+    uint8_t n = 0, pal = r == s_c_row_at && r >= C_DEFAULTS ? PAL_CHOSEN : PAL_DIGITS;
+    while (s_c_label[r][n])
+        n++;
+    s_text(C_LABEL, s_c_row[r], s_c_label[r], n, 9, pal);
+}
+
+static void s_c_draw(void)
+{
+    s_text(C_P0, 10, "PLAYER 1", 8, 8, PAL_DIGITS);
+    s_text(C_P1, 10, "PLAYER 2", 8, 8, PAL_DIGITS);
+    for (uint8_t r = 0; r < C_ROWS; r++) {
+        s_c_label_at(r);
+        if (r <= C_JOY) {
+            s_cell(r, 0, 0);
+            s_cell(r, 1, 0);
+        }
+    }
+}
+
+/* the chosen cell changed to r, c: it and the last drawn again */
+static void s_c_move(uint8_t r, uint8_t c)
+{
+    uint8_t r0 = s_c_row_at, c0 = s_c_col;
+    s_c_row_at = r;
+    s_c_col = c;
+    s_c_label_at(r0);
+    s_c_label_at(r);
+    if (r0 <= C_JOY)
+        s_cell(r0, c0, 0);
+    if (r <= C_JOY)
+        s_cell(r, c, 0);
+}
+
+/* the controls' page, until done or BREAK (the settings then saved): nonzero if the window was
+ * closed */
+static uint8_t s_controls(void)
+{
+    uint8_t out[MENU_PENS * 2], last = 0xff;
+    /* (the yellow: the digits' palette, its red and blue swapped, then the green the blue) */
+    pack_seek(ASSET_PALETTES + PAL_DIGITS * 32);
+    pack_read(out, sizeof(out));
+    for (uint8_t n = 0; n < sizeof(out); n += 2) {
+        uint8_t hi = out[n], lo = out[n + 1];
+        uint8_t r = hi >> 5, b = (hi & 3) << 1 | (lo & 1);
+        out[n] = (uint8_t)(b << 5 | b << 2 | r >> 1);
+        out[n + 1] = r & 1;
+    }
+    video_tile_palette(PAL_CHOSEN, out);
+    s_hidden = 1;
+    for (uint8_t i = 0; i < MENU_ITEMS; i++)
+        s_item_palette(i);
+    s_c_row_at = 0;
+    s_c_col = 0;
+    s_c_draw();
+    for (;;) {
+        if (s_frame())
+            return 1;
+        uint8_t held = input_menu(), pressed = held & ~last;
+        last = held;
+        uint8_t r = s_c_row_at, c = s_c_col;
+        if (pressed & M_BACK)
+            break;
+        if (pressed & M_UP && r > 0)
+            s_c_move(r - 1, c);
+        else if (pressed & M_DOWN && r < C_ROWS - 1)
+            s_c_move(r + 1, c);
+        else if (pressed & M_LEFT && c > 0 && r <= C_JOY)
+            s_c_move(r, 0);
+        else if (pressed & M_RIGHT && c < 1 && r <= C_JOY)
+            s_c_move(r, 1);
+        if (!(pressed & M_SELECT))
+            continue;
+        if (r == C_DONE)
+            break;
+        if (r == C_DEFAULTS) {
+            keys_init();
+            s_c_draw();
+            PlayMono(kChime);
+        } else if (r == C_JOY) {
+            g_joystick[c] = (uint8_t)((g_joystick[c] + 1) % 3);
+            s_cell(r, c, 0);
+        } else {
+            /* a key: once every key is let go, the next pressed (BREAK: as it was) */
+            uint8_t k;
+            s_cell(r, c, 1);
+            do {
+                if (s_frame())
+                    return 1;
+            } while (keys_any() != KEY_NONE);
+            do {
+                if (s_frame())
+                    return 1;
+                k = keys_any();
+            } while (k == KEY_NONE && !key_down(KEY_BREAK));
+            if (k != KEY_NONE) {
+                g_keys[c][r][0] = k;
+                g_keys[c][r][1] = KEY_NONE;
+                PlayMono(kChime);
+            }
+            s_cell(r, c, 0);
+            last = 0xff; /* (that key, if it is the menu's too, waits to be let go) */
+        }
+    }
+    config_save();
+    video_clear(0, 0, TILEMAP_COLS, TILEMAP_ROWS);
+    s_hidden = 0;
+    for (uint8_t i = 0; i < MENU_ITEMS; i++)
+        s_shown[i] = 0xff; /* (each drawn again) */
+    return 0;
+}
+
 uint8_t TitleMenu(void)
 {
     uint8_t held, last = 0xff; /* (anything held at the start waits to be let go) */
+    ChooseMusic(13); /* (first: its loading, seconds, is behind the screen before, not the menu) */
     video_sprites_begin();
     video_sprites_end(0);
     video_load_screen(ASSET_SCREEN_MENU, 0);
@@ -198,14 +395,21 @@ uint8_t TitleMenu(void)
     s_add = 5;
     s_item = MENU_1P;
     s_bottom = 1;
-    ChooseMusic(13);
+    s_hidden = 0;
+    input_read();
     for (;;) {
-        input_read();
         held = input_menu();
         uint8_t pressed = held & ~last;
         last = held;
-        if (pressed & M_SELECT)
-            break;
+        if (pressed & M_SELECT) {
+            if (s_item != MENU_CONTROLS)
+                break;
+            PlayMono(kChime);
+            if (s_controls())
+                return MENU_QUIT;
+            last = 0xff;
+            continue;
+        }
         s_move(pressed);
         for (uint8_t i = 0; i < MENU_ITEMS; i++) {
             if (!s_enabled(i))
@@ -219,9 +423,7 @@ uint8_t TitleMenu(void)
                 s_item_palette(i);
             }
         }
-        video_sprites_begin();
-        video_sprites_end(s_splats());
-        if (video_frame())
+        if (s_frame())
             return MENU_QUIT;
         g_port_seed++; /* (the game's pieces: from how long the menu was up, too) */
     }
@@ -229,11 +431,8 @@ uint8_t TitleMenu(void)
         PlayMono(kChime);
     /* (until the key is let go: the game's own keys can be the menu's) */
     do {
-        video_sprites_begin();
-        video_sprites_end(s_splats());
-        if (video_frame())
+        if (s_frame())
             return MENU_QUIT;
-        input_read();
     } while (input_menu() & M_SELECT);
     video_sprites_begin();
     video_sprites_end(0);

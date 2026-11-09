@@ -801,3 +801,24 @@ The start of the front end (a title menu next).  From rainbowislands' `keys.c` /
   high scores); ENTER on One Player starts a game against the computer (`control` 0 1), on Two
   Player one of two players (0 0); `showStartMenu` set mid-game brings the menu back; Quit shows
   NextZXOS's welcome.  `tools/screen_check.py` 0 (the default game, level 10).
+
+## 2026-11-09 (13): the controls menu
+
+The title menu's "Controls" (`menu.c` `s_controls`): a page over the menu's screen, its items
+hidden (their palettes black) and no new blobs falling.  A row for each control and the joystick,
+a column for each player, then "Defaults" and "Done", in the score's font (`characterList`'s
+tiles, as `draw.c` `s_char`); the chosen in yellow (the tilemap's palette 7, the digits' with red
+and blue swapped: the charred blobs' palette, no longer used by the tiles).  ENTER on a key: "PRESS
+A KEY", then (all keys let go first) the next key down but BREAK is the control's only key; BREAK
+leaves it.  On a joystick: 1, 2, none in turn.  "Done" or BREAK saves (`config_save`) and goes
+back to the menu.
+
+* The title song is loaded before the menu's screen is shown: it takes some seconds (218 frames
+  after a game), which were the menu frozen; now the last screen waits instead (on the first
+  start, the loading screen).
+* Main memory: 914 bytes for the stack.
+* Checked in JNext (`--esxdos-stub-writable`): Controls, ENTER on player 1's left, O: `g_keys`
+  41, 255; down to Done and ENTER: `candy.ini` keeps its own lines and gains `keys=O,T,R,A`; the
+  menu again.  A game, the menu, a second game: its screen whole.  The menu at its 100th frame 0
+  pixels from the host's; `tools/screen_check.py` 0.  (The page itself only by its screenshots:
+  the host build has no keys in its tests.)

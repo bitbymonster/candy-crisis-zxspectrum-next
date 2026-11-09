@@ -36,6 +36,8 @@ void video_load_screen(uint32_t asset, uint8_t faces);
 /* n of the shown Layer 2 palette's entries from first, as the Next's NR 0x44 takes them (2 bytes
  * each) */
 void video_l2_palette(uint8_t first, const uint8_t *src, uint16_t n);
+/* The tilemap's palette pal (0-15), its 16 pens as the Next's NR 0x44 takes them (2 bytes each) */
+void video_tile_palette(uint8_t pal, const uint8_t *src);
 /* The sprites shown only on lines y0 to y1 (the screen's: video_init's the boards' rows) */
 void video_sprite_clip(uint8_t y0, uint8_t y1);
 /* One of the opponent's faces (0 to OPP_FRAMES - 1) into Layer 2, at OPPONENT_X, OPPONENT_Y */

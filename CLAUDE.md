@@ -81,7 +81,8 @@ code rather than writing new ones, and keep a note here of anything that differs
 * JNext keeps the last run's refresh rate (`~/.jnext/warm-start`), and follows only the
   program's own write to NR 0x05: a test must set the rate it wants.
 * `--esxdos-stub-root DIR` serves a host folder to the `.nex`'s esxDOS calls (the settings
-  file; and the `.nex` itself when it reads its own songs).
+  file, `candy.ini`; and the `.nex` itself when it reads its own songs), read-only: add
+  `--esxdos-stub-writable` for the game to write it (the controls menu's `config_save`).
 * `--map builddir/X.map` lets a script use `@_symbol`; `on execute`, `log` with the `C:` cycle
   count for timing; `--dac-trace` for the sound.
 * Script files with `${...}` are best written with the Write tool, not a shell heredoc.
