@@ -477,19 +477,25 @@ def main():
     # the sound effects: the AY's (one table a 60th of a second: src/sfx_engine.c), and the two
     # played as samples, one after the other, as far memory has them (next_mem.h SFX_PAGE)
     ay = sfx_ay.effects(a.res, 60)
-    data, start = bytearray(), []
-    for frames in ay:
-        start.append(len(data))
-        data += sfx_ay.encode(frames)
+    data, start, length, first = bytearray(), [], [], []
+    for parts in ay:
+        first.append(len(start))
+        for frames in parts:
+            start.append(len(data))
+            length.append(len(frames))
+            data += sfx_ay.encode(frames)
     add("SFX_AY", data)
     defs.append(f"#define SFX_AY_SIZE {len(data)}")
     with open(os.path.join(a.out, "sfx_data.h"), "w") as f:
         f.write("/* Made by tools/build_assets.py (tools/sfx_ay.py): the AY's sound effects (the pack's\n"
-                " * SFX_AY), soundfx.h's order: where each starts there, and its frames (a 60th of a\n"
+                " * SFX_AY), soundfx.h's order: each effect's first table and how many (its parts, a\n"
+                " * channel each, started together); each table's start there and frames (a 60th of a\n"
                 " * second each, 3 bytes: sfx_ay.py encode) */\n"
-                f"#define SFX_COUNT {len(ay)}\n#define SFX_RATE 60\n"
+                f"#define SFX_COUNT {len(ay)}\n#define SFX_TABLES {len(start)}\n#define SFX_RATE 60\n"
+                "#define SFX_FIRST { " + ", ".join(map(str, first)) + " }\n"
+                "#define SFX_PARTS { " + ", ".join(str(len(p_)) for p_ in ay) + " }\n"
                 "#define SFX_START { " + ", ".join(map(str, start)) + " }\n"
-                "#define SFX_LEN { " + ", ".join(str(len(f)) for f in ay) + " }\n")
+                "#define SFX_LEN { " + ", ".join(map(str, length)) + " }\n")
     pcm = [sfx_ay.pcm(k, a.res) for k in sorted(sfx_ay.SAMPLED)]
     add("SFX_PCM", b"".join(pcm))
     defs += [f"#define SFX_PCM_SIZE {sum(map(len, pcm))}UL",

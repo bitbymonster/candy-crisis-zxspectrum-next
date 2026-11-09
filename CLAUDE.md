@@ -137,7 +137,8 @@ wrappers in hot paths (each costs a frame set-up), and put hot loops in asm.
 * The pack's reads stop the music (`pack_next.c`): the interrupt would map over the ROM.
 * The sound effects (`src/sound_play.h`): AY tables made by `tools/sfx_ay.py`, played by the
   interrupt; kLoss and kVictory sampled, through the DACs.  `tools/sfx_check.py` after any change
-  to them (the AY's against a model of the player; `--pcm loss|victory` the samples' bytes).
+  to them (the AY's against a model of the player, `--inject` for the middle chip's, which the
+  game seldom plays; `--pcm loss|victory` the samples' bytes).
 
 ## Next hardware notes
 

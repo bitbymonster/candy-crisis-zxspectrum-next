@@ -204,8 +204,11 @@ blobs would also be harder to read, at 12 pixels on a television.
     its own, heard on its side only (AY 0 left, AY 1 right); `PlayMono`'s on AY 2, both sides.
     A chip's three channels play three at once, and its one noise generator isn't shared
     between the players.
-  * To try (the user's idea): two or three tones an effect, for the bell-like ones (chime);
-    the tables have room (4K, 1.2K used).
+  * Up to three parts an effect (the user's idea, 2026-11-09), a channel each: a frame that is
+    mostly a few spectral peaks is played as those peaks; any other keeps the one-channel
+    analysis, plus the strongest peaks that aren't its harmonics.  The tool keeps a part only
+    if it brings the spectrogram 8% nearer the original's.  The extra parts take only free
+    channels, so they never cut a player's other effects short.
 * **Memory**: s3mplay maps its volume tables at 0x0000-0x3fff while mixing, and has its own
   memory map (`src/next_mem.h` there).  The game's code must live around that: in
   0x4000-0xbfff and banks.  The biggest part of the integration.

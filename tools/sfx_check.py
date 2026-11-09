@@ -16,7 +16,12 @@ column (a JNext script),
 kLoss if the left's (the left player losing), else kVictory; the DAC writes traced (--dac-trace)
 must hold the sample's bytes, every one, in order, on all three DACs.
 
-Usage: tools/sfx_check.py [--build builddir60] [--hz 60] [--seconds 20] [--level 3] [--keep DIR]
+--inject chime,click,...: those effects asked for on the middle chip (AY 2, both sides), two
+seconds apart, by the script: the game plays them seldom or not at all (PlayMono's are mostly
+the menus').
+
+Usage: tools/sfx_check.py [--build builddir60] [--hz 60] [--seconds 20] [--level 3]
+                          [--inject NAME,...] [--keep DIR]
        tools/sfx_check.py --pcm loss|victory [--build builddir60]"""
 import argparse
 import os
@@ -70,30 +75,39 @@ class Model:
     """src/sfx_engine.c, step for step"""
 
     def __init__(self, hz60=True):
-        self.ay = sfx_ay.effects()
+        self.tables, self.first = [], []
+        for parts in sfx_ay.effects():
+            self.first.append((len(self.tables), len(parts)))
+            self.tables += parts
         self.v = [[None] * 3 for _ in range(3)]
         self.step = 256 if hz60 else 307
 
     def take(self, which, chip, freq):
-        if which >= len(self.ay) or chip > 2 or not self.ay[which]:
+        if which >= len(self.first) or chip > 2 or not self.first[which][1]:
             return
-        v = self.v[chip]
-        use = None
-        for k in range(3):
-            if v[k] and v[k]["which"] == which:
-                use = k
-        if use is None:
-            for k in range(3):
-                if not v[k]:
-                    use = k
-        if use is None:
-            use = 0
-            for k in (1, 2):
-                if (v[k]["pos"] >> 8) * 4 // v[k]["len"] > (v[use]["pos"] >> 8) * 4 // v[use]["len"]:
-                    use = k
+        t0, n = self.first[which]
         f = 16 + min(freq, 239)
-        v[use] = dict(which=which, len=len(self.ay[which]), pos=0,
-                      step=(self.step * f) >> 4, scale=4096 // f)
+        step, scale = (self.step * f) >> 4, 4096 // f
+        v = self.v[chip]
+        used = set()
+        for p in range(n):
+            t, use = t0 + p, None
+            for k in range(3):
+                if k not in used and v[k] and v[k]["which"] == t:
+                    use = k
+            if use is None:
+                for k in range(3):
+                    if k not in used and not v[k]:
+                        use = k
+            if use is None and p == 0:
+                use = 0
+                for k in (1, 2):
+                    if (v[k]["pos"] >> 8) * 4 // v[k]["len"] > (v[use]["pos"] >> 8) * 4 // v[use]["len"]:
+                        use = k
+            if use is None:
+                break
+            used.add(use)
+            v[use] = dict(which=t, len=len(self.tables[t]), pos=0, step=step, scale=scale)
 
     @staticmethod
     def scaled(p, scale):
@@ -114,7 +128,7 @@ class Model:
                 if f >= v["len"]:
                     self.v[c][k] = None
                     continue
-                vol, tone, n = self.ay[v["which"]][f]
+                vol, tone, n = self.tables[v["which"]][f]
                 vols[k] = vol
                 if tone:
                     tones[k] = self.scaled(tone, v["scale"]) or 1
@@ -179,6 +193,14 @@ def check_ay(a, tmp):
                 "on execute @_music_go do\n  set mem[@_g_mus_song] = 0\nend\n"
                 f'on execute @_input_sample when FRAME >= {LOAD} do\n  log "Q ${{mem[@_g_sfx_head]}} {q}"\nend\n'
                 f"on frame when FRAME == {end} do\n  exit 0\nend\n")
+        # (--inject: effects asked for on the middle chip, every 2 seconds from SKIP on: every
+        # slot of the queue set to the request, then one more counted)
+        for n, name in enumerate(a.inject.split(",") if a.inject else []):
+            req = sfx_ay.NAMES.index(name) | 2 << 5
+            fill = "".join(f"  set mem[@_g_sfx_q+{2 * e}] = {req}\n  set mem[@_g_sfx_q+{2 * e + 1}] = 0\n"
+                           for e in range(8))
+            f.write(f"on frame when FRAME == {LOAD + SKIP + 30 + 120 * n} do\n{fill}"
+                    "  set mem[@_g_sfx_head] = mem[@_g_sfx_head] + 1\nend\n")
     wav = os.path.join(a.keep or tmp, "sfx_ay.wav")
     out = jnext(a.build, script, ["--wav-record", wav], a.seconds + 30)
     # the requests: each new head's entries, at the frame first seen
@@ -263,8 +285,8 @@ def check_ay(a, tmp):
     for side in range(2):
         r = rcorr(eg[side][SKIP:], ew[side][SKIP:])
         r_other = rcorr(eg[side][SKIP:], eo[side][SKIP:])
-        mine = sum(1 for r_ in reqs if r_[2] in (side, 2))
-        print(f"{names[side]}: {mine} effects, loudness a frame against the model's: r = {r:.3f}; "
+        mine = sum(1 for r_ in reqs if r_[2] == side)
+        print(f"{names[side]}: {mine} effects (and {sum(1 for r_ in reqs if r_[2] == 2)} both sides), loudness a frame against the model's: r = {r:.3f}; "
               f"against the other side's: r = {r_other:.3f}")
         ok &= r > 0.9 and r_other < 0.5
     kinds = {}
@@ -322,6 +344,8 @@ def main():
     ap.add_argument("--level", type=int, default=3)
     ap.add_argument("--hz", type=int, default=60, help="the build's refresh rate (builddir50: 50)")
     ap.add_argument("--pcm", choices=["loss", "victory"])
+    ap.add_argument("--inject", help="effects (sfx_ay.py NAMES, by commas) asked for on the middle chip, "
+                                     "2 seconds apart, as the game seldom plays them")
     ap.add_argument("--keep")
     a = ap.parse_args()
     a.build = os.path.abspath(a.build)

@@ -1,9 +1,10 @@
 /* The AY's sound effects (sound_play.h), in the music's code page (MUS_CODE_PAGE at 0x6000: run
  * from the interrupt's mixing, music_engine.c mus_fill), their tables in the ring's page
  * (next_mem.h SFX_AY_ADDR, mapped at MMU1 meanwhile): a frame of each effect playing, each
- * frame, to its chip's registers.  After the original's soundfx.c: the same effect
- * asked for again on a chip starts again (its voice rewound), and a pitch (freq) plays it
- * 1 + freq / 16 times as fast and as high (CMVoice_SetPitch). */
+ * frame, to its chip's registers.  An effect has one to three parts (tools/sfx_ay.py), a table
+ * and a channel each, started together.  After the original's soundfx.c: the same effect asked
+ * for again on a chip starts again (its voices rewound), and a pitch (freq) plays it 1 + freq /
+ * 16 times as fast and as high (CMVoice_SetPitch). */
 #include <arch/zxn.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -13,15 +14,10 @@
 #include "sound_play.h"
 
 #define s_data ((const uint8_t *)SFX_AY_ADDR)
-static const uint16_t s_start[SFX_COUNT] = SFX_START;
-static const uint8_t s_len[SFX_COUNT] = SFX_LEN;
-
-/* The chips: selected (port 0xFFFD: 1 L R 1 1 1 N N, N 3 for AY 0, 2 AY 1, 1 AY 2), and heard on
- * the left (L), the right (R) or both */
-static const uint8_t s_select[3] = {0xdf, 0xbe, 0xfd};
-
-__sfr __banked __at 0xfffd s_ay_reg;
-__sfr __banked __at 0xbffd s_ay_dat;
+static const uint8_t s_first[SFX_COUNT] = SFX_FIRST; /* (an effect's first table) */
+static const uint8_t s_parts[SFX_COUNT] = SFX_PARTS; /* (and how many: a channel each) */
+static const uint16_t s_start[SFX_TABLES] = SFX_START;
+static const uint8_t s_len[SFX_TABLES] = SFX_LEN;
 
 typedef struct { /* (10 bytes: sfx_frame.asm V_) */
     const uint8_t *p; /* its frames */
@@ -29,7 +25,7 @@ typedef struct { /* (10 bytes: sfx_frame.asm V_) */
     uint16_t step;    /* frames a frame shown, 8.8 */
     uint16_t scale;   /* its periods', 8.8 (1/(1 + freq/16): at most 1.0) */
     uint8_t len;      /* frames (0: not playing) */
-    uint8_t which;
+    uint8_t which;    /* its table */
 } voice_t;
 
 /* (sfx_frame.asm: the voices, and what each chip's registers 0-10 were last sent, whether it is
@@ -43,36 +39,47 @@ static uint16_t s_step; /* (the tables' frames a frame shown, 8.8: 1 at 60Hz) */
 
 extern bool g_mus_hz60; /* (music_next.c) */
 
+/* The effects asked for, each part on a channel of its chip: the channel playing that part
+ * already (rewound); else a free one; else, for the first part only, the one furthest through
+ * (the others go without, rather than cut another effect short) */
 static void s_take(void)
 {
     while (s_tail != g_sfx_head) {
         const uint8_t *q = g_sfx_q[s_tail & (SFX_QUEUE - 1)];
         s_tail++;
         uint8_t which = q[0] & 31, chip = q[0] >> 5, freq = q[1];
-        if (which >= SFX_COUNT || chip > 2 || !s_len[which])
+        if (which >= SFX_COUNT || chip > 2 || !s_parts[which])
             continue;
-        /* the same effect's voice; or a free one; or the one furthest through */
-        voice_t *v = sfx_v[chip], *use = 0;
-        for (uint8_t k = 0; k < 3; k++)
-            if (v[k].len && v[k].which == which)
-                use = &v[k];
-        if (!use)
-            for (uint8_t k = 0; k < 3; k++)
-                if (!v[k].len)
-                    use = &v[k];
-        if (!use) {
-            use = v;
-            for (uint8_t k = 1; k < 3; k++)
-                if ((v[k].pos >> 8) * 4 / v[k].len > (use->pos >> 8) * 4 / use->len)
-                    use = &v[k];
-        }
         uint8_t f = 16 + (freq > 239 ? 239 : freq);
-        use->which = which;
-        use->p = s_data + s_start[which];
-        use->len = s_len[which];
-        use->pos = 0;
-        use->step = (uint16_t)(((uint32_t)s_step * f) >> 4);
-        use->scale = 4096 / f;
+        uint16_t step = (uint16_t)(((uint32_t)s_step * f) >> 4), scale = 4096 / f;
+        voice_t *v = sfx_v[chip];
+        uint8_t used = 0;
+        for (uint8_t p = 0; p < s_parts[which]; p++) {
+            uint8_t t = s_first[which] + p, use = 3;
+            for (uint8_t k = 0; k < 3; k++)
+                if (!(used & 1 << k) && v[k].len && v[k].which == t)
+                    use = k;
+            if (use == 3)
+                for (uint8_t k = 0; k < 3; k++)
+                    if (!(used & 1 << k) && !v[k].len)
+                        use = k;
+            if (use == 3 && !p) {
+                use = 0;
+                for (uint8_t k = 1; k < 3; k++)
+                    if ((v[k].pos >> 8) * 4 / v[k].len > (v[use].pos >> 8) * 4 / v[use].len)
+                        use = k;
+            }
+            if (use == 3)
+                break;
+            used |= 1 << use;
+            voice_t *u = &v[use];
+            u->which = t;
+            u->p = s_data + s_start[t];
+            u->len = s_len[t];
+            u->pos = 0;
+            u->step = step;
+            u->scale = scale;
+        }
     }
 }
 

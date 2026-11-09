@@ -357,3 +357,32 @@ music.
   * `tools/screen_check.py`: 0 pixels on all three builds.
 * JNext's recording runs about 3% slow against its frame count at "60Hz" (a game frame is
   1.032 60ths of the WAV; 1.0125 at 50Hz), and starts some seconds in.  The checker fits both.
+
+## 2026-11-09: Sound effects in up to three parts (a channel each)
+
+* The user's idea: more than one tone for an effect.  `tools/sfx_ay.py partials`:
+  * A frame whose spectrum is mostly its strongest few peaks (60% of the energy within their
+    main lobes) is played as those peaks alone: a tone each, no noise, their volumes sharing
+    the frame's loudness.  Any other frame keeps the one-part analysis as its first part, and
+    the extra parts are the strongest peaks that aren't harmonics of its tone.
+  * Each part follows the peak nearest its last frequency.
+  * Measured by `spectral_distance`: the mean dB difference over 32 log-spaced bands,
+    100Hz-8kHz, ignoring anything 35 dB below the loudest.  A part is kept if it brings the
+    distance 8% nearer the original's than the version without it.
+  * 10 of the 15 effects now have 2 parts, none 3 (the third never gained 8%).  The distances,
+    one part against two: chime 8.6 / 7.9, batsu 10.4 / 7.5, rotate 12.4 / 9.1, shift 18.6 /
+    10.4, levelup 8.6 / 7.7.  `--preview` plays each as the original, its one-part version and
+    its parts together.
+* The player (`sfx_engine.c s_take`) starts an effect's parts together on its chip:
+  * a part already playing restarts where it is;
+  * otherwise it takes a free channel;
+  * only the first part may take over a channel in use (the one furthest through).  The others
+    go without, so the extra tones never cut a player's other effects short.
+* Tables 1,929 bytes (of 4K).  Page 48 at 7,518 bytes.
+* Checked:
+  * `tools/sfx_check.py`, with its model updated to the same channel rules: 0.978-0.997 at 60Hz
+    (levels 3 and 8), 0.966-0.968 at 50Hz (level 6).
+  * `--inject` (new: effects put in the queue by the script, as the game plays the middle
+    chip's seldom): chime, levelup, batsu, click, pause, continue and whomp on AY 2, with the
+    game's own: 0.988 and 0.994.
+  * `tools/game_load.py` (same seed): 84.6%, 55.9%, 65.5% on levels 3, 10, 11, as before.
