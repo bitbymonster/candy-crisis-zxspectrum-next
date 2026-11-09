@@ -386,3 +386,35 @@ music.
     chip's seldom): chime, levelup, batsu, click, pause, continue and whomp on AY 2, with the
     game's own: 0.988 and 0.994.
   * `tools/game_load.py` (same seed): 84.6%, 55.9%, 65.5% on levels 3, 10, 11, as before.
+
+## 2026-11-09: Where the effects' time goes (measured, before optimising)
+
+`tools/tick_profile.py` (new) times each tick in JNext: a player's part of it, grouped by the
+role it had at the tick's start, the music's interrupt taken out; `--incl` times functions'
+calls whole (entry to return, hooked after each call found in the binaries).  Computer against
+computer, seed 0x1a1b, level 10, 30 seconds.
+
+* **The music takes most of the CPU**: 74% of the frame on level 10's song (357K of 482K
+  cycles), 41% on level 5's.  The game has the rest: about 125K cycles a frame on level 10.
+* **A Kill tick** (each of a pop's 20 frames): about 245K cycles for the player popping.
+  * `KillBlobs`'s own code: about 105K.  It scans all 78 cells twice, each access a
+    three-dimensional index in sdcc's code, and its four tables are local `const` arrays,
+    copied onto the stack at each call.
+  * `SurfaceDrawBlob`: 19K for each dying blob, redrawn every tick even when its picture hasn't
+    changed (it changes every 4 ticks).  Each call clears the tiles under the rect through the
+    general rect arithmetic, then draws the blob's 4 tiles.
+  * `DrawChunks`: 18K for each blob's two chunks.  It goes through a chain of small functions
+    (`CalcBlobRect`, `GetZapStyle` with its tables copied at each call, `OffsetMRect`,
+    `SurfaceDrawSprite`).
+  * `DrawScore`: 141K when the score shown changes (28 of 117 Kill ticks).  `PortFormatInt`
+    divides 32-bit numbers by 10, and `s_char` searches the character list for each digit.
+* **A Zap tick** (finding the groups): about 710K cycles, about 6 frames of the game's time in
+  one tick.  `SizeUp`, the recursive flood fill, starts from every blob of every group, so a
+  group is counted again for each of its blobs: about 30 calls at 19K.  Then `SetupGrays` 57K,
+  `CalculateGrays` 40K, `ZapScoreDisplay` 34K.
+* `DropBlobs` (the blobs falling into the gaps): 73K a tick, up to 300K.
+* The grays falling and landing (`DropGrays`, `Bounce`, the splats): only about 26K a tick.  The
+  slowdown seen around them is the other player's Zap and Kill ticks just before.
+* No floating point is left (the port's logic already uses whole numbers) and nothing is
+  allocated.  The 32-bit arithmetic that costs is the score's conversion to digits.  Across the
+  game, sdcc's frame set-ups (`___sdcc_enter_ix`) are 6% of its time.
