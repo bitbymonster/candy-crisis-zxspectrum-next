@@ -418,3 +418,16 @@ computer, seed 0x1a1b, level 10, 30 seconds.
 * No floating point is left (the port's logic already uses whole numbers) and nothing is
   allocated.  The 32-bit arithmetic that costs is the score's conversion to digits.  Across the
   game, sdcc's frame set-ups (`___sdcc_enter_ix`) are 6% of its time.
+
+## 2026-11-09: The effects made cheaper (1): the flood fill, KillBlobs's loops
+
+* `ZapBlobs`: each group sized once (`zap.c s_group`), not again from each of its blobs.  A
+  group's size is the same from any of its blobs, and the scan changes only the suction, never
+  the grid.  The fill is a loop over a list of cells, leaving them negated as `GetChainSize`
+  does, so the scan passes over them; the grid is put back after the scan, or at once for a
+  group that pops (for `RemoveBlobs`).  A Zap tick on level 10: 708K cycles (median) to 169K.
+* `KillBlobs`: its tables `static const` (sdcc copied them onto the stack at each call), and the
+  cells through pointers stepped along the player's arrays.  Bank 21 is 500 bytes smaller.  A
+  Kill tick: 244K to 205K; the rest is in what it calls (next).
+* Checked: `tools/logic_check.sh`, all the same (levels 1-12, seeds 1-3, monkeys 1-2).
+  Profiled with `tools/tick_profile.py --level 10 --seconds 30` (seed 0x1a1b).

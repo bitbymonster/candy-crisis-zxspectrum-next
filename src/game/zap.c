@@ -87,6 +87,68 @@ void ZapScoreDisplay( int player, int amount, int multiplier, int x, int y, int 
 	}
 }
 
+/* (port: the original sizes a group (SizeUp: GetChainSize, then CleanSize to put the grid back)
+ * from each of its blobs in turn, recursively, which on the Z80 took most of a tick when the board
+ * was full.  A group's size is the same from any of its blobs, and the scan changes only the
+ * suction, never the grid, so here each group is sized once: s_group leaves its blobs negated, as
+ * GetChainSize does, so that the scan passes over them (they are no longer a colour), and the grid
+ * is put back after the scan (s_groups_back) - a group that pops, at once (s_group_back), for
+ * RemoveBlobs.  The fill is a loop over a list of cells, not a recursion.) */
+static unsigned char s_cells[kGridAcross * kGridDown]; /* (a group's cells: x << 4 | y) */
+
+static int s_group( signed char myGrid[kGridAcross][kGridDown], int x0, int y0 )
+{
+	signed char color = myGrid[x0][y0];
+	unsigned char n = 1, i = 0, c, x, y;
+	s_cells[0] = (unsigned char)( x0 << 4 | y0 );
+	myGrid[x0][y0] = -color;
+	while( i < n )
+	{
+		c = s_cells[i++];
+		x = c >> 4;
+		y = c & 15;
+		if( x > 0 && myGrid[x-1][y] == color )
+		{
+			myGrid[x-1][y] = -color;
+			s_cells[n++] = c - 16;
+		}
+		if( x < kGridAcross-1 && myGrid[x+1][y] == color )
+		{
+			myGrid[x+1][y] = -color;
+			s_cells[n++] = c + 16;
+		}
+		if( y > 0 && myGrid[x][y-1] == color )
+		{
+			myGrid[x][y-1] = -color;
+			s_cells[n++] = c - 1;
+		}
+		if( y < kGridDown-1 && myGrid[x][y+1] == color )
+		{
+			myGrid[x][y+1] = -color;
+			s_cells[n++] = c + 1;
+		}
+	}
+	return n;
+}
+
+static void s_group_back( signed char myGrid[kGridAcross][kGridDown], int n )
+{
+	while( n-- )
+	{
+		unsigned char c = s_cells[n];
+		myGrid[c >> 4][c & 15] = -myGrid[c >> 4][c & 15];
+	}
+}
+
+static void s_groups_back( signed char myGrid[kGridAcross][kGridDown] )
+{
+	signed char *g = &myGrid[0][0];
+	unsigned char i;
+	for( i=0; i<kGridAcross * kGridDown; i++, g++ )
+		if( *g < 0 )
+			*g = -*g;
+}
+
 void ZapBlobs( int player )
 {
 	int x, y, cluster, clusterCount = 0, multiplier, amount = 0;
@@ -110,9 +172,11 @@ void ZapBlobs( int player )
 				grid[player][x][y] <= kLastBlob &&
 				suction[player][x][y] != kInDeath )
 			{
-				cluster = SizeUp( grid[player], x, y, grid[player][x][y] );
+				/* (port: s_group, each group sized once: see there) */
+				cluster = s_group( grid[player], x, y );
 				if( cluster >= kBlobClusterSize )
 				{
+					s_group_back( grid[player], cluster );
 					clusterCount++;
 					zapFocusX = x;
 					zapFocusY = y;
@@ -127,6 +191,7 @@ void ZapBlobs( int player )
 			}
 		}
 	}
+	s_groups_back( grid[player] );
 
 	if( clusterCount > 0 )
 	{
@@ -202,8 +267,12 @@ void RemoveBlobs( int player, int x, int y, int color, int generation )
 void KillBlobs( int player )
 {
 	int x,y;
-	const int   position[] = { 0, 15, 27, 39, 51, 63, 72, 81, 90, 99, 105,111,117,123,126,129,131,132,133,134,135,135,136,136,137,137,138,138,138,139,139,139,139,140,140,140 };
-	const int   shading [] =
+	/* (port: the cells through pointers into the player's arrays, a step at a time, as sdcc works
+	 * out grid[player][x][y] afresh at each use; and the tables static, as sdcc copies a local
+	 * table onto the stack at each call: together most of this function's time) */
+	signed char *g, *s, *d;
+	static const int   position[] = { 0, 15, 27, 39, 51, 63, 72, 81, 90, 99, 105,111,117,123,126,129,131,132,133,134,135,135,136,136,137,137,138,138,138,139,139,139,139,140,140,140 };
+	static const int   shading [] =
     {
         _5TO8(20),
         _5TO8(21),
@@ -242,7 +311,7 @@ void KillBlobs( int player )
         _5TO8(3),
         _5TO8(0)
     };
-	const int   blobGraphic[kZapFrames] = { kDying,   kDying,   kDying,   kDying,   kSquish1,
+	static const int   blobGraphic[kZapFrames] = { kDying,   kDying,   kDying,   kDying,   kSquish1,
 								            kSquish1, kSquish1, kSquish1, kSquish2, kSquish2, 
 			 					            kSquish2, kSquish2, kSquish3, kSquish3, kSquish3,
 								            kSquish3, kSquish4, kSquish4, kSquish4, kSquish4 },
@@ -272,25 +341,28 @@ void KillBlobs( int player )
 		if( grenadeFrame[player] == kBlastFrames ) grenadeFrame[player]++;
 	}
 		
+	g = &grid[player][0][0];
+	s = &suction[player][0][0];
+	d = &death[player][0][0];
 	for( x=0; x<kGridAcross; x++ )
 	{
-		for( y=0; y<kGridDown; y++ )
+		for( y=0; y<kGridDown; y++, g++, s++, d++ )
 		{
-			if( grid[player][x][y] >= kFirstBlob &&  // if a blob is dying
-				grid[player][x][y] <= kLastBlob &&
-				suction[player][x][y] == kInDeath )
+			if( *g >= kFirstBlob &&  // if a blob is dying
+				*g <= kLastBlob &&
+				*s == kInDeath )
 			{
-				death[player][x][y]++;
+				(*d)++;
 				busy = true;
 				
 				CalcBlobRect( x, y, &myRect );
 				
-				if( death[player][x][y] >= 0 && death[player][x][y] <= kZapFrames ) // draw its death
+				if( *d >= 0 && *d <= kZapFrames ) // draw its death
 				{					
-					if( death[player][x][y] == kZapFrames )
+					if( *d == kZapFrames )
 					{
-						grid[player][x][y] = kEmpty;
-						suction[player][x][y] = kNoSuction;
+						*g = kEmpty;
+						*s = kNoSuction;
 						charred[player][x][y] = kNoCharring;
 						SurfaceDrawBlob( player, &myRect, kEmpty, kNoSuction, kNoCharring );
 						CleanSpriteArea( player, &myRect );
@@ -298,46 +370,46 @@ void KillBlobs( int player )
 					else
 					{
 						SurfaceDrawBlob( player, &myRect,
-								         grid[player][x][y],
-								         blobGraphic[ death[player][x][y] ],
+								         *g,
+								         blobGraphic[ *d ],
 								         kNoCharring );
 						CleanSpriteArea( player, &myRect );
 					}
 					
-					CleanChunks( player, x, y, death[player][x][y], character[player].zapStyle );
+					CleanChunks( player, x, y, *d, character[player].zapStyle );
 				}
 				else
 				{
-					SurfaceDrawBlob( player, &myRect, grid[player][x][y],
+					SurfaceDrawBlob( player, &myRect, *g,
 								(blobTime[player] & 2)? kFlashDarkBlob: kNoSuction, kNoCharring );
 					CleanSpriteArea( player, &myRect );
 				}
 			}
 			else
 			{
-				if( grid[player][x][y] == kGray &&					// gray dying
-					suction[player][x][y] == kGrayBlink1 )
+				if( *g == kGray &&					// gray dying
+					*s == kGrayBlink1 )
 				{
 					CalcBlobRect( x, y, &myRect );
 					
-					if( death[player][x][y] >= 0 && death[player][x][y] <= kZapFrames )
+					if( *d >= 0 && *d <= kZapFrames )
 					{
-						if( death[player][x][y] == kZapFrames )
+						if( *d == kZapFrames )
 						{
-							grid[player][x][y] = kEmpty;
-							suction[player][x][y] = kNoSuction;
+							*g = kEmpty;
+							*s = kNoSuction;
 							SurfaceDrawBlob( player, &myRect, kEmpty, kNoSuction, kNoCharring );
 						}
 						else
 						{
 							SurfaceDrawBoard( player, &myRect );
-							SurfaceDrawAlpha( &myRect, kGray, kLight, grayGraphic[ death[player][x][y] ] );
+							SurfaceDrawAlpha( &myRect, kGray, kLight, grayGraphic[ *d ] );
 							busy = true;
 						}
 						CleanSpriteArea( player, &myRect );
 					}
 					
-					death[player][x][y]++;
+					(*d)++;
 				}
 			}
 		}
@@ -376,16 +448,19 @@ void KillBlobs( int player )
 		
 	///////////////////////////////////////////////////////////////
 
+	g = &grid[player][0][0];
+	s = &suction[player][0][0];
+	d = &death[player][0][0];
 	for( x=0; x<kGridAcross; x++ )
 	{
-		for( y=0; y<kGridDown; y++ )
+		for( y=0; y<kGridDown; y++, g++, s++, d++ )
 		{
-			if( grid[player][x][y] >= kFirstBlob &&  // if a blob is dying
-				grid[player][x][y] <= kLastBlob &&
-				suction[player][x][y] == kInDeath &&
-				death[player][x][y] >= 0 && death[player][x][y] < kZapFrames ) // draw chunks (after all that stuff)
+			if( *g >= kFirstBlob &&  // if a blob is dying
+				*g <= kLastBlob &&
+				*s == kInDeath &&
+				*d >= 0 && *d < kZapFrames ) // draw chunks (after all that stuff)
 			{
-				DrawChunks( player, x, y, death[player][x][y], character[player].zapStyle );
+				DrawChunks( player, x, y, *d, character[player].zapStyle );
 			}
 		}
 	}
