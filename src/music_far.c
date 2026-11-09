@@ -53,6 +53,19 @@ void music_init(void)
 /* The original's music.c (port): the song for ChooseMusic(n) is the pack's SONG_n; loaded
  * unless it is the one in far memory already, and played from its start; -1, silence.  The
  * interrupt runs on either way, as the game's clock. */
+void PreloadMusic(short which)
+{
+    /* (not over a song playing: it is loaded where that one is) */
+    if (which < 0 || which >= 15 || which == s_loaded || g_mus_song)
+        return;
+    music_halt();
+    g_mus_which = (uint8_t)which;
+    s_loaded = -1;
+    if (mus_call_c(MUS_LOAD_PAGE, mus_load))
+        s_loaded = (int8_t)which;
+    music_resume();
+}
+
 void ChooseMusic(short which)
 {
     music_halt();

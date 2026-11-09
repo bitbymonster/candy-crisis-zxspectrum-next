@@ -226,6 +226,10 @@ void Win( int player )
 		else if( winStage == 140 && control[player] == kPlayerControl )
 		{
 			DrawTimerCount( player );
+			/* (port: the next round's song loaded now, while the board stands still and the
+			 * victory's sample is over, not when the round begins: BeginRound) */
+			if( players < 2 )
+				PreloadMusic( PortLevelMusic( level + 1 ) );
 		}
 		else if( winStage == 200 && control[player] == kPlayerControl )
 		{

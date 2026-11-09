@@ -256,6 +256,9 @@ void BeginRound( MBoolean changeMusic )
 		}
 	}
 	
+	/* (port: the song loaded before the screen changes, not after: the pause is then on the last
+	 * screen, which stands still, and the new one starts at once) */
+	if( changeMusic ) PreloadMusic( character[1].music );
 	PrepareStageGraphics( character[1].picture );
 	if( changeMusic ) ChooseMusic( character[1].music );
 	
@@ -272,6 +275,17 @@ void BeginRound( MBoolean changeMusic )
 	if( players == 2 )
 		InitDifficulty( );
     
+}
+
+/* (port) level's song (InitCharacter's), -1 if none: for PreloadMusic */
+int PortLevelMusic( int lv )
+{
+	Character keep = character[1];
+	int music = -1;
+	if( lv >= 1 && lv <= kLevels + 2 && InitCharacter( 1, lv ) )
+		music = character[1].music;
+	character[1] = keep;
+	return music;
 }
 
 void IncrementLevel( void )

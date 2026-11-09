@@ -22,6 +22,7 @@ void ShowGameOverScreen( void );
 #define kGlows 2
 
 #define kLevels 12
+int PortLevelMusic( int lv ); /* (port) */
 #define kTutorialLevel 14
 
 #define kEasyLevel   50

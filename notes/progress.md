@@ -632,3 +632,18 @@ was then negative for ever.  `boredTime`, `hintTime`, `fadeCharTime`, `animTime`
 * `tools/tick_wrap.jds`: the tick count started at 65,040, the computer on both sides: the
   build before stopped at the first piece past 65,536; now 37 pieces by frame 4000.
 * Checked: `tools/logic_check.sh` all the same; `tools/z80_check.sh` level 10 the same.
+
+## 2026-11-09 (5): the next round's song loaded before its screen
+
+The pause at a round's start, after its screen was up, was `ChooseMusic` loading the song (34
+frames in JNext; the pack's reads stop the clock).  `PreloadMusic` (music_far.c) loads a song
+without starting it, if no song is playing (the silence, or a sample, may be); `ChooseMusic`
+then only starts it.  `Win` preloads the next level's (`PortLevelMusic`) at winStage 140, where
+the board stands still and the victory's sample (1.35 s) is over; `BeginRound` preloads before
+`PrepareStageGraphics` (the first round, a continue).
+
+* Measured (JNext, level 2, the right player made to lose; the left given the controls once it
+  wins): before, `LoadStageScreen` to the song started 75 frames; now 40 (the screen's own
+  loading), the song's 34 frames earlier, in the win's still screen.  The first tick of the
+  round at the same frame (1943, 1944): the time is moved, not saved.
+* Checked: `tools/logic_check.sh` all the same.

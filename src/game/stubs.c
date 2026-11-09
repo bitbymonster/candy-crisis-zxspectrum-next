@@ -16,6 +16,7 @@ void PlayStereo( int player, short which ) { (void)player; (void)which; }
 void PlayStereoFrequency( int player, short which, short freq ) { (void)player; (void)which; (void)freq; }
 void PlayMono( int which ) { (void)which; }
 void ChooseMusic( short which ) { (void)which; }
+void PreloadMusic( short which ) { (void)which; }
 void FastMusic( void ) {}
 void SlowMusic( void ) {}
 #endif
