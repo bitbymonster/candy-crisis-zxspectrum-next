@@ -53,7 +53,8 @@ Combo best =
 };
 
 Combo evenBetter; /* (port: the original's = {0}, which sdcc refuses; a global is zero anyway) */
-Combo potentialCombo[2];
+/* (port: potentialCombo is in zap.c: the Next build has this file's globals in its bank, with
+ * its code, and only potentialCombo is used from outside it) */
 
 HighScore scores[10] = 
 {	

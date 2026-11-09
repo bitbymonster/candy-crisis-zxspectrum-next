@@ -189,11 +189,34 @@ static uint8_t s_blob_pal( int blob, int charred )
 	return pal;
 }
 
+/* A blob's rect on its cell of player p's board, below the board's top (the grid's row 0 is
+ * above it): its four tiles' top left at *col, *row.  The original draws most blobs there (a
+ * board's own, a dying one): for them the tiles are written directly, four at once, not through
+ * the clearing and the clipping (s_clear_tiles, s_frame_tiles: what those would write, the same) */
+static uint8_t s_on_cell( uint8_t p, const MRect *r, uint8_t *col, uint8_t *row )
+{
+	int16_t x, y;
+	if( r->right - r->left != kBlobHorizSize || r->bottom - r->top != kBlobVertSize ||
+	    r->top < kBlobVertSize || r->bottom > kBlobVertSize * kGridDown ||
+	    r->left < 0 || r->right > kBlobHorizSize * kGridAcross )
+		return 0;
+	x = s_x( p, r->left );
+	y = s_y( r->top ) - TILE_Y0;
+	if( ( x & 7 ) || ( y & 7 ) )
+		return 0;
+	*col = (uint8_t)( x >> 3 );
+	*row = (uint8_t)( y >> 3 );
+	return 1;
+}
+
 /* A frame drawn at a rect into a board's surface or its sprite surface */
 static void s_draw( uint8_t p, uint8_t sprites, const MRect *r, uint16_t tile, uint8_t pattern, uint8_t pal )
 {
+	uint8_t col, row;
 	if( sprites && !s_in_redrawn( p, r ) )
 		s_add_sprite( p, r, pattern, pal );
+	else if( s_on_cell( p, r, &col, &row ) )
+		video_tile4( col, row, tile, pal );
 	else
 		s_frame_tiles( p, s_x( p, r->left ), s_y( r->top ), tile, pal );
 }
@@ -218,7 +241,17 @@ void SurfaceDrawBlob( int player, const MRect *myRect, int blob, int state, int 
 {
 	uint8_t sprites;
 	int8_t p = s_player( g_drawSurface, &sprites );
+	uint8_t col, row;
 	if( p < 0 ) p = (int8_t)player;
+	if( !sprites && s_on_cell( (uint8_t)p, myRect, &col, &row ) )
+	{
+		/* (the cleared tiles then the blob's, at once: s_on_cell) */
+		if( blob >= kFirstBlob && blob <= kLastBlob )
+			video_tile4( col, row, TILE_BLOB + state * 4, s_blob_pal( blob, charred ) );
+		else
+			video_tile4( col, row, TILE_BLANK, 0 );
+		return;
+	}
 	if( !sprites )
 		s_clear_tiles( (uint8_t)p, myRect );
 	if( blob >= kFirstBlob && blob <= kLastBlob )

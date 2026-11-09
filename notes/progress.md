@@ -431,3 +431,20 @@ computer, seed 0x1a1b, level 10, 30 seconds.
   Kill tick: 244K to 205K; the rest is in what it calls (next).
 * Checked: `tools/logic_check.sh`, all the same (levels 1-12, seeds 1-3, monkeys 1-2).
   Profiled with `tools/tick_profile.py --level 10 --seconds 30` (seed 0x1a1b).
+
+## 2026-11-09: The effects made cheaper (2): a blob on its cell drawn as four tiles at once
+
+* `draw.c s_on_cell`: a blob's rect on its own cell (most of the board's drawing) has its four
+  tiles written at once (`video_tile4`: bank 5 mapped once).  Before, its tiles were cleared
+  through the general rect arithmetic and then drawn one by one.  The tiles written are the
+  same.  A blob redrawn: 19K cycles to 6.2K; a Kill tick on level 10: 205K to 148K.
+* That cost 640 bytes of main memory, which had them only just.  So `hiscore.c`'s globals (its
+  tables: 1.5K) now live in bank 23 with its code (`next_cc.sh --bss`), the one used elsewhere
+  (`potentialCombo`) defined in `zap.c` instead.  The stack has 1,778 bytes.
+* `$CC_FRAME_HASHES=file` (host build): a hash of each frame's picture, a line each, to compare
+  two builds' runs frame by frame.
+* Checked:
+  * The host build against the last commit's, computer against computer, levels 3 and 10,
+    seeds 0x1a1b and 7: every picture the same over 4,000 frames each.
+  * `tools/screen_check.py`: 0 pixels at 10 points (60Hz), and at 50Hz.
+  * `tools/logic_check.sh`: all the same.

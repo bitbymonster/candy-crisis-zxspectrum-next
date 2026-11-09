@@ -3,7 +3,8 @@
  *
  * $CC_SCREENSHOT=file.bmp (with $CC_SCREENSHOT_FRAME=n, default 1): the picture at frame n
  * written to the file, then the program ends; the window is hidden meanwhile, and the frames
- * not held to 60 a second.  $CC_CHECK_TILES: every blob's top half on the boards checked for
+ * not held to 60 a second.  $CC_FRAME_HASHES=file: each frame's picture's hash, to compare two
+ * builds (to $CC_SCREENSHOT_FRAME).  $CC_CHECK_TILES: every blob's top half on the boards checked for
  * its bottom half beneath it (s_check_tiles). */
 #include "video.h"
 
@@ -60,7 +61,7 @@ void video_init(void)
     if (getenv("CC_SCREENSHOT_FRAME"))
         s_shot_frame = atol(getenv("CC_SCREENSHOT_FRAME"));
     SDL_Init(SDL_INIT_VIDEO);
-    s_win = SDL_CreateWindow("Candy Crisis", W * SCALE, H * SCALE, s_shot ? SDL_WINDOW_HIDDEN : 0);
+    s_win = SDL_CreateWindow("Candy Crisis", W * SCALE, H * SCALE, s_shot || getenv("CC_FRAME_HASHES") ? SDL_WINDOW_HIDDEN : 0);
     s_ren = SDL_CreateRenderer(s_win, NULL);
     s_tex = SDL_CreateTexture(s_ren, SDL_PIXELFORMAT_XRGB8888, SDL_TEXTUREACCESS_STREAMING, W, H);
     SDL_SetTextureScaleMode(s_tex, SDL_SCALEMODE_NEAREST);
@@ -122,6 +123,13 @@ void video_sprites_end(uint8_t n)
 void video_tile(uint8_t col, uint8_t row, uint16_t tile, uint8_t pal)
 {
     s_map[row][col] = (uint16_t)((tile & 511) | pal << 12);
+}
+
+void video_tile4(uint8_t col, uint8_t row, uint16_t first, uint8_t pal)
+{
+    for (uint8_t i = 0; i < 4; i++)
+        video_tile(col + (i & 1), row + (i >> 1), first == TILE_BLANK ? TILE_BLANK : first + i,
+                   first == TILE_BLANK ? 0 : pal);
 }
 
 /* The layers, as the Next combines them: the tilemap in front of Layer 2 (S-U-L), each
@@ -201,6 +209,22 @@ int video_frame(void)
     s_spr_n = s_spr_next_n;
     s_render();
     s_frame++;
+    /* ($CC_FRAME_HASHES=file: each frame's picture hashed (FNV-1a, 64 bits), a line each, to
+     * compare two builds' runs frame by frame; with $CC_SCREENSHOT_FRAME the last) */
+    static FILE *hashes;
+    if (!hashes && getenv("CC_FRAME_HASHES"))
+        hashes = fopen(getenv("CC_FRAME_HASHES"), "w");
+    if (hashes) {
+        uint64_t h = 0xcbf29ce484222325ULL;
+        const uint8_t *b = (const uint8_t *)s_pixels;
+        for (size_t i = 0; i < sizeof(s_pixels); i++)
+            h = (h ^ b[i]) * 0x100000001b3ULL;
+        fprintf(hashes, "%ld %016llx\n", s_frame, (unsigned long long)h);
+        if (s_frame >= s_shot_frame) {
+            fclose(hashes);
+            return 1;
+        }
+    }
     if (s_shot && s_frame >= s_shot_frame) {
         SDL_Surface *s = SDL_CreateSurfaceFrom(W, H, SDL_PIXELFORMAT_XRGB8888, s_pixels, W * 4);
         int ok = SDL_SaveBMP(s, s_shot);
@@ -212,7 +236,7 @@ int video_frame(void)
     SDL_UpdateTexture(s_tex, NULL, s_pixels, W * 4);
     SDL_RenderTexture(s_ren, s_tex, NULL, NULL);
     SDL_RenderPresent(s_ren);
-    if (!s_shot)
+    if (!s_shot && !getenv("CC_FRAME_HASHES"))
         SDL_Delay(16);
     return 0;
 }

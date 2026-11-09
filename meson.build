@@ -139,6 +139,7 @@ if zcc.found()
       command : next_cc + ['-I' + meson.current_source_dir() / 'src/game'] +
                 (n in next_bank ? ['--codeseg=' + next_bank[n]] : []) +
                 (n in next_bank and n != 'score' ? ['--constseg=' + next_bank[n]] : []) +
+                (n == 'hiscore' ? ['--bss=' + next_bank[n]] : []) + # (its tables: only its code uses them)
                 (n in next_bank and next_bank[n] in far_page ? ['-DFAR_BANKED', '-DFAR_' + n] : []),
     )
   endforeach

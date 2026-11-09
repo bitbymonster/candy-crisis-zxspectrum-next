@@ -101,6 +101,27 @@ void video_tile(uint8_t col, uint8_t row, uint16_t tile, uint8_t pal)
     ZXN_NEXTREGA(0x52, CODE_MID_PAGE);
 }
 
+void video_tile4(uint8_t col, uint8_t row, uint16_t first, uint8_t pal)
+{
+    uint8_t *e = (uint8_t *)TILEMAP_ADDR + (row * TILEMAP_COLS + col) * 2;
+    uint8_t p4 = first == TILE_BLANK ? 0 : pal << 4, d = first == TILE_BLANK ? 0 : 1;
+    uint16_t t = first;
+    /* (bank 5 in once for the four, then the game's code back, as video_tile) */
+    ZXN_NEXTREG(0x52, 10);
+    e[0] = (uint8_t)t;
+    e[1] = p4 | (uint8_t)(t >> 8);
+    t += d;
+    e[2] = (uint8_t)t;
+    e[3] = p4 | (uint8_t)(t >> 8);
+    t += d;
+    e[TILEMAP_COLS * 2] = (uint8_t)t;
+    e[TILEMAP_COLS * 2 + 1] = p4 | (uint8_t)(t >> 8);
+    t += d;
+    e[TILEMAP_COLS * 2 + 2] = (uint8_t)t;
+    e[TILEMAP_COLS * 2 + 3] = p4 | (uint8_t)(t >> 8);
+    ZXN_NEXTREGA(0x52, CODE_MID_PAGE);
+}
+
 /* The game's clock (music.h): tenths of a tick due, from the half frames counted */
 static uint8_t s_halves, s_due;
 /* (for measuring, tools/game_load.py) ticks begun late (due already when the last ended), the

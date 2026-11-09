@@ -40,6 +40,9 @@ void video_load_tiles(void);
 
 /* One tilemap entry: tile 0-511, palette offset 0-15 */
 void video_tile(uint8_t col, uint8_t row, uint16_t tile, uint8_t pal);
+/* A 16x16 frame's four tiles at col, row (its top left): first, first + 1 the top, + 2, + 3 the
+ * bottom; or all four blank (first TILE_BLANK) */
+void video_tile4(uint8_t col, uint8_t row, uint16_t first, uint8_t pal);
 
 /* Sprite n of the next frame: at x, y (the screen's pixels: may be off it), a pattern, a palette
  * offset.  The sprites not given are hidden; they appear together, at video_frame. */

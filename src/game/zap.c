@@ -21,6 +21,7 @@
 #include <stdlib.h>
 
 signed char death[2][kGridAcross][kGridDown];
+Combo potentialCombo[2]; /* (port: from hiscore.c, whose globals the Next build keeps in its bank) */
 int zapIteration[2];
 int grenadeFrame[2] = {kBlastFrames + 1, kBlastFrames + 1}, zapScoreFrame[2];
 MPoint zapScorePt[2];
