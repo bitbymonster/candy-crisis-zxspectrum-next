@@ -18,6 +18,12 @@ extern uint8_t draw_sprite_count[2];
 /* Where SurfaceDrawBoard last drew on each board's sprite surface this frame (draw.c) */
 extern MRect draw_redrawn[2];
 extern uint8_t draw_redrawing[2];
+/* The texts over the boards (draw_column.c): the chain score shown this tick, the round's texts
+ * shown; player p's sprites from sprite n on (the next free one returned); none shown, and their
+ * colours set (at a screen's loading) */
+extern uint8_t draw_zap_shown[2], draw_win_shown[2];
+uint8_t draw_text_sprites( uint8_t p, uint8_t n );
+void draw_text_init( void );
 /* A blob's palette (draw.c) */
 uint8_t draw_blob_pal( int blob, int charred );
 

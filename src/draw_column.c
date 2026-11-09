@@ -13,6 +13,118 @@
 
 static const int16_t s_board_x[2] = { BOARD0_X, BOARD1_X };
 
+/* ---- the texts over the boards, as sprites (build_assets.py text_asset: the glyphs at two
+ * thirds' size, in the sprites' palette PAL_TEXT; their positions the original's, in its pixels,
+ * converted as draw.c's s_x and s_y do) ---- */
+
+static const uint8_t s_zap_width[] = ZAP_WIDTHS; /* (the original's zap font: 0-9, '*') */
+static struct { const char *text; int16_t top, left; uint8_t r, g, b, alpha; } s_zap[2];
+static long s_win_value[2][2]; /* (DrawWinText: the time, the bonus) */
+uint8_t draw_zap_shown[2], draw_win_shown[2];
+
+static int16_t s_text_x( uint8_t p, int16_t h ) { return s_board_x[p] + two_thirds( h ); }
+static int16_t s_text_y( int16_t v ) { return BOARD0_Y + two_thirds( v - kBlobVertSize ); }
+
+void draw_text_init( void )
+{
+	draw_zap_shown[0] = draw_zap_shown[1] = draw_win_shown[0] = draw_win_shown[1] = 0;
+	s_zap[0].alpha = s_zap[1].alpha = 0; /* (the colours written again at the next) */
+	video_sprite_colour( PAL_TEXT * 16 + PEN_BLACK, 0, 0, 0 );
+	video_sprite_colour( PAL_TEXT * 16 + PEN_WHITE, 255, 255, 255 );
+	video_sprite_colour( PAL_TEXT * 16 + PEN_YELLOW, 255, 255, 0 );
+}
+
+static uint8_t s_zap_index( char c )
+{
+	return c == '*' ? 10 : (uint8_t)( c - '0' );
+}
+
+int DrawZapScoreWidth( const char *text )
+{
+	int w = 0;
+	for( ; *text; text++ )
+		w += s_zap_width[s_zap_index( *text )];
+	return w;
+}
+
+void DrawZapScore( int player, const char *text, int top, int left, int r, int g, int b, int alpha )
+{
+	/* (the original blends the characters into what is behind them at alpha; sprites cannot:
+	 * their colour faded towards black instead, one pen a player) */
+	if( s_zap[player].alpha != alpha || s_zap[player].r != r || s_zap[player].g != g || s_zap[player].b != b )
+	{
+		s_zap[player].r = (uint8_t)r;
+		s_zap[player].g = (uint8_t)g;
+		s_zap[player].b = (uint8_t)b;
+		s_zap[player].alpha = (uint8_t)alpha;
+		video_sprite_colour( PAL_TEXT * 16 + PEN_ZAP0 + player, (uint8_t)( r * alpha >> 8 ),
+		                     (uint8_t)( g * alpha >> 8 ), (uint8_t)( b * alpha >> 8 ) );
+	}
+	s_zap[player].text = text;
+	s_zap[player].top = (int16_t)top;
+	s_zap[player].left = (int16_t)left;
+	draw_zap_shown[player] = 1;
+}
+
+void DrawWinText( int player, int kind, long value )
+{
+	/* (the original's victory.c DrawTimerCount, DrawTimerBonus: the victory font's 'A' ("Clear
+	 * Time:") or 'B' ("Clear Bonus:"), then the number and the zap font's 'S' ("seconds") or
+	 * 'P' ("points") on the board, which they stay on until the next round's) */
+	s_win_value[player][kind] = value;
+	draw_win_shown[player] |= (uint8_t)( 1 << kind );
+}
+
+/* A word of n patterns from pattern, its top left at the original's h, v */
+static uint8_t s_word( uint8_t p, uint8_t n, int16_t h, int16_t v, uint8_t pattern, uint8_t count )
+{
+	int16_t x = s_text_x( p, h ), y = s_text_y( v );
+	for( ; count && n < SPRITES_MAX; count--, x += 16 )
+		video_sprite( n++, x, y, pattern++, PAL_TEXT );
+	return n;
+}
+
+uint8_t draw_text_sprites( uint8_t p, uint8_t n )
+{
+	const char *c;
+	int16_t h;
+	uint8_t kind;
+	char digits[12];
+	if( draw_zap_shown[p] )
+	{
+		/* (each character at the original's place, the outline a pixel round it) */
+		int16_t y = s_text_y( s_zap[p].top ) - 1;
+		h = s_zap[p].left;
+		for( c = s_zap[p].text; *c && n < SPRITES_MAX; c++ )
+		{
+			uint8_t i = s_zap_index( *c );
+			video_sprite( n++, s_text_x( p, h ) - 1, y, (uint8_t)( ( p ? SPR_ZAP1 : SPR_ZAP0 ) + i ), PAL_TEXT );
+			h += s_zap_width[i];
+		}
+	}
+	for( kind = 0; kind < 2; kind++ )
+	{
+		/* ('A' at 15, 72; the time at 24, 96, each digit a pixel less than its width on, then
+		 * 6 on 'S'; 'B' at 15, 144, the bonus at 24, 168, 'P') */
+		int16_t v = kind ? kBlobVertSize * 6 : kBlobVertSize * 3;
+		if( !( draw_win_shown[p] & ( 1 << kind ) ) )
+			continue;
+		n = s_word( p, n, 15, v, kind ? SPR_WIN_B : SPR_WIN_A, kind ? SPR_WIN_B_N : SPR_WIN_A_N );
+		v += kBlobVertSize;
+		h = kBlobHorizSize;
+		PortFormatInt( digits, s_win_value[p][kind] );
+		for( c = digits; *c && n < SPRITES_MAX; c++ )
+		{
+			uint8_t i = s_zap_index( *c );
+			video_sprite( n++, s_text_x( p, h ), s_text_y( v ), (uint8_t)( SPR_WIN_DIGIT + i ), PAL_TEXT );
+			h += s_zap_width[i] - 1;
+		}
+		h += 6;
+		n = s_word( p, n, h, v, kind ? SPR_WIN_P : SPR_WIN_S, kind ? SPR_WIN_P_N : SPR_WIN_S_N );
+	}
+	return n;
+}
+
 /* (draw.h) */
 int DrawSpritesIn( int player, const MRect *myRect )
 {

@@ -83,5 +83,9 @@ void DrawWinText( int player, int kind, long value );
 
 /* The chain score floating over a board ("160x4"): its width, in the original's pixels */
 int DrawZapScoreWidth( const char *text );
+/* (port) the chain score text, its top left at top, left (the board's coordinates) this tick, in
+ * r, g, b at alpha (0-255: faded towards black): the original draws it a character at a time
+ * (SurfaceBlitWeightedCharacter, its zap font and that font's outline) */
+void DrawZapScore( int player, const char *text, int top, int left, int r, int g, int b, int alpha );
 
 #endif

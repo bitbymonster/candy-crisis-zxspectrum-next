@@ -682,3 +682,31 @@ arithmetic of the fall, the far call, the column's set-up).
   level 10; `tools/logic_check.sh` all the same; `tools/z80_check.sh` level 6 the same; the
   host's pictures the same as the last commit's (3 games, 8,000 frames, level 6's loss among
   them).
+
+## 2026-11-09 (8): the chain scores and a round's texts
+
+The original's texts over the boards, as sprites (`draw_column.c`, in bank 23; the patterns
+made by `build_assets.py text_asset`):
+* **The chain score** ("160x4": `zap.c` `ZapScoreDisplay`, then `KillBlobs` each tick): the
+  zap font's digits and 'x' at two thirds' size (10 lines; thresholded at 165/255 so that 0, 6, 8
+  and 9 keep their holes), with a one-pixel black outline made from the scaled glyph (the
+  original's outline font, PICT_255, would not survive the scaling).  A sprite a character at the
+  original's places (`DrawZapScoreWidth` now the font's widths).  The original blends the text
+  into what is behind it at its shading (65% to full and back); sprites cannot, so each
+  player's text has a pen of its own in the sprites' palette 15 (`PAL_TEXT`), its colour the
+  group's glow colour faded towards black by the shading (`video_sprite_colour`).
+* **A round won** ("Clear Time:", "Clear Bonus:", `victory.c` `DrawWinText`): the victory font's
+  words in yellow and the time and bonus with the zap font's "seconds" and "points" in white,
+  each with a black shadow below right, at the original's places; kept until the next screen.
+* The sprites' palette 15 is the texts' (the tilemap's 15 is the digits': the two palettes were
+  the same until now; the host build has a separate sprites' palette too).  115 sprite patterns of
+  128.
+* A screen's loading (`video_load_screen`) turns the sprites off as it swaps the screens, as
+  the hardware held the last tick's (the texts, the next windows' pieces) over the new screen
+  until the game's next set; `s_sprites` turns them on again.
+* Main memory: 786 bytes for the stack (768 needed): the texts' state and the far calls' stubs.
+  `video_sprite_colour` is in `video_load_next.c` (bank 23) for the room.
+* Checked: `tools/screen_check.py` 0 with chain scores up (level 10, ticks 1276-1366, 60Hz and
+  50Hz), its default game and level 6's loss; JNext screenshots of a round won (the texts, then
+  the next round's screen clean); `tools/logic_check.sh` all the same; `tools/z80_check.sh`
+  level 10 the same.

@@ -43,5 +43,6 @@ void DrawBoardDigit( int player, const MRect *myRect, int digit ) { (void)player
 void DrawStageNumber( int level ) { (void)level; }
 void DrawWinText( int player, int kind, long value ) { (void)player; (void)kind; (void)value; }
 int DrawZapScoreWidth( const char *text ) { return 12 * (int)strlen( text ); }
+void DrawZapScore( int player, const char *text, int top, int left, int r, int g, int b, int alpha ) { (void)player; (void)text; (void)top; (void)left; (void)r; (void)g; (void)b; (void)alpha; }
 void PortGameOverScreen( void ) {}
 void PortTotalVictory( void ) {}

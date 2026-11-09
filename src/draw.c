@@ -157,6 +157,7 @@ static void s_add_sprite( uint8_t p, const MRect *r, uint8_t pattern, uint8_t pa
 void DrawBeginTick( void )
 {
 	s_sprite_count[0] = s_sprite_count[1] = 0;
+	draw_zap_shown[0] = draw_zap_shown[1] = 0; /* (the chain scores: drawn again each tick) */
 }
 
 int DrawSpriteCount( int player )
@@ -403,6 +404,7 @@ void DrawSprites( void )
 		for( i=0; i<4; i++ )
 			if( s_next[p][i].shown && n < SPRITES_MAX )
 				video_sprite( n++, s_next[p][i].x, s_next[p][i].y, s_next[p][i].pattern, s_next[p][i].pal );
+		n = draw_text_sprites( p, n ); /* (above the blobs, below the chunks: draw_column.c) */
 		for( i=0; i<s_sprite_count[p] && n<SPRITES_MAX; i++ )
 		{
 			const Sprite *s = &s_sprites[p][i];
@@ -579,9 +581,8 @@ void LoadStageScreen( int type )
 	video_load_screen( screens[type < 12 ? type : 12] );
 	s_opp_frame = 0; /* (the screen shows the opponent's first face) */
 	memset( s_shown, 0, sizeof( s_shown ) ); /* (the panels drawn afresh) */
+	draw_text_init( ); /* (the texts over the boards: none) */
 }
 
 void DrawBoardPicture( int player, int pictID ) { (void)player; (void)pictID; } /* (not yet: two players' difficulty) */
 void DrawBoardDigit( int player, const MRect *myRect, int digit ) { (void)player; (void)myRect; (void)digit; }
-void DrawWinText( int player, int kind, long value ) { (void)player; (void)kind; (void)value; } /* (not yet) */
-int DrawZapScoreWidth( const char *text ) { return 12 * (int)strlen( text ); }

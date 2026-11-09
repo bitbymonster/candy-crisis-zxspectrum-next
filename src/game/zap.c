@@ -351,9 +351,7 @@ void KillBlobs( int player )
 		  					            	kGrayBlink3, kGrayBlink3, kGrayBlink3, 
 		  						            kGrayBlink3, kGrayBlink3 };
 	MRect myRect;
-	MBoolean busy = false;
-	MPoint dPoint, oPoint;
-	char *scan;
+	MBoolean busy = false; /* (port: no dPoint, oPoint, scan: DrawZapScore, below) */
 	
 	if( blobTime[player] > GameTickCount( ) )
 		return;
@@ -466,15 +464,11 @@ void KillBlobs( int player )
 		{		
 			SDLU_AcquireSurface( playerSpriteSurface[player] );	
 			
-			dPoint.v = oPoint.v = myRect.top;
-			dPoint.h = oPoint.h = myRect.left;
-			scan = zapScore[player];
-			while( *scan )
-			{
-				SurfaceBlitWeightedCharacter( zapFont,    *scan, &dPoint, zapScoreR[player], zapScoreG[player], zapScoreB[player], shading[zapScoreFrame[player]] );
-				SurfaceBlitWeightedCharacter( zapOutline, *scan, &oPoint, 0,                 0,                 0,                 shading[zapScoreFrame[player]] );
-				scan++;
-			}
+			/* (port: the original's characters, each in the zap font then its outline, by
+			 * SurfaceBlitWeightedCharacter from myRect's top left: here the text at once, as
+			 * sprites - draw.h DrawZapScore) */
+			DrawZapScore( player, zapScore[player], myRect.top, myRect.left, zapScoreR[player],
+			              zapScoreG[player], zapScoreB[player], shading[zapScoreFrame[player]] );
 			
 			SDLU_ReleaseSurface( playerSpriteSurface[player] );	
 

@@ -25,7 +25,8 @@ static uint8_t s_l2[W * H];          /* by columns, as the Next's: x * 256 + y *
 static uint8_t s_opp[OPP_FRAMES][OPPONENT_W * OPPONENT_H]; /* the opponent's faces, by columns */
 static uint32_t s_l2_pal[256];       /* as 0xRRGGBB */
 static uint8_t s_l2_pal8[256];       /* (the top 8 bits, for the transparent colour) */
-static uint32_t s_tile_pal[256];   /* (the sprites' palette is the same: video_load_tiles) */
+static uint32_t s_tile_pal[256];   /* (the sprites' palette starts the same: video_load_tiles) */
+static uint32_t s_spr_pal[256];
 static uint8_t s_sprite_pat[SPRITES_MAX * 2][128]; /* 4-bit patterns */
 static struct { int16_t x, y; uint8_t pattern, pal; } s_spr[SPRITES_MAX], s_spr_next[SPRITES_MAX];
 static uint8_t s_spr_n, s_spr_next_n;
@@ -100,7 +101,14 @@ void video_load_tiles(void)
     pack_read(s_patterns[TILE_BLOB], TILES_SIZE);
     pack_read(pal, sizeof(pal));
     s_palette(s_tile_pal, NULL, 0, pal, 256);
+    s_palette(s_spr_pal, NULL, 0, pal, 256);
     pack_read(s_sprite_pat, SPRITES_SIZE);
+}
+
+void video_sprite_colour(uint8_t index, uint8_t r, uint8_t g, uint8_t b)
+{
+    /* (as the Next's: its 9 bits, as NR 0x44 takes them) */
+    s_spr_pal[index] = s_rgb((uint8_t)((r & 0xe0) | ((g >> 3) & 0x1c) | (b >> 6)), (uint8_t)((b >> 5) & 1));
 }
 
 void video_sprite(uint8_t n, int16_t x, int16_t y, uint8_t pattern, uint8_t pal)
@@ -176,7 +184,7 @@ static void s_render(void)
                 uint8_t b = p[sy * 8 + sx / 2];
                 uint8_t pen = (sx & 1) ? (b & 15) : (b >> 4);
                 if (pen)
-                    s_pixels[y * W + x] = s_tile_pal[s_spr[i].pal << 4 | pen];
+                    s_pixels[y * W + x] = s_spr_pal[s_spr[i].pal << 4 | pen];
             }
         }
     }

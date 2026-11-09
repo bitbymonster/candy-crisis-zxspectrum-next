@@ -189,6 +189,9 @@ void video_load_screen(uint32_t asset)
         ;
     s_l2 = !s_l2;
     ZXN_NEXTREGA(0x12, s_l2 ? L2_BANK2 : L2_BANK);
+    /* (and the sprites off, as they are the last screen's until the game's next set: s_sprites
+     * puts them on again) */
+    ZXN_NEXTREGA(0x15, ZXN_READ_REG(0x15) & ~0x01);
     ZXN_NEXTREGA(0x43, s_l2 << 2);
 }
 
@@ -229,3 +232,15 @@ void video_load_tiles(void)
 #if SPRITES_SIZE > 0x3c00
 #error "the sprites' patterns are more than the scratch holds"
 #endif
+
+/* (video.h; in this bank, as main memory is full) */
+void video_sprite_colour(uint8_t index, uint8_t r, uint8_t g, uint8_t b)
+{
+    /* (NR 0x43: the sprites' first palette to write, the palettes in use kept) */
+    uint8_t sel = ZXN_READ_REG(0x43);
+    ZXN_NEXTREGA(0x43, (sel & 0x0f) | 0x20);
+    ZXN_NEXTREGA(0x40, index);
+    ZXN_NEXTREGA(0x44, (r & 0xe0) | ((g >> 3) & 0x1c) | (b >> 6));
+    ZXN_NEXTREGA(0x44, (b >> 5) & 1);
+    ZXN_NEXTREGA(0x43, sel);
+}

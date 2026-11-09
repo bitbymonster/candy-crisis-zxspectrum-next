@@ -393,6 +393,102 @@ def extras_asset(res):
     return gq, tq, bq, gb_pal, dq, d_pal
 
 
+# ---- The texts drawn over the boards as sprites (src/draw.c): the chain score (the original's
+# zap font, PICT_254, and its outline, PICT_255) and a round's "Clear Time:" and "Clear Bonus:"
+# (the victory font, PICT_256), with the zap font's digits and its "seconds" and "points".  Each
+# glyph at two thirds' size (10 lines), in the sprites' palette 15 (pens: TEXT_PENS) ----
+TEXT_PENS = {"black": 1, "zap0": 2, "zap1": 3, "white": 4, "yellow": 5}
+ZAP_CHARS = "0123456789*"
+
+
+def font_glyphs(res, pict, letters):
+    """A font's glyphs as the original's font.c LoadFont cuts them (the white runs on the
+    picture's last line): {letter: (ink 0-1 array, the original's width)}"""
+    a = 1 - np.asarray(load(res, f"PICT_{pict}").convert("L")).astype(float) / 255
+    last = a[-1]
+    white = lambda i: last[i] <= 0.02  # noqa: E731
+    i, w = 0, len(last)
+    while i < w and white(i):
+        i += 1
+    skip, out = i, {}
+    for ch in letters:
+        while i < w and not white(i):
+            i += 1
+        start = i
+        while i < w and white(i):
+            i += 1
+        across, width = start + skip // 2, i - start - skip
+        out[ch] = (a[:-1, across:across + width], width)  # (not the last line: the marks)
+    return out
+
+
+def glyph_mask(ink, th=140):
+    """A glyph's ink at two thirds' size, as a mask: where it is at least th/255 (the digits
+    165, so that 0, 6, 8 and 9 keep their holes; the words 140)"""
+    h, w = ink.shape
+    im = Image.fromarray((ink * 255).astype(np.uint8)).resize(
+        (max(1, round(w * 2 / 3)), round(h * 2 / 3) or 1), Image.BOX)
+    return np.asarray(im) >= th
+
+
+def text_patterns(mask, fill, edge, outline):
+    """A glyph's mask in 16x16 patterns, left to right: its pixels fill, and around them (an
+    outline, 8 neighbours, the glyph moved one pixel in) or below and right of them (a shadow)
+    edge"""
+    h, w = mask.shape
+    o = 1 if outline else 0
+    W = w + 2 if outline else w + 1
+    canvas = np.zeros((16, ((W + 15) // 16) * 16), np.uint8)
+    m = np.zeros((16, canvas.shape[1]), bool)
+    m[o:o + h, o:o + w] = mask
+    if outline:
+        grown = m.copy()
+        for dy in (-1, 0, 1):
+            for dx in (-1, 0, 1):
+                grown |= np.roll(np.roll(m, dy, 0), dx, 1)
+        rim = grown & ~m
+    else:
+        rim = np.roll(np.roll(m, 1, 0), 1, 1) & ~m
+    canvas[rim] = edge
+    canvas[m] = fill
+    return [canvas[:, x:x + 16] for x in range(0, canvas.shape[1], 16)]
+
+
+def text_asset(res):
+    """The texts' sprite frames and their #defines: SPR_ZAP (two sets of ZAP_CHARS, one a
+    player: each its own fill pen), SPR_WIN_DIGIT (0-9), SPR_WIN_S, SPR_WIN_P, SPR_WIN_A,
+    SPR_WIN_B (and how many patterns each word takes), and the original's glyph widths"""
+    zap = font_glyphs(res, 254, ZAP_CHARS + "PS")
+    win = font_glyphs(res, 256, "AB")
+    frames, defs, at = [], [], 0
+
+    def put(name, pats):
+        nonlocal at
+        defs.append(f"#define {name} (SPR_TEXT + {at})")
+        frames.extend(pats)
+        at += len(pats)
+        return len(pats)
+
+    for p in range(2):
+        pats = []
+        for ch in ZAP_CHARS:
+            pats += text_patterns(glyph_mask(zap[ch][0], 165), TEXT_PENS[f"zap{p}"], TEXT_PENS["black"], True)[:1]
+        put(f"SPR_ZAP{p}", pats)
+    put("SPR_WIN_DIGIT", [text_patterns(glyph_mask(zap[c][0], 165), TEXT_PENS["white"], TEXT_PENS["black"], False)[0]
+                          for c in "0123456789"])
+    for ch in "SP":
+        n = put(f"SPR_WIN_{ch}", text_patterns(glyph_mask(zap[ch][0]), TEXT_PENS["white"], TEXT_PENS["black"], False))
+        defs.append(f"#define SPR_WIN_{ch}_N {n}")
+    for ch in "AB":
+        n = put(f"SPR_WIN_{ch}", text_patterns(glyph_mask(win[ch][0]), TEXT_PENS["yellow"], TEXT_PENS["black"], False))
+        defs.append(f"#define SPR_WIN_{ch}_N {n}")
+    defs.append("#define ZAP_WIDTHS { " + ", ".join(str(zap[c][1]) for c in ZAP_CHARS) + " }")
+    defs += [f"#define WIN_WIDTH_{c} {zap[c][1]}" for c in "SP"]
+    defs += [f"#define PEN_{k.upper()} {v}" for k, v in TEXT_PENS.items()]
+    defs.append("#define PAL_TEXT 15 /* (the sprites' palette 15: the tiles' digits' is the tilemap's) */")
+    return frames, defs
+
+
 def loading_screen(res):
     scr = Image.new("RGB", (320, 256))
     scr.paste(scaled(load(res, "PICT_300"), 320, 240), (0, 8))
@@ -425,7 +521,8 @@ def main():
     charred = [[0] + [int(next_image.nearest512(np.array([next_image.NEXT_RGB[c] * CHARRED]))[0])
                       for c in pal[1:]] for pal in pals]
     palettes = pals + charred + [[0] + gb_pal, [0] + d_pal]
-    sprites = b"".join(sprite_of(f) for f in frames + gq + tq + bq)
+    text_frames, text_defs = text_asset(a.res)
+    sprites = b"".join(sprite_of(f) for f in frames + gq + tq + bq + text_frames)
     add("TILES", tiles)
     add("PALETTES", b"".join(nine_pairs(p) for p in palettes))
     add("SPRITES", sprites)
@@ -436,6 +533,7 @@ def main():
              "#define SPR_BLOB 0", f"#define SPR_GRAY {BLOB_FRAMES}", f"#define SPR_BOMB_TOP {BLOB_FRAMES + GRAY_FRAMES}",
              f"#define SPR_BOMB_BOTTOM {BLOB_FRAMES + GRAY_FRAMES + BOMB_FRAMES}",
              f"#define SPRITE_PATTERNS {len(sprites) // 128}",
+             f"#define SPR_TEXT {len(frames) + len(gq) + len(tq) + len(bq)}"] + text_defs + [
              "#define PAL_CHARRED 7", "#define PAL_GRAYS 14", "#define PAL_DIGITS 15"]
     if a.check:  # every extra, as the Next will show them
         sheet = np.full((16 * 3 + 16, max(GRAY_FRAMES, DIGITS) * 16, 3), 255, np.uint8)
