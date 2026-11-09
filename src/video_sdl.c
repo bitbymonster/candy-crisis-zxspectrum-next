@@ -132,6 +132,13 @@ void video_tile4(uint8_t col, uint8_t row, uint16_t first, uint8_t pal)
                    first == TILE_BLANK ? 0 : pal);
 }
 
+void video_clear(uint8_t col, uint8_t row, uint8_t cols, uint8_t rows)
+{
+    for (uint8_t r = 0; r < rows; r++)
+        for (uint8_t c = 0; c < cols; c++)
+            video_tile(col + c, row + r, TILE_BLANK, 0);
+}
+
 /* The layers, as the Next combines them: the tilemap in front of Layer 2 (S-U-L), each
  * showing what is behind it where it is transparent (the tilemap's pen 0; Layer 2's colour
  * 0xE3), black behind both */

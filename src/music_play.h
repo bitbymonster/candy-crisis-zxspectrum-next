@@ -14,6 +14,7 @@
 #ifndef MUSIC_PLAY_H
 #define MUSIC_PLAY_H
 
+#include <stdbool.h>
 #include <stdint.h>
 
 /* Once, before the game: the machine's timing */
@@ -24,6 +25,11 @@ void music_init(void);
 extern uint8_t g_mus_running;
 /* Half frames, counted by the interrupt while running (mod 256) */
 extern volatile uint8_t g_mus_halves;
+/* Frames, counted by the interrupt at line 240 while running (mod 256) */
+extern volatile uint8_t g_mus_frames;
+/* A frame's raster lines */
+extern uint16_t g_mus_lines;
+extern bool g_mus_hz60;
 /* Tenths of a game tick (a 60th of a second) a half frame: 5 at 60Hz, 6 at 50Hz */
 extern uint8_t g_mus_tenths;
 /* Halves the copper had to play again, as none was mixed in time */

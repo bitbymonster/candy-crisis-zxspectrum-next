@@ -17,7 +17,7 @@
         SECTION code_user
 
         PUBLIC  _music_isr, _mus_install, _mus_call
-        PUBLIC  _g_mus_r, _g_mus_w, _g_mus_halves, _g_mus_late, _g_mus_line2
+        PUBLIC  _g_mus_r, _g_mus_w, _g_mus_halves, _g_mus_late, _g_mus_line2, _g_mus_frames
         PUBLIC  _g_mus_half_bytes, _g_mus_src, _g_mus_off, _g_mus_fast
         PUBLIC  _g_sfx_q, _g_sfx_head, _g_sfx_due, _g_sfx_pcm, _g_sfx_reset
         EXTERN  _mus_fill, _video_sprites_isr, _input_sample
@@ -103,6 +103,8 @@ isr_sent:
         bit     0, e
         jr      nz, isr_mix
         ld      hl, _g_sfx_due
+        inc     (hl)
+        ld      hl, _g_mus_frames
         inc     (hl)
         call    _video_sprites_isr
         call    _input_sample
@@ -257,6 +259,7 @@ sdma_len:
 _g_mus_r:       defb 0                  ; the ring's halves sent (the next to send: & 3)
 _g_mus_w:       defb 0                  ; and mixed (the next to mix)
 _g_mus_halves:  defb 0                  ; half frames, counted (music.h)
+_g_mus_frames:  defb 0                  ; frames, counted at line 240 (music.h)
 _g_mus_line2:   defb 0                  ; the second half's line
 _g_mus_fast:    defb 0                  ; FastMusic (mixer.c)
 mus_busy:       defb 0                  ; mixing (in an interrupt)

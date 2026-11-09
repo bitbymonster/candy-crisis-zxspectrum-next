@@ -43,6 +43,8 @@ void video_tile(uint8_t col, uint8_t row, uint16_t tile, uint8_t pal);
 /* A 16x16 frame's four tiles at col, row (its top left): first, first + 1 the top, + 2, + 3 the
  * bottom; or all four blank (first TILE_BLANK) */
 void video_tile4(uint8_t col, uint8_t row, uint16_t first, uint8_t pal);
+/* The tiles of cols x rows from col, row (its top left), blank */
+void video_clear(uint8_t col, uint8_t row, uint8_t cols, uint8_t rows);
 
 /* Sprite n of the next frame: at x, y (the screen's pixels: may be off it), a pattern, a palette
  * offset.  The sprites not given are hidden; they appear together, at video_frame. */
@@ -55,5 +57,11 @@ void video_sprites_end(uint8_t n); /* (n given this frame) */
  * the last, or at once if the game is behind); the sprites go up at the next line 240 after
  * video_sprites_end (music.h) */
 int video_frame(void);
+#ifdef __Z88DK_ZXNEXT__
+/* When the tick that video_frame let go began: the frames counted then (music.h g_mus_frames),
+ * and the raster's line (for the computer player's search: control.c, s_lines) */
+extern uint8_t g_vf_frames0;
+extern uint16_t g_vf_line0;
+#endif
 
 #endif

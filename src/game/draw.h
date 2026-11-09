@@ -19,6 +19,13 @@ void DrawRelease( void );                  /* (SDLU_ReleaseSurface: the one befo
 /* What was drawn into a board's sprite surface (playerSpriteSurface) within rect, gone: the
  * original's CleanSpriteArea, which copies the board's picture over that surface there */
 void DrawCleanSprites( int player, const MRect *myRect );
+/* (port) the sprites on player's board this tick so far: none, nothing for CleanSpriteArea to do */
+int DrawSpriteCount( int player );
+/* (port) a blob or gray of player's board column x drawn again at top (Bounce: after
+ * SurfaceDrawBoard on the column, on the sprite surface), its rect at 24 * x, top: as
+ * SurfaceDrawAlpha( rect, kGray, kLight, state ) for a gray, else SurfaceDrawBlob( player, rect,
+ * blob, state, charred ) - without their tests, which there always find the same */
+void DrawColumnBlob( int player, int x, int top, int blob, int state, int charred );
 
 /* The score window: the board's top strip, "SCORE" and the score, right aligned */
 void DrawScore( int player, long value );

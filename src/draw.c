@@ -32,6 +32,7 @@
 
 #include "assets.h"
 #include "video.h"
+#include "draw_local.h"
 
 static char s_tokens[8];
 struct SDL_Surface *g_drawSurface;
@@ -65,10 +66,8 @@ void DrawRelease( void )
 
 /* floor(2v / 3), as the original's v * 2 / 3 (left >= 0) and its rounding down of a negative top;
  * on the Next without a division (draw_asm.asm) */
-#ifdef __SDCC
-int16_t two_thirds( int16_t v ) __z88dk_fastcall;
-#else
-static int16_t two_thirds( int16_t v )
+#ifndef __SDCC
+int16_t two_thirds( int16_t v )
 {
 	int16_t w = v * 2;
 	return w >= 0 ? w / 3 : ( w - 2 ) / 3;
@@ -108,6 +107,12 @@ static void s_frame_tiles( uint8_t p, int16_t x, int16_t y, uint16_t first, uint
 	int16_t col = x / 8, row = ( y - TILE_Y0 + 4 ) >> 3;
 	int16_t left = s_board_x[p] / 8;
 	uint8_t i;
+	/* (all four within the board, as most are: at once) */
+	if( x >= 0 && col >= left && col + 1 < left + 12 && row >= BOARD_ROW0 && row + 1 < BOARD_ROW0 + 24 )
+	{
+		video_tile4( (uint8_t)col, (uint8_t)row, first, pal );
+		return;
+	}
 	for( i=0; i<4; i++ )
 	{
 		int16_t c = col + ( i & 1 ), r = row + ( i >> 1 );
@@ -121,14 +126,13 @@ static void s_clear_tiles( uint8_t p, const MRect *r )
 {
 	int16_t c0 = s_x( p, r->left ) / 8, c1 = ( s_x( p, r->right ) + 7 ) / 8;
 	int16_t r0 = ( s_y( r->top ) - TILE_Y0 ) >> 3, r1 = ( s_y( r->bottom ) - TILE_Y0 + 7 ) >> 3;
-	int16_t left = s_board_x[p] / 8, c, row;
+	int16_t left = s_board_x[p] / 8;
 	if( c0 < left ) c0 = left;
 	if( c1 > left + 12 ) c1 = left + 12;
 	if( r0 < BOARD_ROW0 ) r0 = BOARD_ROW0;
 	if( r1 > BOARD_ROW0 + 24 ) r1 = BOARD_ROW0 + 24;
-	for( row=r0; row<r1; row++ )
-		for( c=c0; c<c1; c++ )
-			video_tile( (uint8_t)c, (uint8_t)row, TILE_BLANK, 0 );
+	if( r1 > r0 && c1 > c0 )
+		video_clear( (uint8_t)c0, (uint8_t)r0, (uint8_t)( c1 - c0 ), (uint8_t)( r1 - r0 ) );
 }
 
 /* ---- the boards' sprite lists ---- */
@@ -152,6 +156,11 @@ static void s_add_sprite( uint8_t p, const MRect *r, uint8_t pattern, uint8_t pa
 void DrawBeginTick( void )
 {
 	s_sprite_count[0] = s_sprite_count[1] = 0;
+}
+
+int DrawSpriteCount( int player )
+{
+	return s_sprite_count[player];
 }
 
 void DrawCleanSprites( int player, const MRect *myRect )
@@ -180,8 +189,8 @@ static uint8_t s_in_redrawn( uint8_t p, const MRect *r )
 	       r->top >= a->top - kBlobVertSize / 2 && r->bottom <= a->bottom + kBlobVertSize / 2;
 }
 
-/* A blob's palette: its colour's, darker while its charring is strong */
-static uint8_t s_blob_pal( int blob, int charred )
+/* A blob's palette: its colour's, darker while its charring is strong (draw_local.h) */
+uint8_t draw_blob_pal( int blob, int charred )
 {
 	uint8_t pal = (uint8_t)( blob - kFirstBlob );
 	if( ( charred & 0x0F ) && ( charred & 0xF0 ) >= 0x60 )
@@ -223,6 +232,7 @@ static void s_draw( uint8_t p, uint8_t sprites, const MRect *r, uint16_t tile, u
 
 /* ---- the original's drawing functions (gworld.h, blitter.h) ---- */
 
+
 void SurfaceDrawBoard( int player, const MRect *myRect )
 {
 	/* (the board's picture: here no tiles; on the sprite surface as well, which in the original
@@ -250,7 +260,7 @@ void SurfaceDrawBlob( int player, const MRect *myRect, int blob, int state, int 
 	{
 		/* (the cleared tiles then the blob's, at once: s_on_cell) */
 		if( blob >= kFirstBlob && blob <= kLastBlob )
-			video_tile4( col, row, TILE_BLOB + state * 4, s_blob_pal( blob, charred ) );
+			video_tile4( col, row, TILE_BLOB + state * 4, draw_blob_pal( blob, charred ) );
 		else
 			video_tile4( col, row, TILE_BLANK, 0 );
 		return;
@@ -259,7 +269,7 @@ void SurfaceDrawBlob( int player, const MRect *myRect, int blob, int state, int 
 		s_clear_tiles( (uint8_t)p, myRect );
 	if( blob >= kFirstBlob && blob <= kLastBlob )
 		s_draw( (uint8_t)p, sprites, myRect, TILE_BLOB + state * 4, (uint8_t)( SPR_BLOB + state ),
-		        s_blob_pal( blob, charred ) );
+		        draw_blob_pal( blob, charred ) );
 }
 
 void SurfaceDrawAlpha( const MRect *myRect, int blob, int mask, int state )

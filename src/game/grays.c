@@ -285,9 +285,12 @@ void Bounce( int player )
 {
 	int x, y, bounce, suck, blob, rows, currentBlinkGraphic;
 	MRect blobRect;
-	int blobTop, compress; /* (port: in 1/100ths of a pixel, not doubles) */
-	/* (port: the original's -kBlobVertSize + 0.83, + 1.58 ... in 1/100ths) */
-	const int compressList[kZapFrames+1] = { 
+	int compress; /* (port: in 1/100ths of a pixel, not doubles) */
+	int top, frac, gain; /* (port: the original's blobTop, top * 100 + frac, without its division) */
+	signed char *g, *s, *ch; /* (port: the column's cells, walked) */
+	/* (port: the original's -kBlobVertSize + 0.83, + 1.58 ... in 1/100ths; static: sdcc copies a
+	 * local table onto the stack at each call) */
+	static const int compressList[kZapFrames+1] = { 
 							 -kBlobVertSize * 100 + 83,
 							 -kBlobVertSize * 100 + 158,
 							 -kBlobVertSize * 100 + 222,
@@ -333,25 +336,39 @@ void Bounce( int player )
             SurfaceDrawBoard( player, &blobRect );
             SetUpdateRect( player, &blobRect );
             
-            blobRect.top = kBlobVertSize * (kGridDown-1);
-            blobTop = kBlobVertSize * (kGridDown-1) * 100;
+            /* (port: the blobs' rects' top, the original's blobTop / 100: blobTop from
+             * kBlobVertSize * (kGridDown-1) * 100, + compress a blob, kept as top * 100 + frac -
+             * compress is -kBlobVertSize * 100 + gain, gain 0..400; and the column's cells by
+             * pointers, not indexed each time) */
+            top = kBlobVertSize * (kGridDown-1);
+            frac = 0;
+            gain = compress + kBlobVertSize * 100;
+            g = &grid[player][x][kGridDown-1];
+            s = &suction[player][x][kGridDown-1];
+            ch = &charred[player][x][kGridDown-1];
             
-            for( y=kGridDown-1; y>=rows; y-- )
+            for( y=kGridDown-1; y>=rows; y--, g--, s--, ch-- )
             {
-                suck = suction[player][x][y];
-                blob = grid[player][x][y];
+                suck = *s;
+                blob = *g;
                 if( suck == kNoSuction && blob >= kFirstBlob &&
                     blob <= kLastBlob && compress > (-kBlobVertSize + 3) * 100 )
                 {
                     suck = kSquish;
                 }
                 
-                if( blob == kGray )	SurfaceDrawAlpha( &blobRect, kGray, kLight, currentBlinkGraphic );
-                else SurfaceDrawBlob( player, &blobRect, blob, suck, charred[player][x][y] );
+                /* (port: the original's SurfaceDrawAlpha( &blobRect, kGray, kLight,
+                 * currentBlinkGraphic ) for a gray, else SurfaceDrawBlob( player, &blobRect, blob,
+                 * suck, charred ), here directly: draw.h) */
+                DrawColumnBlob( player, x, top, blob, blob == kGray ? currentBlinkGraphic : suck, *ch );
                 
-                blobTop += compress;
-                blobRect.top = (short)( blobTop / 100 );
-                blobRect.bottom = blobRect.top + kBlobVertSize;
+                top -= kBlobVertSize;
+                frac += gain;
+                while( frac >= 100 )
+                {
+                    frac -= 100;
+                    top++;
+                }
             }
         }
     }

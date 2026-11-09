@@ -27,6 +27,8 @@ void UpdatePlayerWindow( int player ) { (void)player; }
 void DrawPairSprite( int player, int which, const MRect *myRect, int blob, int state ) { (void)player; (void)which; (void)myRect; (void)blob; (void)state; }
 void HidePairSprites( int player ) { (void)player; }
 void DrawCleanSprites( int player, const MRect *myRect ) { (void)player; (void)myRect; }
+int DrawSpriteCount( int player ) { (void)player; return 0; }
+void DrawColumnBlob( int player, int x, int top, int blob, int state, int charred ) { (void)player; (void)x; (void)top; (void)blob; (void)state; (void)charred; }
 void DrawScore( int player, long value ) { (void)player; (void)value; }
 void DrawNext( int player, int which, int offset, int blobB, int frameB, int blobA, int frameA ) { (void)player; (void)which; (void)offset; (void)blobB; (void)frameB; (void)blobA; (void)frameA; }
 void DrawGrayMonitor( int player, int unallocated ) { (void)player; (void)unallocated; }

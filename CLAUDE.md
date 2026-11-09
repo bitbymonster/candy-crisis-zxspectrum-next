@@ -49,6 +49,8 @@ code rather than writing new ones, and keep a note here of anything that differs
   change from the original's timing, so the checks build with `-DPORT_AI_EXACT` (the whole
   search at once).  The spread one is checked by `$CC_CHECK_AI` in the host build (each decision
   against the whole search; `=all` shows each), with `$CC_LEVEL` and `$CC_AUTOPLAY`.
+  On the Next it tries as many placements a tick as there is time for (`g_ai_tries` 0), so
+  its decisions' ticks depend on timing: tests that compare with the host set `g_ai_tries` to 3.
 * `tools/z80_check.sh` (after logic_check.sh, which leaves the reference traces): the same with
   the port compiled by sdcc and run in z88dk's Z80 simulator: 16-bit int, sdcc's code.  About 2
   minutes a game.  It is what finds values passing 32767.

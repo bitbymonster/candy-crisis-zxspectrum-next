@@ -510,9 +510,65 @@ tick (median / 90th percentile), before this work and now:
 What is left, largest first:
 * The music: 74% of a frame on level 10's song (41% on level 5's).
 * The computer's turns ("Falling" in the computer's own part: 90th percentile 309K, most 1.4M):
-  its search's spread is 3 tries a tick, but some ticks still cost several frames.
+  its search's spread is 3 tries a tick, but some ticks still cost several frames.  (Wrong:
+  `tick_profile.py` read the right player's role a byte off, so its ticks were mostly counted as
+  Falling; the 1.4M was the grays' `Bounce`.  Below, 2026-11-09 (2).)
 * A Kill tick: `KillBlobs` 115K, of which the dying blobs' redraws ~26K (6.2K each: sdcc's
   call chain to write four tiles) and the chunks ~31K (7K each: `CalcBlobRect`, `GetZapStyle`,
   `SurfaceDrawSprite`).  Both would go much further in asm, or with the chunks' offsets in a
   table worked out when a level starts.
 * Zap: `SetupGrays` 57K, `CalculateGrays` 40K; `ResolveSuction` 120K once at a drop's end.
+
+## 2026-11-09 (2): the grays' landing cheaper; the computer's search on a time budget
+
+`tools/tick_profile.py` read the right player's role from `role + 2` (it is `signed char[2]`:
+that is `halfway[0]`), so the right player's ticks were nearly all grouped as Falling; fixed.
+With that, the grays' landing (`Bounce`: each landed column squashed, drawn again each tick,
+and its splat) was the largest cost, and the computer's own ticks smaller than they seemed.
+
+* **Bounce** (`grays.c`, `draw_column.c`): the column's blobs drawn directly as tiles
+  (`DrawColumnBlob`: Bounce's rects are always within the column just cleared, so the general
+  path's tests always find the same); its cells walked by pointers; `blobTop / 100` kept as a
+  whole part and a remainder; `compressList` static.  The splats' chunks (`CleanSplat`,
+  `DrawSplat`) without `GetZapStyle` and a `CalcBlobRect` each, and `CleanSplat` nothing at all
+  when no sprite is on the board yet this tick (all it can clean).  Off-cell tiles four at once
+  (`s_frame_tiles`), and cleared areas with one bank switch (`video_clear`).  `draw_column.c` is
+  in bank 21: main memory had no room.
+  A Bounce call (level 10, seed 0x1a1b): median 526K to 192K, 90th percentile 1335K to 539K.
+* **The search's time budget** (`control.c` `s_think_tries`, `g_ai_tries`): on the Next, one
+  placement a tick, then more while the last one's time would still end it within half a tick
+  from the tick's start (`s_lines`: the raster's line and the frames the interrupt counts at
+  line 240, `g_mus_frames`, against those at the tick's start, `video_frame`'s
+  `g_vf_frames0`, `g_vf_line0`).  So the decision's tick depends on timing: the host build, and
+  `tools/screen_check.py` (which sets `g_ai_tries` to 3), keep the fixed 3 a tick.
+* **The clusters** (`s_clusters_of`): worked out once for a board, not each tick of a search
+  (the board is kept to compare: it does not change while the pair falls).  89K a search tick
+  saved, but when both players search at once (computer against computer).
+* **The new piece's tick** (`ChooseAIDestination`, 48 random numbers): the generator in Z80N
+  code (`random_asm.asm`: 0.9K a number, was ~2K), `control.c` calling it without the far
+  call's stub, the placements' bits set a byte at a time (sdcc shifts 32 bits a place at a
+  time).  A computer's new-piece tick 296K to 202K.
+
+Level 10, computer against computer, a player's part of a tick (median / 90% / most):
+
+| | before | now |
+|---|---|---|
+| Falling (the computer's search) | 65K / 337K / 795K | 70K / 197K / 389K |
+| DropGrays (Bounce) | 121K / 421K / 724K | 74K-139K / 330K-429K / 494K-719K (*) |
+| WaitRetrieval (the new piece) | 297K | 202K |
+
+(*) The games differ from run to run now that the search's timing is the Next's.
+
+`tools/game_load.py`, levels 3, 10, 11: computer against computer 89.5%, 72.8%, 86.4% (were
+93.1%, 66.1%, 74.5%; level 3's game is another); the computer alone (`--human`) 96.1%, 92.4%,
+91.7% (were 94.8%, 87.8%, 84.1%).  The budget at three quarters of a tick was no better.
+
+* Checked: `tools/logic_check.sh` all the same; `tools/z80_check.sh` levels 10 (seed 1), 7
+  (seed 3), 3 (seed 2, monkey 1) the same (the generator's asm); the host's pictures the same
+  as the last commit's before this work (5 games, 8,000 frames); `$CC_CHECK_AI` levels 2, 5, 10,
+  12 no differences; `tools/screen_check.py` 0 at 60Hz and 50Hz (frames 1200, 2600, 3000,
+  3400); `tools/music_check.py` levels 5, 10 the same.
+
+Left: a Bounce tick is still up to ~0.5M with several tall columns (each blob ~5K: the loop
+and `DrawColumnBlob` in C; a column in asm would be ~5K in all); the shuffle's 48 random numbers
+(~80K) and `DetermineEmotion` (41K) in the new piece's tick.

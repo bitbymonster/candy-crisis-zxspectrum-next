@@ -45,6 +45,9 @@ with tempfile.TemporaryDirectory() as tmp:
     host, nxt = os.path.join(out, "host.bmp"), os.path.join(out, "next.png")
     script = os.path.join(tmp, "shot.jds")
     with open(script, "w") as f:
+        # (the computer's search a fixed number of placements a tick, as the host build's, not as
+        # many as there is time for: src/game/control.c g_ai_tries)
+        f.write('on execute @_GameInit once do\n  set mem[@_g_ai_tries] = 3\nend\n')
         f.write(f'on frame when FRAME == {a.frame} do\n  set mem[@_g_vf_hold] = 1\nend\n'
                 f'on frame once when FRAME >= {a.frame + 3} and mem[@_g_vf_shown] == 1 do\n'
                 f'  screenshot "{nxt}"\n'

@@ -35,6 +35,12 @@ int zapScoreR[2], zapScoreG[2], zapScoreB[2];
  * offset[] {-30, -50, -70, 0, -110, -130, -150} degrees, floor( 0.5 + position * cos( angle ) )
  * and the same with sin - in floating point; here they are its results, printed by the same
  * expressions) */
+/* (port: GetZapStyle's, here for DrawSplat too) */
+static const int chunkGraphic[] = { kSquish1, kSquish1, kSquish1, kSquish1, kSquish1, 
+							 kSquish2, kSquish2, kSquish2, kSquish2, kSquish2,
+							 kSquish3, kSquish3, kSquish3, kSquish3, kSquish3,
+							 kSquish4, kSquish4, kSquish4, kSquish4, kSquish4 };
+
 const signed char zapOffsetX[7][kZapFrames] = {
 	{ 0, 9, 17, 24, 30, 36, 42, 47, 52, 55, 59, 61, 62, 63, 63, 64, 64, 65, 65, 65 },
 	{ 0, 6, 13, 18, 22, 27, 31, 35, 39, 41, 44, 45, 46, 47, 47, 48, 48, 48, 48, 48 },
@@ -651,26 +657,35 @@ void DrawChunks( int player, int x, int y, int level, int style )
 
 void CleanSplat( int player, int x, int y, int level )
 {
-	int count, color, type;
-	MRect chunkRect;
+	int count;
+	MRect chunkRect, cellRect;
+
+	/* (port: what the chunks' rects would clean is the sprites drawn on the board so far this
+	 * tick (draw.c): if none, nothing - and their rects not worked out) */
+	if( !DrawSpriteCount( player ) )
+		return;
 
     SDLU_AcquireSurface( playerSpriteSurface[player] );
     
+    /* (port: the original's CalcBlobRect( x, y, &chunkRect ) and GetZapStyle( player,
+     * &chunkRect, &color, &type, count, level or level-1, 4 ) for each chunk; here the cell's
+     * rect once, and GetZapStyle's style 4 directly) */
+    CalcBlobRect( x, y, &cellRect );
     for( count=-2; count<=2; count++ )
     {
         if( count != 0 )
         {
             if( level > 0 )
             {
-                CalcBlobRect( x, y, &chunkRect );
-                GetZapStyle( player, &chunkRect, &color, &type, count, level-1, 4 );
+                chunkRect = cellRect;
+                OffsetMRect( &chunkRect, zapOffsetX[count+3][level-1], zapOffsetY[count+3][level-1] );
                 CleanSpriteArea( player, &chunkRect );
             }
             
             if( level < kZapFrames )
             {
-                CalcBlobRect( x, y, &chunkRect );
-                GetZapStyle( player, &chunkRect, &color, &type, count, level, 4 );
+                chunkRect = cellRect;
+                OffsetMRect( &chunkRect, zapOffsetX[count+3][level], zapOffsetY[count+3][level] );
                 CleanSpriteArea( player, &chunkRect );
             }
         }
@@ -681,18 +696,25 @@ void CleanSplat( int player, int x, int y, int level )
 
 void DrawSplat( int player, int x, int y, int level )
 {
-	int count, color = kGray, type;
-	MRect chunkRect;
+	int count;
+	MRect chunkRect, cellRect;
 	
     SDLU_AcquireSurface( playerSpriteSurface[player] );
     
-    for( count=-2; count<=2; count++ )
+    /* (port: the original's CalcBlobRect( x, y, &chunkRect ) and GetZapStyle( player,
+     * &chunkRect, &color, &type, count, level, 4 ) for each chunk; here the cell's rect once, and
+     * GetZapStyle's style 4 directly) */
+    if( level < kZapFrames )
     {
-        if( level < kZapFrames && count != 0 )
+        CalcBlobRect( x, y, &cellRect );
+        for( count=-2; count<=2; count++ )
         {
-            CalcBlobRect( x, y, &chunkRect );
-            GetZapStyle( player, &chunkRect, &color, &type, count, level, 4 );
-            SurfaceDrawAlpha( &chunkRect, kGray, kLight, type );
+            if( count != 0 )
+            {
+                chunkRect = cellRect;
+                OffsetMRect( &chunkRect, zapOffsetX[count+3][level], zapOffsetY[count+3][level] );
+                SurfaceDrawAlpha( &chunkRect, kGray, kLight, chunkGraphic[level] );
+            }
         }
     }
     
@@ -709,11 +731,6 @@ void GetZapStyle( int player, MRect *myRect, int *color, int *type, int which, i
 {
 	/* (port: the tables static, here and below: sdcc copies a local table onto the stack at
 	 * each call, and this is called for each chunk) */
-	static const int chunkGraphic[] = { kSquish1, kSquish1, kSquish1, kSquish1, kSquish1, 
-								 kSquish2, kSquish2, kSquish2, kSquish2, kSquish2,
-								 kSquish3, kSquish3, kSquish3, kSquish3, kSquish3,
-								 kSquish4, kSquish4, kSquish4, kSquish4, kSquish4 };
-	
 	(void) color; // later
 	*type = chunkGraphic[level];
 	

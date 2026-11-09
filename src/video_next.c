@@ -122,6 +122,21 @@ void video_tile4(uint8_t col, uint8_t row, uint16_t first, uint8_t pal)
     ZXN_NEXTREGA(0x52, CODE_MID_PAGE);
 }
 
+void video_clear(uint8_t col, uint8_t row, uint8_t cols, uint8_t rows)
+{
+    uint8_t *e = (uint8_t *)TILEMAP_ADDR + (row * TILEMAP_COLS + col) * 2;
+    /* (bank 5 in once, as video_tile4) */
+    ZXN_NEXTREG(0x52, 10);
+    for (; rows; rows--, e += TILEMAP_COLS * 2) {
+        uint8_t *f = e;
+        for (uint8_t c = cols; c; c--) {
+            *f++ = (uint8_t)TILE_BLANK;
+            *f++ = (uint8_t)(TILE_BLANK >> 8);
+        }
+    }
+    ZXN_NEXTREGA(0x52, CODE_MID_PAGE);
+}
+
 /* The game's clock (music.h): tenths of a tick due, from the half frames counted */
 static uint8_t s_halves, s_due;
 /* (for measuring, tools/game_load.py) ticks begun late (due already when the last ended), the
@@ -131,6 +146,20 @@ uint8_t g_vf_most;
 /* (for tools/screen_check.py, which sets g_vf_hold) the game held between two ticks, and the last
  * one's sprites up (g_vf_shown): the screen shows it, whole */
 volatile uint8_t g_vf_hold, g_vf_shown;
+
+uint8_t g_vf_frames0;
+uint16_t g_vf_line0;
+
+/* (video.h) the tick's start, now: again if the frame or the line's high bit changed meanwhile */
+static void s_tick_start(void)
+{
+    uint8_t hi;
+    do {
+        g_vf_frames0 = g_mus_frames;
+        hi = ZXN_READ_REG(0x1e);
+        g_vf_line0 = (uint16_t)(hi & 1) << 8 | ZXN_READ_REG(0x1f);
+    } while (g_vf_frames0 != g_mus_frames || hi != ZXN_READ_REG(0x1e));
+}
 
 int video_frame(void)
 {
@@ -148,6 +177,7 @@ int video_frame(void)
         while (ZXN_READ_REG(0x1f) != 240)
             ;
         s_sprites();
+        s_tick_start();
         return 0;
     }
     /* With the music, its interrupt puts up the sprites, and the game's next tick is due
@@ -168,6 +198,7 @@ int video_frame(void)
         if (s_due >= 10) {
             g_vf_late += first;
             s_due -= 10;
+            s_tick_start();
             return 0;
         }
     }

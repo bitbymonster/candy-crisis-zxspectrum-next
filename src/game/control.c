@@ -14,6 +14,11 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdint.h>
+#ifdef __SDCC
+/* (port: RandomBefore without its far call's stub: random_asm.asm's, in this bank) */
+int port_random_before( int what ) __z88dk_fastcall;
+#define RandomBefore( n ) port_random_before( n )
+#endif
 
 int destinationX[2], destinationR[2];
 signed char tempGrid[kGridAcross][kGridDown];
@@ -60,13 +65,23 @@ static int32_t s_score( void );
 /* (port: the search spread over ticks.  The original tries every placement when a piece comes,
  * which on the Next with the music takes many frames, and the game stops meanwhile.  Here
  * ChooseAIDestination draws its random numbers - the shuffle, and the final pick's, which no
- * test draws before - and AIControl then tries AI_TRIES_A_TICK placements a tick until all are
- * done, picks as the original does, and starts moving a tick later.  So the same destination,
+ * test draws before - and AIControl then tries placements a tick until all are done (g_ai_tries
+ * a tick; or if that is 0, as on the Next, as many as there is time for: s_think_tries), picks as
+ * the original does, and starts moving a tick later.  So the same destination,
  * later by the ticks it took, and the random numbers in the same order (but AIControl's own,
  * which come later too).  The checks against the original (tools/logic_check.sh, z80_check.sh)
  * build with PORT_AI_EXACT: the whole search at once, as the original.) */
 #ifndef PORT_AI_EXACT
 #define AI_TRIES_A_TICK 3
+/* (port) placements tried a tick; 0: as many as fit in the tick's time (the Next's: tests that
+ * compare it with the host build, tools/screen_check.py, set AI_TRIES_A_TICK) */
+#ifdef __Z88DK_ZXNEXT__
+uint8_t g_ai_tries;
+#include "music_play.h"
+#include "video.h"
+#else
+uint8_t g_ai_tries = AI_TRIES_A_TICK;
+#endif
 typedef struct
 {
 	uint32_t tries;       /* placement i = testX * 4 + testR: to try */
@@ -79,6 +94,7 @@ typedef struct
 	signed char a, b;     /* the pair's colours then (a magic pair's change as it falls) */
 } Think;
 static Think s_think[2];
+static void s_clusters_of( int player );
 static void s_think_tries( Think *t, int player, uint8_t n );
 static void s_think_end( Think *t, int player );
 #if !defined( __Z88DK_ZXNEXT__ ) && !defined( __SDCC )
@@ -274,8 +290,8 @@ void AIControl( int player )
 	if( s_think[player].on ) /* (port: the search, spread) */
 	{
 		AI_ON( );
-		s_clusters( grid[player] );
-		s_think_tries( &s_think[player], player, AI_TRIES_A_TICK );
+		s_clusters_of( player );
+		s_think_tries( &s_think[player], player, g_ai_tries );
 		s_clusters_ready = 0;
 		AI_OFF( );
 		if( s_think[player].next == kGridAcross * 4 )
@@ -449,11 +465,13 @@ void ChooseAIDestination( int player )
 	{
 		/* (port: the search spread over ticks, from AIControl) */
 		Think *t = &s_think[player];
+		/* (placement i's bit set a byte at a time: sdcc shifts 32 bits a place at a time) */
+		uint8_t *bits = (uint8_t *)&t->tries, i = 0;
 		t->tries = 0;
 		for( testX = 0; testX < kGridAcross; testX++ )
-			for( testR = 0; testR < 4; testR++ )
+			for( testR = 0; testR < 4; testR++, i++ )
 				if( shouldTry[testX][testR] )
-					t->tries |= (uint32_t)1 << (testX * 4 + testR);
+					bits[i >> 3] |= (uint8_t)( 1 << ( i & 7 ) );
 		t->ties = 0;
 		t->best = bestValue;
 		t->next = 0;
@@ -468,7 +486,7 @@ void ChooseAIDestination( int player )
 		if( s_check_ai )
 		{
 			Think whole = *t;
-			s_clusters( grid[player] );
+			s_clusters_of( player );
 			s_think_tries( &whole, player, 255 );
 			s_clusters_ready = 0;
 			s_think_end( &whole, player );
@@ -516,21 +534,106 @@ void ChooseAIDestination( int player )
 }
 
 #ifndef PORT_AI_EXACT
+/* (port: s_clusters for player's board, unless they are of that board already: it does not
+ * change while the pair falls, and the search takes some ticks) */
+static signed char s_clustered[kGridAcross][kGridDown];
+static uint8_t s_clustered_for; /* (the player + 1; 0: none) */
+static void s_clusters_of( int player )
+{
+	if( s_clustered_for == player + 1 && !memcmp( s_clustered, grid[player], sizeof( s_clustered ) ) )
+	{
+		s_clusters_ready = 1;
+		return;
+	}
+	s_clusters( grid[player] );
+	memcpy( s_clustered, grid[player], sizeof( s_clustered ) );
+	s_clustered_for = (uint8_t)( player + 1 );
+}
+
+#ifdef __Z88DK_ZXNEXT__
+/* A raster line's distance on from line 240 (where the interrupt counts the frames) */
+static int16_t s_from_240( uint16_t line )
+{
+	return line >= 240 ? (int16_t)( line - 240 ) : (int16_t)( line + g_mus_lines - 240 );
+}
+
+/* The raster's lines since the tick began (video.h g_vf_frames0, g_vf_line0): the frames the
+ * interrupt has counted since, and the line now.  Read again if either changed meanwhile, and
+ * just at line 240, where the frame may not be counted yet */
+static int16_t s_lines( void )
+{
+	uint8_t f, hi, d;
+	uint16_t line;
+	int16_t v;
+	for( ;; )
+	{
+		f = g_mus_frames;
+		hi = ZXN_READ_REG( 0x1e );
+		line = (uint16_t)( hi & 1 ) << 8 | ZXN_READ_REG( 0x1f );
+		if( f != g_mus_frames || hi != ZXN_READ_REG( 0x1e ) )
+			continue;
+		v = s_from_240( line );
+		if( v >= 4 || !g_mus_running )
+			break;
+	}
+	d = (uint8_t)( f - g_vf_frames0 );
+	if( d > 100 )
+		d = 100;
+	v += (int16_t)d * (int16_t)g_mus_lines - s_from_240( g_vf_line0 );
+	if( v < 0 )
+		v += g_mus_lines; /* (not running: no frames counted) */
+	return v;
+}
+#endif
+
 /* (port: up to n of t's placements tried, from t->next, as ChooseAIDestination's loop; the
- * board's clusters worked out, and the search's pages mapped) */
+ * board's clusters worked out, and the search's pages mapped.  On the Next, n 0: one, then
+ * another while the last one's time would still end it within AI_TIME_PART of a tick from the
+ * tick's start - the time the rest of the tick and the music's interrupt are left) */
+#define AI_TIME_PART( lines ) ( (lines) / 2 )
 static void s_think_tries( Think *t, int player, uint8_t n )
 {
 	uint8_t i;
 	int32_t value;
 	signed char a = colorA[player], b = colorB[player];
+#ifdef __Z88DK_ZXNEXT__
+	uint8_t timed = !n;
+	int16_t t0 = 0, t1, last = -1, deadline = 0;
+	if( timed )
+	{
+		n = 1; /* (not counted down) */
+		/* (a tick, a 60th of a second, in lines: a frame's at 60Hz, five sixths of one at 50) */
+		deadline = AI_TIME_PART( g_mus_hz60 ? (int16_t)g_mus_lines : (int16_t)g_mus_lines * 5 / 6 );
+		t0 = s_lines( );
+	}
+#else
+	if( !n )
+		n = 1;
+#endif
 	colorA[player] = t->a; /* (the colours when the search began, for TestAIDestination) */
 	colorB[player] = t->b;
 	for( i = t->next; i < kGridAcross * 4 && n; i++ )
 	{
 		if( !( t->tries & ( (uint32_t)1 << i ) ) )
 			continue;
+#ifdef __Z88DK_ZXNEXT__
+		if( timed )
+		{
+			if( last >= 0 && t0 + last > deadline )
+				break;
+		}
+		else
+#endif
 		n--;
 		value = TestAIDestination( player, i >> 2, i & 3 );
+#ifdef __Z88DK_ZXNEXT__
+		if( timed )
+		{
+			t1 = s_lines( );
+			last = t1 - t0;
+			t0 = t1;
+		}
+#endif
 		if( value > t->best )
 		{
 			t->best = value;

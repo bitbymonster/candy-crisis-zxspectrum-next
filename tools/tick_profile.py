@@ -122,7 +122,7 @@ def main():
             for tag, sym in marks:
                 if sym not in syms:
                     sys.exit(f"no {sym} in the map")
-                extra = ' ${mem[@_role]} ${mem[@_role+2]}' if tag == "G" else ""
+                extra = ' ${mem[@_role]} ${mem[@_role+1]}' if tag == "G" else ""
                 f.write(f"on execute @{sym} when FRAME >= {LOAD} and FRAME < {end}{guard(sym, syms)} do\n"
                         f'  log "M {tag}{extra}"\nend\n')
             for tag, addr, sect in rets:

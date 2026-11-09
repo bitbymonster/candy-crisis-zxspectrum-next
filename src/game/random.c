@@ -8,7 +8,14 @@ uint32_t randomSeed[2], pieceCount[2], grenadeTimer[2]; /* (port: 32 bits, as th
 int pieceMap[kBlobTypes], numPieces;
 
 
-static uint32_t internalRandomSeed = 1; /* (port: 32 bits) */
+/* (port: 32 bits; and not static on the Next, where random_asm.asm reads it) */
+#ifdef __SDCC
+uint32_t internalRandomSeed = 1;
+int port_random( void );
+int port_random_before( int what ) __z88dk_fastcall;
+#else
+static uint32_t internalRandomSeed = 1;
+#endif
 
 uint32_t TraceRandomSeed( void ) /* (port: for the trace) */
 {
@@ -17,8 +24,12 @@ uint32_t TraceRandomSeed( void ) /* (port: for the trace) */
 
 static int internalRandom() // uses a generic rand() algorithm
 {
+#ifdef __SDCC
+	return port_random( ); /* (port: the same in Z80N code, random_asm.asm: sdcc's is slow) */
+#else
 	internalRandomSeed = internalRandomSeed * 1103515245 + 12345;
 	return ((internalRandomSeed >> 16) & 0x7FFF);
+#endif
 }
 
 
@@ -107,6 +118,10 @@ int RandomBefore( int what )
 {	
 	/* (port: the original's RandomRange( 0.0, what-1 ) - internalRandom() / 32768.0 * what,
 	 * rounded down - in whole numbers: the same for every what) */
+#ifdef __SDCC
+	return port_random_before( what ); /* (the same: random_asm.asm) */
+#else
 	return (int)(((uint32_t)internalRandom() * (uint32_t)what) >> 15);
+#endif
 }
 

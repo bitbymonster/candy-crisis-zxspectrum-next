@@ -24,7 +24,7 @@ assets = custom_target('assets',
   build_by_default : true,
 )
 
-common = ['main', 'draw'] # src/NAME.c, in both builds
+common = ['main', 'draw', 'draw_column'] # src/NAME.c, in both builds
 # The game's code (src/game: the original's, notes/progress.md), in both builds; draw_stub.c is
 # the trace checks' display (tools/logic_check.sh), not the game's
 game = ['MTypes', 'control', 'game', 'gameticks', 'graphics', 'graymonitor', 'grays', 'hiscore',
@@ -74,6 +74,7 @@ if zcc.found()
     'control' : 'BANK_22', 'tweak' : 'BANK_22', 'random' : 'BANK_22', 'score' : 'BANK_22',
     'level' : 'BANK_23', 'victory' : 'BANK_23', 'hiscore' : 'BANK_23',
     'video_load_next' : 'BANK_23', 'music_far' : 'BANK_23', 'sound_next' : 'BANK_21',
+    'draw_column' : 'BANK_21',
   }
   next_platform = ['video_next', 'video_load_next', 'pack_next', 'input_next', 'music_next', 'music_far',
                    'sound_next'] # (in src/)
@@ -145,7 +146,7 @@ if zcc.found()
   endforeach
   next_asm = files('src/unlzsa2.asm', 'src/draw_asm.asm', 'src/game/control_asm.asm', 'src/far_call.asm',
                    'src/music_isr.asm', 'src/s3m/mix.asm', 'src/sfx_frame.asm', 'src/game/zap_asm.asm',
-                   'src/game/bcd_asm.asm', 'src/game/players_asm.asm')
+                   'src/game/bcd_asm.asm', 'src/game/players_asm.asm', 'src/game/random_asm.asm')
 
   next_link = [
     'env', 'ZCCCFG=' + z88dk_path / 'lib/config',
