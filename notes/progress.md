@@ -491,3 +491,28 @@ computer, seed 0x1a1b, level 10, 30 seconds.
   of a drop) 134K to 120K.
 * Checked: `tools/logic_check.sh` all the same; `tools/z80_check.sh` (level 10, seeds 1 and 2)
   the same; the host's pictures the same as before these changes (4 games, 4,000 frames).
+
+## 2026-11-09: The effects made cheaper: where it stands
+
+Level 10, computer against computer, seed 0x1a1b (`tools/tick_profile.py`), a player's part of a
+tick (median / 90th percentile), before this work and now:
+
+| | before | now |
+|---|---|---|
+| Zap (the groups found) | 718K / 850K | 182K / 233K |
+| Kill (a pop's tick) | 279K / 437K | 146K / 195K |
+| DropBlobs | 84K / 178K | 43K / 109K |
+| a score redraw | 141K | 27K |
+
+`tools/game_load.py` (same seed): levels 3, 10, 11 at 93.1%, 66.1%, 74.5% (were 85.5%, 56.4%,
+66.7%); `--human` (the computer's side only) 94.8%, 87.8%, 84.1%.
+
+What is left, largest first:
+* The music: 74% of a frame on level 10's song (41% on level 5's).
+* The computer's turns ("Falling" in the computer's own part: 90th percentile 309K, most 1.4M):
+  its search's spread is 3 tries a tick, but some ticks still cost several frames.
+* A Kill tick: `KillBlobs` 115K, of which the dying blobs' redraws ~26K (6.2K each: sdcc's
+  call chain to write four tiles) and the chunks ~31K (7K each: `CalcBlobRect`, `GetZapStyle`,
+  `SurfaceDrawSprite`).  Both would go much further in asm, or with the chunks' offsets in a
+  table worked out when a level starts.
+* Zap: `SetupGrays` 57K, `CalculateGrays` 40K; `ResolveSuction` 120K once at a drop's end.
