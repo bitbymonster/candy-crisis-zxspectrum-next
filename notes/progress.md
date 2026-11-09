@@ -617,3 +617,18 @@ grays' ticks are few; what changed is how long they stall.
 
 Left: the splat's chunks (17K a column: `s_draw`'s C), the column's own costs in `Bounce`
 (`GetRowHeight`, the far call), `PlaceGrayRow` 42-61K when a column lands.
+
+## 2026-11-09 (4): the game stuck after 18 minutes
+
+A game stopped with both players in their jiggle (role kJiggleBlobs), a magic piece cycling.
+From the user's JNext snapshot (loaded headless, `--snapshot-mode force`; a script's `FRAME`
+then goes on from the session's, so it counted its own frames): the tick count 97,892, and
+`blobTime` 22 and 85: each player's piece had landed at ticks 65,558 and 65,621, where
+`blobTime = animTime = GameTickCount( )` went through `animTime`, an `unsigned int` (16 bits
+here, 32 in the original), and `JiggleBlobs`' `int frame = (GameTickCount( ) - blobTime) / 2`
+was then negative for ever.  `boredTime`, `hintTime`, `fadeCharTime`, `animTime`,
+`messageTime` (players.c) are now `MTicks`, as the other times were already.
+
+* `tools/tick_wrap.jds`: the tick count started at 65,040, the computer on both sides: the
+  build before stopped at the first piece past 65,536; now 37 pieces by frame 4000.
+* Checked: `tools/logic_check.sh` all the same; `tools/z80_check.sh` level 10 the same.

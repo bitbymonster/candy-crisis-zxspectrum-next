@@ -1,0 +1,21 @@
+; The game past 65535 ticks (18 minutes): the tick count set to 65040 at the start, the computer
+; on both sides from level 3; the pieces that come after 65536 counted, at frame 4000.  The
+; 16-bit time variables (players.c, fixed 2026-11-09) stopped the game at the first piece then.
+; jnext --headless --silent --load builddir60/cc_next.nex --map builddir60/cc_next.map
+;       --script tools/tick_wrap.jds   (logs "R pieces after 65536: N": some dozens)
+var pieces = 0
+on execute @_GameInit once do
+  set mem[@_g_start_level] = 3
+  set mem[@_g_autoplay] = 1
+end
+on execute @_InitGame once do
+  set mem[@_g_ticks] = 0x10
+  set mem[@_g_ticks+1] = 0xfe
+end
+on execute @_RetrieveBlobs when mem[@_g_ticks+2] >= 1 do
+  set pieces = pieces + 1
+end
+on frame when FRAME == 4000 do
+  log "R pieces after 65536: ${pieces}, ticks ${mem[@_g_ticks]} ${mem[@_g_ticks+1]} ${mem[@_g_ticks+2]}, roles ${mem[@_role]} ${mem[@_role+1]}"
+  exit 0
+end

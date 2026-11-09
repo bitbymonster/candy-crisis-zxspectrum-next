@@ -21,7 +21,11 @@ void PlaceGrenade( int player );
 void FadeCharred( int player );
 void RedrawBoardContents( int player );
 
-extern unsigned int  boredTime[2], hintTime[2], fadeCharTime[2], animTime[2], shadowDepth[2], messageTime;
+/* (port: the times MTicks, not unsigned int: 16 bits here, and the tick count passes 65535 after
+ * 18 minutes - animTime's then cut blobTime short, in blobTime = animTime = GameTickCount( ),
+ * and the jiggle never ended) */
+extern MTicks        boredTime[2], hintTime[2], fadeCharTime[2], animTime[2], messageTime;
+extern unsigned int  shadowDepth[2];
 extern MBoolean idling[2];
 extern int emotions[2];
 extern int glowColors[][3];

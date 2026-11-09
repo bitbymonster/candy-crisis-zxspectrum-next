@@ -23,7 +23,8 @@
 #include "score.h"
 #include "hiscore.h"
 
-unsigned int  boredTime[2], hintTime[2], fadeCharTime[2], animTime[2], shadowDepth[2], hintGlow, messageTime;
+MTicks        boredTime[2], hintTime[2], fadeCharTime[2], animTime[2], messageTime; /* (port: MTicks: players.h) */
+unsigned int  shadowDepth[2], hintGlow;
 int emotions[2];
 int glowColors[][3] = { { 0,  0,  0},
 						{_5TO8(13), _5TO8(26), _5TO8(31)},
