@@ -7,8 +7,10 @@
 #include <arch/zxn.h>
 #include <intrinsic.h>
 #include <stdbool.h>
+#include <z80.h>
 
 #include "next_mem.h"
+#include "sound_play.h"
 
 /* (music_isr.asm) */
 extern uint8_t g_mus_line2, g_mus_fast;
@@ -52,6 +54,16 @@ void music_halt(void)
     ZXN_NEXTREG(0x2c, 0x80);
     ZXN_NEXTREG(0x2d, 0x80);
     ZXN_NEXTREG(0x2e, 0x80);
+    /* the AY's sound effects silent meanwhile (sfx_engine.c: their registers all set again at
+     * the next frame) */
+    for (uint8_t c = 0xff; c >= 0xfd; c--) { /* (AY 0, 1, 2, heard both sides: sfx_engine.c s_select) */
+        z80_outp(0xfffd, c);
+        for (uint8_t r = 8; r < 11; r++) {
+            z80_outp(0xfffd, r);
+            z80_outp(0xbffd, 0);
+        }
+    }
+    g_sfx_reset = 1;
     g_mus_running = 0;
     s_halted = true;
 }

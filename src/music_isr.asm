@@ -5,7 +5,8 @@
 ; written while it plays the other: the first half (the frame's top) at line 240, from the ring's
 ; slot g_mus_r when it is even, the second at g_mus_line2, half a frame earlier, when odd.  Then:
 ;   * at line 240, the sprites the game has finished with go up (video_next.c video_sprites_isr),
-;     and the controls are sampled (input_next.c input_sample: a tap between slow ticks kept);
+;     the controls are sampled (input_next.c input_sample: a tap between slow ticks kept), and a
+;     frame of the AY's sound effects is due (sound_play.h: played with the mixing);
 ;   * the ring is mixed full again (music_engine.c mus_fill), with the music's pages mapped in
 ;     place of the game's (MMU0-3, and MMU6-7 for the samples), on a stack of its own in its data
 ;     page (MUS_STACK: the game's has little room), and the interrupts on, so that the next half's
@@ -18,6 +19,7 @@
         PUBLIC  _music_isr, _mus_install, _mus_call
         PUBLIC  _g_mus_r, _g_mus_w, _g_mus_halves, _g_mus_late, _g_mus_line2
         PUBLIC  _g_mus_half_bytes, _g_mus_src, _g_mus_off, _g_mus_fast
+        PUBLIC  _g_sfx_q, _g_sfx_head, _g_sfx_due, _g_sfx_pcm, _g_sfx_reset
         EXTERN  _mus_fill, _video_sprites_isr, _input_sample
 
 VOL_PAGE        equ 52          ; (next_mem.h)
@@ -97,9 +99,11 @@ isr_sent:
         ld      hl, _g_mus_halves
         inc     (hl)
 
-        ; at line 240, the sprites, and the controls sampled
+        ; at line 240, the sprites, the controls sampled, the sound effects' frame due
         bit     0, e
         jr      nz, isr_mix
+        ld      hl, _g_sfx_due
+        inc     (hl)
         call    _video_sprites_isr
         call    _input_sample
 isr_mix:
@@ -261,3 +265,11 @@ _g_mus_late:    defw 0
 _g_mus_half_bytes: defw 0               ; a half's program: 8 bytes a sample
 _g_mus_src:     defw 0
 _g_mus_off:     defw 0
+_g_sfx_q:       defs 16                 ; (sound_play.h: SFX_QUEUE x 2)
+_g_sfx_head:    defb 0
+_g_sfx_due:     defb 0
+_g_sfx_pcm:     defb 0
+
+        SECTION data_user
+
+_g_sfx_reset:   defb 1                  ; (the first frame sends every register: sound_play.h)

@@ -9,6 +9,7 @@
 #include "assets.h"
 #include "far.h"
 #include "io.h"
+#include "next_mem.h"
 #include "pack.h"
 #include "s3m.h"
 #include "s3m_load.h"
@@ -90,10 +91,32 @@ bool mus_load(void)
     ZXN_WRITE_MMU7(95);
     *b = 0xaa;
     ZXN_WRITE_MMU7(223);
-    g_far_top = (uint32_t)(*b == 0x55 ? L2_PAGE2 : 96) << 13;
+    g_far_top = (uint32_t)(*b == 0x55 ? SFX_PAGE : 96) << 13; /* (the samples' after: next_mem.h) */
     *b = was;
 
     s_base = s_songs[g_mus_which][0];
     s_size = s_songs[g_mus_which][1];
     return s3m_load("") == 0;
 }
+
+/* The sound effects (next_mem.h), once: the samples (the pack's SFX_PCM) into their pages
+ * (SFX_PAGE), the AY's tables (SFX_AY) after the ring (SFX_AY_ADDR, in SLOT_PAGE) */
+void mus_load_sfx(void)
+{
+    uint32_t lin = (uint32_t)SFX_PAGE << 13, n = SFX_PCM_SIZE;
+    pack_seek(ASSET_SFX_PCM);
+    while (n) {
+        uint16_t k = n > 0x2000 ? 0x2000 : (uint16_t)n;
+        pack_read(far_map7(lin), k);
+        lin += k;
+        n -= k;
+    }
+    pack_seek(ASSET_SFX_AY);
+    pack_read(far_map7(((uint32_t)SLOT_PAGE << 13) + (SFX_AY_ADDR - 0x2000)), SFX_AY_SIZE);
+}
+#if SFX_AY_SIZE > 0x4000 - SFX_AY_ADDR || SLOT_ADDR + RING * SLOT_SIZE > SFX_AY_ADDR
+#error "the AY's effects' tables are more than the ring's page holds"
+#endif
+#if SFX_PCM_SIZE > (L2_PAGE2 - SFX_PAGE) * 0x2000UL
+#error "the samples are more than their pages hold"
+#endif

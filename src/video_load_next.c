@@ -15,7 +15,10 @@
 
 void video_null_isr(void); /* (video_next.c) */
 
-static uint8_t s_pal[512]; /* a palette on its way from the pack */
+/* A palette (or the sprites' patterns) on their way from the pack: in the scratch pages, at their
+ * end (a screen's pieces, read to SCRATCH_ADDR, are under 9K), mapped by s_scratch (not in main
+ * memory: it has little room) */
+#define S_PAL ((uint8_t *)SCRATCH_ADDR + 0x3c00)
 static uint16_t s_len;
 static uint16_t s_src, s_dst;
 
@@ -29,6 +32,15 @@ static void s_bank5(void)
     s_mmu3 = ZXN_READ_REG(0x53);
     ZXN_NEXTREG(0x52, 10);
     ZXN_NEXTREG(0x53, 11);
+}
+
+/* The scratch pages there instead, the same way */
+static void s_scratch(void)
+{
+    s_mmu2 = ZXN_READ_REG(0x52);
+    s_mmu3 = ZXN_READ_REG(0x53);
+    ZXN_NEXTREGA(0x52, SCRATCH_PAGE);
+    ZXN_NEXTREGA(0x53, SCRATCH_PAGE + 1);
 }
 
 static void s_unbank5(void)
@@ -136,19 +148,18 @@ void video_init(void)
         z80_outp(0x57, 0);
         z80_outp(0x57, 0);
     }
-    memset(s_pal, 0, sizeof(s_pal));
-    s_palette(0x10, 0, s_pal, 256); /* (the first, in use) */
+    ZXN_NEXTREG(0x43, 0x10);        /* (the first, in use: black) */
+    ZXN_NEXTREG(0x40, 0);
+    for (uint16_t i = 0; i < 512; i++)
+        ZXN_NEXTREG(0x44, 0);
     z80_outp(0x123b, 0x02);        /* Layer 2 shown */
 }
 
 void video_load_screen(uint32_t asset)
 {
     pack_seek(asset);
-    pack_read(s_pal, 512);
-    s_mmu2 = ZXN_READ_REG(0x52);
-    s_mmu3 = ZXN_READ_REG(0x53);
-    ZXN_NEXTREGA(0x52, SCRATCH_PAGE);
-    ZXN_NEXTREGA(0x53, SCRATCH_PAGE + 1);
+    s_scratch();
+    pack_read(S_PAL, 512);
     uint8_t mmu1 = ZXN_READ_REG(0x51);
     for (uint8_t i = 0; i < 10; i++) {
         pack_read(&s_len, 2);
@@ -168,10 +179,10 @@ void video_load_screen(uint32_t asset)
         s_unpack();
         ZXN_NEXTREGA(0x51, mmu1);
     }
-    s_unbank5(); /* (MMU2-3 as they were) */
     /* its palette into Layer 2's palette not in use; then, below the picture, both shown (the
      * music is stopped while the pack is read: nothing can delay this) */
-    s_palette(s_l2 ? 0x10 : 0x50, 0, s_pal, 256);
+    s_palette(s_l2 ? 0x10 : 0x50, 0, S_PAL, 256);
+    s_unbank5(); /* (MMU2-3 as they were) */
     while (ZXN_READ_REG(0x1f) == 240)
         ;
     while (ZXN_READ_REG(0x1f) != 240 || (ZXN_READ_REG(0x1e) & 1))
@@ -204,15 +215,17 @@ void video_load_tiles(void)
     s_bank5();
     pack_read((void *)(TILE_PATTERNS + 32 * TILE_BLOB), TILES_SIZE);
     s_unbank5();
-    pack_read(s_pal, 512);
-    s_palette(0x30, 0, s_pal, 256); /* (the tilemap's first palette) */
-    s_palette(0x20, 0, s_pal, 256); /* (the sprites' first palette: the same) */
+    s_scratch();
+    pack_read(S_PAL, 512);
+    s_palette(0x30, 0, S_PAL, 256); /* (the tilemap's first palette) */
+    s_palette(0x20, 0, S_PAL, 256); /* (the sprites' first palette: the same) */
+    pack_read((void *)SCRATCH_ADDR, SPRITES_SIZE);
     z80_outp(0x303b, 0);           /* the sprite patterns, from the first */
-    for (uint16_t left = SPRITES_SIZE; left; ) {
-        uint16_t n = left > sizeof(s_pal) ? sizeof(s_pal) : left;
-        pack_read(s_pal, n);
-        for (uint16_t i = 0; i < n; i++)
-            z80_outp(0x5b, s_pal[i]);
-        left -= n;
-    }
+    const uint8_t *p = (const uint8_t *)SCRATCH_ADDR;
+    for (uint16_t i = 0; i < SPRITES_SIZE; i++)
+        z80_outp(0x5b, *p++);
+    s_unbank5();
 }
+#if SPRITES_SIZE > 0x3c00
+#error "the sprites' patterns are more than the scratch holds"
+#endif

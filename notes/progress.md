@@ -304,3 +304,56 @@ music.
   through the change, against level 1's last and level 2's first: frames 1431-1446 (the loading)
   all level 1's picture, frame 1447 on all level 2's, none between.  `tools/screen_check.py` 0
   pixels at 2 points at 60Hz and 1 at 50Hz.
+
+## 2026-11-09: Sound effects: AY for most, samples for victory and defeat
+
+* **The two samples**: kLoss and kVictory, which the original plays just after
+  `ChooseMusic(-1)`.  Converted to 8kHz (`tools/sfx_ay.py pcm`: low-passed, at the original's
+  gain 0.7) and kept in pages 207-213 (the songs' far memory now ends at 206), loaded once by
+  `music_init`.  The music's engine plays them through the DACs when there is no song
+  (`music_engine.c s_pcm_half`), so they cost less than a song does.
+* **The other 15, on the AY chips**: made automatically by `tools/sfx_ay.py` from the WAVs.
+  * For each 60th of a second it takes the loudness (the volume, about 3dB a step), the pitch
+    by autocorrelation (the shortest strong repeat, to avoid octave errors) and how noisy it is
+    (the noise generator and its period), in 3 bytes a frame.  `--preview DIR` renders them
+    beside the originals, for listening.  The user listened and found them "good enough to
+    start with".
+  * The tables (1.2K) go in the ring's page after its slots (4K free there).
+  * The player (`sfx_engine.c`, `sfx_frame.asm`, in page 48) runs at each line 240 with the
+    mixing.  The left player's effects go on AY 0 (heard left), the right's on AY 1 (right),
+    `PlayMono`'s on AY 2 (both): each chip mono, then panned by its selection.  The same effect
+    again on a chip restarts it, as in the original; otherwise it takes a free channel, or the
+    one furthest through.  `PlayStereoFrequency`'s pitch plays it faster and higher by 1 +
+    freq/16, as the original's `CMVoice_SetPitch` does.
+  * The game asks through a queue in main memory (`sound_play.h`; `sound_next.c`, in bank 21).
+    `music_halt` silences the chips while the pack is read.
+* **Its cost**:
+  * In C, the player took about 15,000 cycles a frame, a third of it with nothing playing: the
+    port writes are slow, and sdcc's code over nine voices was slower.  That cost the game 3-5
+    points of speed.
+  * Now the chip loop is asm (`sfx_frame.asm`, the periods scaled with `mul`), and only the
+    registers that change are written: 5,100 cycles a frame (median), about 1%.
+  * The game's speed against the last commit, with the same seed (`tools/game_load.py --seed`,
+    new: the seed is the raster line at the start, so any change to the loading changes the
+    game played): levels 3, 10 and 11 at 84.7%, 55.9% and 65.5%, against 85.5%, 56.4% and
+    66.7%.  The music was never late.
+* **Main memory**: there was 4 bytes over the stack's minimum, so `video_load_next.c`'s 512-byte
+  palette buffer moved to the scratch pages (sprite patterns read through there too).  The
+  stack now has 1,224 bytes.  Page 48 is at 7,487 of 8,192.
+* **Checked** (`tools/sfx_check.py`, new):
+  * The AY effects: computer against computer with the music silenced, JNext's sound recorded
+    and the queue logged at line 240, against a model of the player rendered through
+    `sfx_ay.py`'s AY.  Compared by each side's loudness a frame (rank correlation, as JNext's
+    volume curve is flatter than the model's).
+    * 60Hz, levels 3, 6, 8, 10 (20-60 seconds, 85-330 effects including squishes, whistles
+      and bounces): 0.984-0.997 each side.
+    * 50Hz, level 6: 0.971.
+    * Against the other side's effects: under 0.09.
+  * The samples: the round ended by a filled column; every byte of the sample, in order, in
+    all four DACs' writes, kLoss and kVictory, at 60Hz and 50Hz.
+  * `tools/music_check.py`: levels 1, 2, 3, 5, 10, 12 the same as s3mplay's host.  Level 6
+    differs, as it did before this change (the checker's alignment on that song's start, by
+    the look of it: to look at).
+  * `tools/screen_check.py`: 0 pixels on all three builds.
+* JNext's recording runs about 3% slow against its frame count at "60Hz" (a game frame is
+  1.032 60ths of the WAV; 1.0125 at 50Hz), and starts some seconds in.  The checker fits both.

@@ -17,7 +17,7 @@ it runs a tick each 60th of a second, at once if behind, and lets ticks go past 
 --human: the left player is left alone, the computer on the right only (as in a game against it,
 but that nobody plays: the left board fills and the round is lost, again and again).
 
-Usage: tools/game_load.py [--build builddir60] [--seconds 60] [-j 4] [--human] [LEVEL ...]
+Usage: tools/game_load.py [--build builddir60] [--seconds 60] [-j 4] [--human] [--seed N] [LEVEL ...]
   (default levels 1-12)"""
 import argparse
 import os
@@ -31,15 +31,17 @@ JNEXT = "/Applications/jnext.app/Contents/MacOS/jnext"
 LOAD = 3000  # (frames allowed for the .nex and the first song to load)
 
 
-def run(build, level, seconds, hz, tmp, auto=1):
+def run(build, level, seconds, hz, tmp, auto=1, seed=None):
     end = LOAD + seconds * hz
     script = os.path.join(tmp, f"level{level}.jds")
     w = lambda name, n: " ".join(f"${{mem[@{name}+{i}]}}" for i in range(n))  # noqa: E731
     state = (f'ticks {w("_g_ticks", 4)} late {w("_g_vf_late", 2)} lost {w("_g_vf_lost", 2)} '
              f'most ${{mem[@_g_vf_most]}} mlate {w("_g_mus_late", 2)} level ${{mem[@_level]}}')
     with open(script, "w") as f:
+        seeds = "" if seed is None else "".join(f"  set mem[@_g_port_seed+{i}] = {(seed >> 8 * i) & 0xff}\n"
+                                                for i in range(4))
         f.write(f"on execute @_GameInit once do\n  set mem[@_g_start_level] = {level}\n"
-                f"  set mem[@_g_autoplay] = {auto}\nend\n"
+                f"  set mem[@_g_autoplay] = {auto}\n{seeds}end\n"
                 f'on execute @_music_go once do\n  log "GO"\nend\n'
                 f'on frame when FRAME % {hz} == 0 do\n  log "S {state}"\nend\n'
                 f"on frame when FRAME == {end + 2} do\n  exit 0\nend\n")
@@ -75,10 +77,13 @@ def main():
     ap.add_argument("--hz", type=int, default=60)
     ap.add_argument("-j", type=int, default=4)
     ap.add_argument("--human", action="store_true", help="the left player left alone (no computer)")
+    ap.add_argument("--seed", type=lambda v: int(v, 0), default=0x1a1b,
+                    help="the game's seed (main.c g_port_seed: else the raster line at the start, which "
+                         "moves with any change to the loading, and the game with it); -1, as it falls")
     a = ap.parse_args()
     with tempfile.TemporaryDirectory() as tmp, ThreadPoolExecutor(a.j) as pool:
         jobs = [pool.submit(run, os.path.abspath(a.build), lv, a.seconds, a.hz, tmp,
-                            0 if a.human else 1) for lv in a.levels]
+                            0 if a.human else 1, None if a.seed < 0 else a.seed) for lv in a.levels]
         print(f"{'level':>5} {'speed':>6} {'late':>6} {'most':>5} {'lost':>5} {'mlate':>5} {'reached':>7}")
         for j in jobs:
             lv, r = j.result()

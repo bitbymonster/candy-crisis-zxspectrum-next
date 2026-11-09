@@ -83,6 +83,13 @@ code rather than writing new ones, and keep a note here of anything that differs
 * `--map builddir/X.map` lets a script use `@_symbol`; `on execute`, `log` with the `C:` cycle
   count for timing; `--dac-trace` for the sound.
 * Script files with `${...}` are best written with the Write tool, not a shell heredoc.
+* A script's conditions join with `and`, not `&&`.  `on execute @_f` is by logical address:
+  for code in a page mapped over another's (the music's, at 0x6000), add `and nextreg[0x53] ==
+  48`.
+* `--wav-record` works headless, but starts some seconds in, and runs about 3% slow against
+  `FRAME` (`tools/sfx_check.py` fits both).
+* The game's seed is the raster line at the start, so any change to the loading changes the
+  game played: compare speeds with `tools/game_load.py --seed` fixed (the default).
 
 ## z88dk / sdcc: from rainbowislands and s3mplay
 
@@ -128,6 +135,9 @@ wrappers in hot paths (each costs a frame set-up), and put hot loops in asm.
 * Compiling the music's files: `next_cc.sh --fast` (speed, as s3mplay) and `--bss=SECTION`
   (their globals in their page: sdcc's `--dataseg` moves only initialised ones).
 * The pack's reads stop the music (`pack_next.c`): the interrupt would map over the ROM.
+* The sound effects (`src/sound_play.h`): AY tables made by `tools/sfx_ay.py`, played by the
+  interrupt; kLoss and kVictory sampled, through the DACs.  `tools/sfx_check.py` after any change
+  to them (the AY's against a model of the player; `--pcm loss|victory` the samples' bytes).
 
 ## Next hardware notes
 

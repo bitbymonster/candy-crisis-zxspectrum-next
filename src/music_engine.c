@@ -7,9 +7,12 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "assets.h"
+#include "far.h"
 #include "mixer.h"
 #include "next_mem.h"
 #include "s3m.h"
+#include "sound_play.h"
 
 #define SLOT(k) ((uint8_t *)SLOT_ADDR + (uint16_t)(k)*SLOT_SIZE)
 #define DAC_B 0x2c
@@ -30,6 +33,11 @@ extern bool g_mus_song;   /* a song playing (else silence) */
 static uint8_t s_samples; /* a frame's */
 static uint8_t s_half;    /* a half's */
 static uint8_t s_silence;
+/* a sample playing (sound_play.h), in place of a song: its next byte and its end, in far memory */
+static uint32_t s_pcm, s_pcm_end;
+
+/* (sfx_engine.c) */
+void sfx_frame(void);
 
 /* The samples a frame: about 8kHz, every song (8040Hz at 60Hz, 8000Hz at 50Hz; tools/music_check.py
  * MUS_RATE).  s3mplay plays at 11kHz (9.6kHz with more than 12 channels playing), but in the game
@@ -44,6 +52,8 @@ static void s_set_rate(void)
 /* The loaded song from its start (or silence, if none: !g_mus_song) */
 void mus_start(void)
 {
+    s_pcm = s_pcm_end = 0;
+    g_sfx_pcm = 0;
     if (!g_mus_song) {
         s_set_rate();
         s_silence = 0x80;
@@ -104,20 +114,45 @@ static void s_slots_build(void)
     }
 }
 
-/* The ring mixed full (from the interrupt, and before it starts) */
+/* A half of silence, or of the sample playing, into slot k: the same to the three DACs */
+static void s_pcm_half(uint8_t k)
+{
+    static const uint32_t pcm[2][2] = SFX_PCM_TABLE; /* (offset, size) */
+    uint8_t n = g_sfx_pcm;
+    if (n) {
+        g_sfx_pcm = 0;
+        s_pcm = ((uint32_t)SFX_PAGE << 13) + pcm[n - 1][0];
+        s_pcm_end = s_pcm + pcm[n - 1][1];
+    }
+    ZXN_WRITE_MMU1(SLOT_PAGE);
+    uint8_t *p = SLOT(k) + 1;
+    uint8_t i = 0;
+    if (s_pcm < s_pcm_end) {
+        const uint8_t *src = far_map(s_pcm); /* (8K on from it: a half is less) */
+        uint8_t m = s_pcm_end - s_pcm < s_half ? (uint8_t)(s_pcm_end - s_pcm) : s_half;
+        s_pcm += m;
+        for (; i < m; i++, p += 8)
+            p[0] = p[2] = p[4] = *src++;
+    }
+    for (; i < s_half; i++, p += 8)
+        p[0] = p[2] = p[4] = s_silence;
+    ZXN_WRITE_MMU1(VOL_PAGE + 1);
+}
+
+/* The ring mixed full (from the interrupt, and before it starts); and the AY's sound effects'
+ * frames due played first (sound_play.h) */
 void mus_fill(void)
 {
+    while (g_sfx_due) {
+        g_sfx_due--;
+        sfx_frame();
+    }
     while ((int8_t)(g_mus_w - g_mus_r) < RING) {
         uint8_t k = g_mus_w & (RING - 1);
-        if (g_mus_song) {
+        if (g_mus_song)
             mix_half(SLOT(k) + 1, k);
-        } else {
-            ZXN_WRITE_MMU1(SLOT_PAGE);
-            uint8_t *p = SLOT(k) + 1;
-            for (uint8_t i = 0; i < s_half; i++, p += 8)
-                p[0] = p[2] = p[4] = s_silence;
-            ZXN_WRITE_MMU1(VOL_PAGE + 1);
-        }
+        else
+            s_pcm_half(k);
         g_mus_w++;
     }
 }

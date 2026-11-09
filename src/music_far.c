@@ -21,6 +21,7 @@ void music_go(void);
 /* (music_engine.c, music_load.c: in their pages) */
 void mus_start(void);
 bool mus_load(void);
+void mus_load_sfx(void);
 
 static int8_t s_loaded = -1; /* the song in far memory (ChooseMusic's number) */
 
@@ -40,6 +41,12 @@ void music_init(void)
      * first half, while the copper plays its top) */
     g_mus_line2 = (uint8_t)(240 - g_mus_lines / 2);
     ZXN_NEXTREGA(0x08, ZXN_READ_REG(0x08) | 0x08); /* the 8-bit DACs on */
+    /* The AY chips, for the sound effects (sound_play.h): the three on (turbosound), as AYs, each
+     * mono (its three channels together, then to the side its selection says) */
+    ZXN_NEXTREGA(0x06, (ZXN_READ_REG(0x06) & ~0x03) | 0x01);
+    ZXN_NEXTREGA(0x08, ZXN_READ_REG(0x08) | 0x02);
+    ZXN_NEXTREGA(0x09, ZXN_READ_REG(0x09) | 0xe0);
+    mus_call_c(MUS_LOAD_PAGE, mus_load_sfx); /* (the samples: next_mem.h SFX_PAGE) */
     IM2_TABLE[0] = (uint16_t)music_isr;            /* (source 0: the line interrupt) */
 }
 

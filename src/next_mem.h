@@ -38,8 +38,13 @@
  *                  or, while a song loads, MUS_LOAD_PAGE (page 49): the loader
  *   0xc000-0xffff  far memory (far_map): the samples, the patterns; the loader's by MMU7
  *
- *   pages 56-213   the song (far.h FAR_FIRST_PAGE; a 2MB Next: on a 1MB one, to page 95),
- *                  over the stub's page, which is free by then */
+ *   pages 56-206   the song (far.h FAR_FIRST_PAGE; a 2MB Next: on a 1MB one, to page 95),
+ *                  over the stub's page, which is free by then
+ *   pages 207-213  the sound effects played as samples (SFX_PAGE: kLoss then kVictory, the
+ *                  pack's SFX_PCM, loaded once by music_init), played by the music's engine in
+ *                  place of a song (music_engine.c mus_fill); the AY's effects' tables are
+ *                  in SLOT_PAGE after the ring (SFX_AY_ADDR, at MMU1: their player,
+ *                  sfx_engine.c, maps it) */
 #ifndef NEXT_MEM_H
 #define NEXT_MEM_H
 
@@ -76,5 +81,7 @@
 #define RING 4
 /* (s3m_load.c's scratch: SCRATCH_ADDR, as above, but in MUS_DATA_PAGE's post table) */
 #define SCRATCH_SIZE 0x0800
+#define SFX_PAGE 207
+#define SFX_AY_ADDR 0x3000 /* (the AY's effects' tables: in SLOT_PAGE after the ring, at MMU1) */
 
 #endif

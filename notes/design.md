@@ -194,8 +194,18 @@ blobs would also be harder to read, at 12 pixels on a television.
   * s3mplay's fixed cost is the first place to look for time: it is paid by every song.
 * **Speeding up** (`FastMusic`, ×1.3 when a board is nearly full) is a tempo factor in the
   replayer.
-* **Sound effects**: the 17 WAVs as one more channel (or two) in the same mixer, at a cost only
-  while one plays.
+* **Sound effects** (decided 2026-11-08, with the user): not in the mixer, which is the
+  game's largest cost already.
+  * The two the original plays with the music stopped (kLoss, kVictory, after
+    `ChooseMusic(-1)`) are its samples, at the music's 8kHz, through the DACs in the song's
+    place.
+  * The other 15 are AY effects, made automatically from the WAVs (`tools/sfx_ay.py`: each
+    frame's loudness, pitch and noisiness, one channel each).  Each player's go on a chip of
+    its own, heard on its side only (AY 0 left, AY 1 right); `PlayMono`'s on AY 2, both sides.
+    A chip's three channels play three at once, and its one noise generator isn't shared
+    between the players.
+  * To try (the user's idea): two or three tones an effect, for the bell-like ones (chime);
+    the tables have room (4K, 1.2K used).
 * **Memory**: s3mplay maps its volume tables at 0x0000-0x3fff while mixing, and has its own
   memory map (`src/next_mem.h` there).  The game's code must live around that: in
   0x4000-0xbfff and banks.  The biggest part of the integration.
@@ -233,16 +243,18 @@ blobs would also be harder to read, at 12 pixels on a television.
 
 | Where | The game | The music, in its line interrupt |
 |---|---|---|
-| 0x0000-0x3fff | game code, bank 20 (`players.c`, ...); the ROM there for each file read | the volume tables (pages 52-53); the ring's page (54) in their second half to write or send a half; the replayer's code (bank 25) for its ticks |
+| 0x0000-0x3fff | game code, bank 20 (`players.c`, ...); the ROM there for each file read | the volume tables (pages 52-53); the ring's page (54) in their second half to write or send a half, or for the AY effects' tables (after the ring); the replayer's code (bank 25) for its ticks |
 | 0x4000-0x7fff | game code, bank 21 (`zap.c`, ...); bank 5 there while the video writes the tilemap, and for the computer player's search | at 0x4000 its data (page 55: the post table, the accumulators, the song, its stack); at 0x6000 the mixer and engine (page 48), or the loader (page 49) |
 | 0x8000-0xbfff | main memory: the platform's code, the game's data, the stack, the IM 2 vectors, the music's interrupt | (as the game) |
 | 0xc000-0xffff | game code, switched: bank 22 (`control.c`, ...) or bank 23 (`level.c`, `music_far.c`, ...), each while its code runs (`src/far_call.asm`) | the samples and patterns (`far_map`) |
-| pages 56-213 | | the song (up to ~70 pages), over the loader's page once the game has started |
+| pages 56-206 | | the song (up to ~70 pages), over the loader's page once the game has started |
+| pages 207-213 | | the two sampled sound effects (kLoss, kVictory), loaded at the start |
 | pages 214-223 | Layer 2's second screen (over the loading screen): a level's screen is unpacked into the one not shown, then both it and its palette shown at once | |
 
 The interrupt saves the game's MMU0-3 and MMU6-7, maps its own, mixes, and maps the game's back,
-so the game's code can be anywhere.  Main memory has about 850 bytes for the stack; the game
-reaches 590 bytes deep, the interrupt adds ~30 (it mixes on its own stack, in its data page).
+so the game's code can be anywhere.  Main memory has about 1220 bytes for the stack (since a
+palette buffer moved to the scratch pages); the game reaches 590 bytes deep, the interrupt adds
+~30 (it mixes on its own stack, in its data page).
 
 Pictures and fonts compressed: 13 backdrops at 75K each raw.  Only the current level's
 backdrop and opponent need to be unpacked.
@@ -263,8 +275,9 @@ backdrop and opponent need to be unpacked.
 * **On the Next, JNext headless**: scripts, screenshots at given frames compared with
   reference pictures, `--esxdos-stub-root` to serve the settings file.  An autoplay build (the
   computer on both sides) for a regression picture, as rainbowislands' `tools/regress.sh`.
-* **The sound**: s3mplay's `next_test.sh` (every DAC byte against the host mixer) stays usable
-  on the game's build.
+* **The sound**: `tools/music_check.py`, the game's DAC writes against s3mplay's host mixer, byte
+  for byte.  `tools/sfx_check.py`: the AY effects as JNext plays them (recorded) against a model
+  of the player, and the two samples' bytes in the DAC writes.
 
 ## Milestones
 

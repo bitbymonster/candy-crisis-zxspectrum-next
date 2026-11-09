@@ -55,8 +55,9 @@ ninja -C builddir
 Makes `builddir/cc_next.nex` (the Next) and `builddir/candycrisis` (the host build, SDL3), and
 `builddir/pack.bin`, the data both read.  Converting the pictures takes about a minute.
 
-So far: a one-player game against the computer, with each level's music, from level 1
-(`notes/progress.md`).
+So far: a one-player game against the computer, with each level's music and the sound
+effects (on the Next only: on the AY chips, each player's on its own side, made from the
+original's samples by `tools/sfx_ay.py`), from level 1 (`notes/progress.md`).
 
 * Run the Next build in JNext: `/Applications/jnext.app/Contents/MacOS/jnext builddir/cc_next.nex`
 * Run the host build from `builddir` (it reads `pack.bin` there, or `$CC_PACK`).
@@ -64,8 +65,11 @@ So far: a one-player game against the computer, with each level's music, from le
 * `tools/screen_check.py` checks that both show exactly the same picture.
 * `tools/music_check.py LEVEL...` checks that the Next plays each level's song during the game
   exactly as s3mplay's host build mixes it; `tools/game_load.py` measures how the game keeps up
-  with the music.  Both want a build that sets the refresh rate (`meson setup builddir60
-  -Dforce_hz=60`, or 50), as JNext keeps the last one it ran at.
+  with the music; `tools/sfx_check.py` checks the sound effects.  They want a build that sets
+  the refresh rate (`meson setup builddir60 -Dforce_hz=60`, or 50), as JNext keeps the last one
+  it ran at.
+* `tools/sfx_ay.py --preview DIR` writes each effect's original and its AY version, for
+  listening.
 
 ### The .nex
 

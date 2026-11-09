@@ -16,10 +16,11 @@ if resources == ''
                           check : true).stdout().strip()
 endif
 assets = custom_target('assets',
-  output : ['pack.bin', 'assets.h', 'loading.scr'],
+  output : ['pack.bin', 'assets.h', 'loading.scr', 'sfx_data.h'],
   command : [python, meson.current_source_dir() / 'tools/build_assets.py',
              '-o', '@OUTDIR@', '--res', resources],
-  depend_files : files('tools/build_assets.py', 'tools/next_image.py', 'tools/mod2s3m.py'),
+  depend_files : files('tools/build_assets.py', 'tools/next_image.py', 'tools/mod2s3m.py',
+                       'tools/sfx_ay.py'),
   build_by_default : true,
 )
 
@@ -72,9 +73,10 @@ if zcc.found()
     'zap' : 'BANK_21', 'grays' : 'BANK_21', 'next' : 'BANK_21', 'opponent' : 'BANK_21',
     'control' : 'BANK_22', 'tweak' : 'BANK_22', 'random' : 'BANK_22', 'score' : 'BANK_22',
     'level' : 'BANK_23', 'victory' : 'BANK_23', 'hiscore' : 'BANK_23',
-    'video_load_next' : 'BANK_23', 'music_far' : 'BANK_23',
+    'video_load_next' : 'BANK_23', 'music_far' : 'BANK_23', 'sound_next' : 'BANK_21',
   }
-  next_platform = ['video_next', 'video_load_next', 'pack_next', 'input_next', 'music_next', 'music_far'] # (in src/)
+  next_platform = ['video_next', 'video_load_next', 'pack_next', 'input_next', 'music_next', 'music_far',
+                   'sound_next'] # (in src/)
   far_page = { 'BANK_22' : '44', 'BANK_23' : '46' }
   far_files = []
   foreach n, b : next_bank
@@ -110,6 +112,7 @@ if zcc.found()
   # but the loader
   music_files = {
     'src/s3m/mixer.c' : ['PAGE_48', true], 'src/music_engine.c' : ['PAGE_48', true],
+    'src/sfx_engine.c' : ['PAGE_48', true],
     'src/s3m/s3m.c' : ['BANK_25', true],
     'src/s3m/s3m_load.c' : ['PAGE_49', false], 'src/music_load.c' : ['PAGE_49', false],
   }
@@ -140,7 +143,7 @@ if zcc.found()
     )
   endforeach
   next_asm = files('src/unlzsa2.asm', 'src/draw_asm.asm', 'src/game/control_asm.asm', 'src/far_call.asm',
-                   'src/music_isr.asm', 'src/s3m/mix.asm')
+                   'src/music_isr.asm', 'src/s3m/mix.asm', 'src/sfx_frame.asm')
 
   next_link = [
     'env', 'ZCCCFG=' + z88dk_path / 'lib/config',

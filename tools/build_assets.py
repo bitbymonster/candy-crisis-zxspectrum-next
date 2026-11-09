@@ -6,6 +6,7 @@ Writes, into the output directory:
                and read from the open file at run time (src/pack.h); the host build reads it
                as a file
   assets.h     each asset's offset in the pack, and the screen layout (notes/design.md)
+  sfx_data.h   the sound effects for the AY (tools/sfx_ay.py), for src/sfx_engine.c
   loading.scr  the loading screen for the .nex's own loader (a 512-byte palette, then 320x256
                pixels by columns)
 
@@ -34,6 +35,7 @@ from PIL import Image
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import next_image  # noqa: E402
 import mod2s3m  # noqa: E402
+import sfx_ay  # noqa: E402
 
 LZSA_CANDIDATES = ["lzsa", os.path.expanduser("~/Developer/specnext/rockfall/dependencies/lzsa/lzsa")]
 
@@ -471,6 +473,27 @@ def main():
         songs.append(f"{{ ASSET_SONG_{n}, {len(data)}UL }}")
         add(f"SONG_{n}", data)
     defs += [f"#define SONGS {SONGS}", "#define SONG_TABLE { " + ", ".join(songs) + " }"]
+
+    # the sound effects: the AY's (one table a 60th of a second: src/sfx_engine.c), and the two
+    # played as samples, one after the other, as far memory has them (next_mem.h SFX_PAGE)
+    ay = sfx_ay.effects(a.res, 60)
+    data, start = bytearray(), []
+    for frames in ay:
+        start.append(len(data))
+        data += sfx_ay.encode(frames)
+    add("SFX_AY", data)
+    defs.append(f"#define SFX_AY_SIZE {len(data)}")
+    with open(os.path.join(a.out, "sfx_data.h"), "w") as f:
+        f.write("/* Made by tools/build_assets.py (tools/sfx_ay.py): the AY's sound effects (the pack's\n"
+                " * SFX_AY), soundfx.h's order: where each starts there, and its frames (a 60th of a\n"
+                " * second each, 3 bytes: sfx_ay.py encode) */\n"
+                f"#define SFX_COUNT {len(ay)}\n#define SFX_RATE 60\n"
+                "#define SFX_START { " + ", ".join(map(str, start)) + " }\n"
+                "#define SFX_LEN { " + ", ".join(str(len(f)) for f in ay) + " }\n")
+    pcm = [sfx_ay.pcm(k, a.res) for k in sorted(sfx_ay.SAMPLED)]
+    add("SFX_PCM", b"".join(pcm))
+    defs += [f"#define SFX_PCM_SIZE {sum(map(len, pcm))}UL",
+             f"#define SFX_PCM_TABLE {{ {{ 0UL, {len(pcm[0])}UL }}, {{ {len(pcm[0])}UL, {len(pcm[1])}UL }} }}"]
 
     lay = ["/* The screen layout (tools/build_assets.py, notes/design.md): x, y, w, h */",
            f"#define TILE_Y0 {TILE_Y0} /* tile row r at line 8r + TILE_Y0 */"]
