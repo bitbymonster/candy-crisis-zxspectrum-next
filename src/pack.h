@@ -19,4 +19,12 @@ void pack_seek(uint32_t offset);
  * (the ROM and DivMMC are in the bottom 16K meanwhile), and MMU2-7 are left as they are. */
 void pack_read(void *dst, uint16_t n);
 
+#ifdef __Z88DK_ZXNEXT__
+/* (pack_next.c) fn, which makes esxDOS calls (RST 8), called with the ROM in the bottom 16K and
+ * DivMMC's automapping on; MMU0-1 and NR 0x0A put back after, the interrupts left off.  The music
+ * is stopped first (video_frame starts it again).  fn, and the memory its calls use, must be in
+ * 0x4000-0xffff (config.c) */
+void pack_call(void (*fn)(void));
+#endif
+
 #endif

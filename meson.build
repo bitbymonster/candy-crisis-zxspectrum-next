@@ -24,7 +24,7 @@ assets = custom_target('assets',
   build_by_default : true,
 )
 
-common = ['main', 'draw', 'draw_column'] # src/NAME.c, in both builds
+common = ['main', 'draw', 'draw_column', 'input', 'keys', 'config'] # src/NAME.c, in both builds
 # The game's code (src/game: the original's, notes/progress.md), in both builds; draw_stub.c is
 # the trace checks' display (tools/logic_check.sh), not the game's
 game = ['MTypes', 'control', 'game', 'gameticks', 'graphics', 'graymonitor', 'grays', 'hiscore',
@@ -75,10 +75,11 @@ if zcc.found()
     'level' : 'BANK_23', 'victory' : 'BANK_23', 'hiscore' : 'BANK_23',
     'video_load_next' : 'BANK_23', 'music_far' : 'BANK_23', 'sound_next' : 'BANK_22',
     'draw_column' : 'BANK_23',
+    'keys' : 'BANK_18', 'config' : 'BANK_18', # (the front end's)
   }
   next_platform = ['video_next', 'video_load_next', 'pack_next', 'input_next', 'music_next', 'music_far',
                    'sound_next'] # (in src/)
-  far_page = { 'BANK_22' : '44', 'BANK_23' : '46' }
+  far_page = { 'BANK_18' : '36', 'BANK_22' : '44', 'BANK_23' : '46' }
   far_files = []
   foreach n, b : next_bank
     if b in far_page
@@ -93,7 +94,7 @@ if zcc.found()
     depend_files : files('src/game/control.c', 'src/game/tweak.c', 'src/game/random.c',
                          'src/game/score.c', 'src/game/level.c', 'src/game/victory.c',
                          'src/game/hiscore.c', 'src/video_load_next.c', 'src/music_far.c',
-                         'src/sound_next.c', 'src/draw_column.c'),
+                         'src/sound_next.c', 'src/draw_column.c', 'src/keys.c', 'src/config.c'),
   )
   next_objs = []
   foreach n : common + next_platform
@@ -105,6 +106,7 @@ if zcc.found()
       depend_files : next_cc_script,
       command : next_cc + ['-I' + meson.current_source_dir() / 'src/game'] +
                 (n in next_bank ? ['--codeseg=' + next_bank[n], '--constseg=' + next_bank[n]] : []) +
+                (next_bank.get(n, '') == 'BANK_18' ? ['--bss=BANK_18'] : []) + # (the front end's own)
                 (n in next_bank and next_bank[n] in far_page ? ['-DFAR_BANKED', '-DFAR_' + n] : []) +
                 (get_option('force_hz') != 0 ? ['-DCC_FORCE_HZ=' + get_option('force_hz').to_string()] : []),
     )
@@ -156,6 +158,7 @@ if zcc.found()
     zcc, '+zxn', '-startup=31', '-clib=sdcc_iy',
     '-I' + meson.current_source_dir() / 'src', '-I@OUTDIR@',
     '-pragma-define:CRT_ORG_CODE=0x8000',
+    '-pragma-define:CRT_ORG_BANK_18=0xc000', # the front end's (src/next_mem.h)
     '-pragma-define:CRT_ORG_BANK_20=0x0000',
     '-pragma-define:CRT_ORG_BANK_21=0x4000',
     '-pragma-define:CRT_ORG_BANK_22=0xc000',

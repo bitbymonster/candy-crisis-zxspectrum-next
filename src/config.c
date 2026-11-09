@@ -1,0 +1,224 @@
+/* The player's settings (config.h): the file read and written, and its text (from rainbowislands'
+ * config.c).  On the Next in the front end's bank (far.h), its globals too (meson.build: --bss). */
+#include "far.h" /* (first: the switchable banks) */
+#include "config.h"
+
+#include <string.h>
+
+#include "keys.h"
+
+#ifdef __Z88DK_ZXNEXT__
+#include "pack.h"
+#else
+#include <stdio.h>
+#endif
+
+/* The file's text, read and then written (on the Next above 0x4000, as the calls need: in this
+ * bank) */
+#define NEW_TEXT KEYS_TEXT
+static char s_text[CONFIG_MAX + 1 + NEW_TEXT];
+
+#ifdef __Z88DK_ZXNEXT__
+/* ---- NextZXOS's esxDOS API: RST 8 and a call number, made through pack_call (the ROM in) ---- */
+#define MODE_READ 0x01      /* (an existing file) */
+#define MODE_WRITE_NEW 0x0e /* write, the file created or emptied */
+
+static const char *s_name;
+static void *s_buf;
+static uint16_t s_len, s_done;
+static uint8_t s_mode, s_handle, s_op;
+
+/* F_OPEN; then, if opened, F_READ or F_WRITE (s_op) of s_len bytes at s_buf (s_done: the bytes
+ * done, 0 on an error), and F_CLOSE */
+static void s_file(void) __naked
+{
+    __asm
+        push ix
+        ld hl, 0
+        ld (_s_done), hl
+        ld ix, (_s_name)
+        ld a, (_s_mode)
+        ld b, a
+        ld a, 0x2a          ; the default drive
+        rst 8
+        .db 0x9a            ; F_OPEN
+        jr c, file_end
+        ld (_s_handle), a
+        ld a, (_s_op)
+        ld (file_op), a
+        ld a, (_s_handle)
+        ld ix, (_s_buf)
+        ld bc, (_s_len)
+        rst 8
+    file_op:
+        .db 0x9d            ; (F_READ or F_WRITE, written above)
+        jr c, file_close
+        ld (_s_done), bc
+    file_close:
+        ld a, (_s_handle)
+        rst 8
+        .db 0x9b            ; F_CLOSE
+    file_end:
+        pop ix
+        ret
+    __endasm;
+}
+
+static uint16_t s_call(uint8_t mode, uint8_t op, void *buf, uint16_t n)
+{
+    s_name = CONFIG_FILE;
+    s_mode = mode;
+    s_op = op;
+    s_buf = buf;
+    s_len = n;
+    pack_call(s_file);
+    return s_done;
+}
+#endif
+
+/* the file's text into buf (at most max bytes): its length, 0 if there is none */
+static uint16_t s_read(char *buf, uint16_t max)
+{
+#ifdef __Z88DK_ZXNEXT__
+    return s_call(MODE_READ, 0x9d, buf, max);
+#else
+    FILE *f = fopen(CONFIG_FILE, "rb");
+    if (!f)
+        return 0;
+    uint16_t n = (uint16_t)fread(buf, 1, max, f);
+    fclose(f);
+    return n;
+#endif
+}
+
+/* n bytes of text as the whole file: 1 if written */
+static uint8_t s_write(const char *text, uint16_t n)
+{
+#ifdef __Z88DK_ZXNEXT__
+    return s_call(MODE_WRITE_NEW, 0x9e, (void *)text, n) == n;
+#else
+    FILE *f = fopen(CONFIG_FILE, "wb");
+    if (!f)
+        return 0;
+    uint8_t ok = fwrite(text, 1, n, f) == n;
+    return fclose(f) == 0 && ok;
+#endif
+}
+
+/* ---- the text ---- */
+
+static uint8_t s_space(char c) { return c == ' ' || c == '\t' || c == '\r'; }
+
+/* a key, case aside */
+static uint8_t s_is(const char *key, uint8_t len, const char *name)
+{
+    for (uint8_t i = 0; i < len; i++, name++) {
+        char c = key[i];
+        if (c >= 'A' && c <= 'Z')
+            c += 'a' - 'A';
+        if (c != *name)
+            return 0;
+    }
+    return !*name;
+}
+
+/* The line from p (to the end of the text or a newline): where the next starts, and its key
+ * and value if it has them (else klen 0) */
+static const char *s_line(const char *p, const char *end, const char **key, uint8_t *klen,
+                          const char **val, uint8_t *vlen)
+{
+    const char *line = p;
+    while (p < end && *p != '\n')
+        p++;
+    const char *eol = p;
+    if (p < end)
+        p++;
+    *klen = 0;
+    while (line < eol && s_space(*line))
+        line++;
+    if (line == eol || *line == ';' || *line == '#')
+        return p;
+    const char *eq = line;
+    while (eq < eol && *eq != '=')
+        eq++;
+    if (eq == eol || eq - line > 255 || eol - eq > 256)
+        return p;
+    const char *kend = eq, *v = eq + 1, *vend = eol;
+    while (kend > line && s_space(kend[-1]))
+        kend--;
+    while (v < vend && s_space(*v))
+        v++;
+    while (vend > v && s_space(vend[-1]))
+        vend--;
+    *key = line;
+    *klen = (uint8_t)(kend - line);
+    *val = v;
+    *vlen = (uint8_t)(vend - v);
+    return p;
+}
+
+/* the keys: those the menus write (config_save) */
+enum { K_KEYS, K_KEYS2, K_JOYSTICK, K_JOYSTICK2, K_COUNT };
+static const char *const s_keys[K_COUNT] = {"keys", "keys2", "joystick", "joystick2"};
+
+/* a line's key: K_*, else K_COUNT */
+static uint8_t s_key(const char *key, uint8_t klen)
+{
+    uint8_t k = 0;
+    while (k < K_COUNT && !s_is(key, klen, s_keys[k]))
+        k++;
+    return k;
+}
+
+static void s_setting(const char *key, uint8_t klen, const char *val, uint8_t vlen)
+{
+    uint8_t k = s_key(key, klen);
+    char c = vlen == 1 ? *val : 0; /* (a one-character value, else 0) */
+    switch (k) {
+    case K_KEYS:
+    case K_KEYS2:
+        keys_parse(k - K_KEYS, val, vlen);
+        break;
+    case K_JOYSTICK:
+    case K_JOYSTICK2:
+        if (c >= '0' && c <= '2')
+            g_joystick[k - K_JOYSTICK] = (uint8_t)(c - '0');
+        break;
+    }
+}
+
+void config_load(void)
+{
+    keys_init();
+    uint16_t n = s_read(s_text, CONFIG_MAX);
+    const char *p = s_text, *end = s_text + n, *key, *val;
+    uint8_t klen, vlen;
+    while (p < end) {
+        p = s_line(p, end, &key, &klen, &val, &vlen);
+        if (klen)
+            s_setting(key, klen, val, vlen);
+    }
+}
+
+uint8_t config_save(void)
+{
+    uint16_t n = s_read(s_text, CONFIG_MAX + 1);
+    if (n > CONFIG_MAX) /* (not all of it was read: it would be cut short) */
+        return 0;
+    /* every line but ours, then their new values */
+    char *o = s_text;
+    const char *p = s_text, *end = s_text + n, *key, *val;
+    uint8_t klen, vlen;
+    while (p < end) {
+        const char *line = p;
+        p = s_line(p, end, &key, &klen, &val, &vlen);
+        if (klen && s_key(key, klen) < K_COUNT)
+            continue;
+        while (line < p)
+            *o++ = *line++;
+    }
+    if (o > s_text && o[-1] != '\n')
+        *o++ = '\n';
+    o += keys_text(o);
+    return s_write(s_text, (uint16_t)(o - s_text));
+}

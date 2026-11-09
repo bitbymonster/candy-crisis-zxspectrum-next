@@ -13,6 +13,7 @@
 #include "pack.h"
 #include "video.h"
 #include "music_play.h"
+#include "config.h"
 
 #ifdef __Z88DK_ZXNEXT__
 #include <arch/zxn.h>
@@ -57,6 +58,7 @@ int main( void )
 	if( pack_init( ) )
 		return 1;
 	video_load_tiles( );
+	config_load( );
 #ifdef __Z88DK_ZXNEXT__
 	music_init( );
 	g_port_seed = ZXN_READ_REG( 0x1f ) * 257UL + 1; /* (the raster line, as things have taken) */

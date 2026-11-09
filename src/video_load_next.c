@@ -88,7 +88,7 @@ void video_init(void)
     ZXN_NEXTREGA(0x0a, ZXN_READ_REG(0x0a) & ~0x10);
     ZXN_NEXTREG(0x07, 0x03);                         /* 28MHz */
     ZXN_NEXTREGA(0x08, ZXN_READ_REG(0x08) | 0x40);   /* no memory contention */
-    ZXN_NEXTREG(0x68, 0x80);                         /* the ULA off */
+    ZXN_NEXTREG(0x68, 0x90);                         /* the ULA off; the extended keys on their own (keys.h) */
 
     /* Hardware IM 2, every vector at a do-nothing handler, the interrupts off for now */
     for (uint8_t i = 0; i < 16; i++)

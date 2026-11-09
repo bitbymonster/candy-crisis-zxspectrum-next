@@ -51,10 +51,10 @@ static void s_read(void) __naked
     __endasm;
 }
 
-/* One call, with the ROM in and DivMMC's automapping on; MMU0-1 and NR 0x0A put back after
+/* (pack.h) one call, with the ROM in and DivMMC's automapping on; MMU0-1 and NR 0x0A put back after
  * (the interrupts left off).  The music is stopped first (music.h: video_frame starts it again),
  * as its interrupt would map its pages over the ROM. */
-static void s_call(void (*fn)(void))
+void pack_call(void (*fn)(void))
 {
     music_halt();
     intrinsic_di();
@@ -83,12 +83,12 @@ int pack_init(void)
 void pack_seek(uint32_t offset)
 {
     s_offset = s_base + offset;
-    s_call(s_seek);
+    pack_call(s_seek);
 }
 
 void pack_read(void *dst, uint16_t n)
 {
     s_buf = dst;
     s_len = n;
-    s_call(s_read);
+    pack_call(s_read);
 }

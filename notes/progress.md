@@ -746,3 +746,28 @@ none below 0x40.
 * Checked: host screenshots after a bomb (level 10, seed 0x1a1b, the right player's at tick
   2869); `tools/screen_check.py` 0 there (ticks 2879, 2945; 50Hz 2921), the default game and
   level 10's chain scores; `tools/logic_check.sh` all the same.
+
+## 2026-11-09 (11): the controls redefinable, a settings file
+
+The start of the front end (a title menu next).  From rainbowislands' `keys.c` / `config.c`:
+
+* `keys.h`: each player's four controls (left, right, rotate, drop), up to two keys each, as
+  codes (the matrix's row * 8 + bit; 64+ NR 0xB0's, 72+ NR 0xB1's), and a joystick port (1 0x1F,
+  2 0x37, 0 none).  Defaults, the same in a game of one player or two: player 1 E, T, R, A and
+  joystick 1; player 2 the cursor keys and joystick 2.  `video_init` sets NR 0x68 bit 4: the
+  extended keys are read on their own (LEFT is no longer CAPS + 5, BREAK no longer CAPS + SPACE).
+* `input_next.c`: the matrix, NR 0xB0-0xB1 and both joystick ports read in Z80 code
+  (`input_sample`, from the music's interrupt each frame, ORed into what is seen; `input_read`
+  takes it); `input.c` (main memory, both builds) the controls from them into `hitKey`, both
+  players; `input_sdl.c` the PC's keys as the Next's.
+* `config.c`: `candy.ini` (`keys=`, `keys2=`, `joystick=`, `joystick2=`), read at the start;
+  `config_save` puts the settings in place of those there, keeping the other lines.  Its esxDOS
+  calls go through `pack_call` (`pack_next.c`'s, now public: the music halted, the ROM in).
+* The front end's code is in its own switchable bank, 18 (pages 36-37, at 0xc000 as 22 and 23),
+  its globals with it (`--bss`): `keys.c`, `config.c`, and the menus' controls (`input_menu`).
+  Main memory: 1,099 bytes for the stack (was 1,363).
+* Checked: JNext, the keys held by a script and `hitKey` logged: E is player 1's left by default,
+  the cursor LEFT player 2's (no CAPS or 5 with it), A the drop; with a `candy.ini` of
+  `keys=O,P,Q,A+SPACE` / `joystick=0` (`--esxdos-stub-root`) O is the left and E nothing.
+  `tools/screen_check.py` 0 (the default game; level 10 tick 1516).  (`config_save`: with the
+  controls menu.)
