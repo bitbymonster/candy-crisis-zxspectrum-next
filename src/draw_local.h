@@ -23,6 +23,8 @@ extern uint8_t draw_redrawing[2];
  * colours set (at a screen's loading) */
 extern uint8_t draw_zap_shown[2], draw_win_shown[2];
 uint8_t draw_text_sprites( uint8_t p, uint8_t n );
+/* The scorch over the charred blobs (draw_column.c): from sprite n on, the next free returned */
+uint8_t draw_scorch_sprites( uint8_t n );
 void draw_text_init( void );
 /* A blob's palette (draw.c) */
 uint8_t draw_blob_pal( int blob, int charred );

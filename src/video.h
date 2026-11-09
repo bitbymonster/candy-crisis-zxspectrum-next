@@ -54,6 +54,8 @@ void video_sprites_end(uint8_t n); /* (n given this frame) */
 /* The sprites' palette's entry index (a palette's 16 pens: 16 x the palette + the pen), the
  * colour r, g, b (0-255 each, to the Next's 3 bits a component) */
 void video_sprite_colour(uint8_t index, uint8_t r, uint8_t g, uint8_t b);
+/* n of the sprites' palette's entries from first, as the Next's NR 0x44 takes them (2 bytes) */
+void video_sprite_palette(uint8_t first, const uint8_t *src, uint16_t n);
 
 /* Wait for the next frame (and on the host, show it): 0 to go on, else the window was closed.
  * On the Next with the music playing, until the next game tick is due (a 60th of a second after

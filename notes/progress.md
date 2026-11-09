@@ -721,3 +721,28 @@ unless the pixel there is dark already.  The blobs' frames (the master row, ever
 grays' (found in the grays as shown: their colour by their alpha over GRAY_BEHIND).
 * Checked: the frames before and after (the blobs gain their pupils; the grays, which kept theirs,
   darker ones); a game's screenshot; `tools/screen_check.py` 0.
+
+## 2026-11-09 (10): the scorch, as sprites
+
+The original chars the blobs round a bomb's blast (`players.c` `PlaceGrenade`: a cross of
+`kChar11`..`kChar34`, each a piece of the blast) and draws each charred blob with a dark texture
+(the sheet's bomb-top row from column 6) put on through that piece's streaks (the bomb-bottom
+row) at the charring's strength, which fades a step every 135 ticks (`FadeCharred`).  The port
+had darkened the whole blob's palette while the strength was 0x60 or more.
+
+Now `build_assets.py` `scorch_asset` makes nine sprite patterns: each piece's streaks at two
+thirds' size, dithered (4x4 Bayer: sprites have no alpha), within the plain blob's shape, each
+pixel the blob's own shade pen.  `draw_column.c` `draw_scorch_sprites` puts one over each charred
+blob lying on its cell (not in a column bouncing, above a gap while dropping, dying, or on a
+board losing or winning), behind every other sprite, in the sprites' palette 7 + its colour.
+Those palettes (the tiles' are the charred colours, no longer used: the tiles are the blobs' own)
+are the colours taken towards the texture's (`SCORCH_BURN` 0.75 of it) in three steps by the
+strength (`SCORCH_PALS`, written by `video_sprite_palette` as the strongest shown changes),
+none below 0x40.
+
+* Room: `DrawGrayMonitor` moved to `draw_column.c` (bank 23): main memory 1,363 bytes for the
+  stack (was 786).  124 sprite patterns of 128; `video_load_tiles` sends them through the scratch
+  8K at a time (they are more than it holds).
+* Checked: host screenshots after a bomb (level 10, seed 0x1a1b, the right player's at tick
+  2869); `tools/screen_check.py` 0 there (ticks 2879, 2945; 50Hz 2921), the default game and
+  level 10's chain scores; `tools/logic_check.sh` all the same.

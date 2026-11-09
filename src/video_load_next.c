@@ -222,16 +222,16 @@ void video_load_tiles(void)
     pack_read(S_PAL, 512);
     s_palette(0x30, 0, S_PAL, 256); /* (the tilemap's first palette) */
     s_palette(0x20, 0, S_PAL, 256); /* (the sprites' first palette: the same) */
-    pack_read((void *)SCRATCH_ADDR, SPRITES_SIZE);
-    z80_outp(0x303b, 0);           /* the sprite patterns, from the first */
-    const uint8_t *p = (const uint8_t *)SCRATCH_ADDR;
-    for (uint16_t i = 0; i < SPRITES_SIZE; i++)
-        z80_outp(0x5b, *p++);
+    z80_outp(0x303b, 0);           /* the sprite patterns, from the first (through the scratch, */
+    for (uint16_t at = 0; at < SPRITES_SIZE; at += 0x2000) { /* 8K at a time) */
+        uint16_t k = SPRITES_SIZE - at < 0x2000 ? SPRITES_SIZE - at : 0x2000;
+        pack_read((void *)SCRATCH_ADDR, k);
+        const uint8_t *p = (const uint8_t *)SCRATCH_ADDR;
+        for (uint16_t i = 0; i < k; i++)
+            z80_outp(0x5b, *p++);
+    }
     s_unbank5();
 }
-#if SPRITES_SIZE > 0x3c00
-#error "the sprites' patterns are more than the scratch holds"
-#endif
 
 /* (video.h; in this bank, as main memory is full) */
 void video_sprite_colour(uint8_t index, uint8_t r, uint8_t g, uint8_t b)
@@ -242,5 +242,13 @@ void video_sprite_colour(uint8_t index, uint8_t r, uint8_t g, uint8_t b)
     ZXN_NEXTREGA(0x40, index);
     ZXN_NEXTREGA(0x44, (r & 0xe0) | ((g >> 3) & 0x1c) | (b >> 6));
     ZXN_NEXTREGA(0x44, (b >> 5) & 1);
+    ZXN_NEXTREGA(0x43, sel);
+}
+
+/* (video.h; in this bank, as main memory is full) */
+void video_sprite_palette(uint8_t first, const uint8_t *src, uint16_t n)
+{
+    uint8_t sel = ZXN_READ_REG(0x43);
+    s_palette(0x20, first, src, n);
     ZXN_NEXTREGA(0x43, sel);
 }

@@ -105,6 +105,11 @@ void video_load_tiles(void)
     pack_read(s_sprite_pat, SPRITES_SIZE);
 }
 
+void video_sprite_palette(uint8_t first, const uint8_t *src, uint16_t n)
+{
+    s_palette(s_spr_pal, NULL, first, src, n);
+}
+
 void video_sprite_colour(uint8_t index, uint8_t r, uint8_t g, uint8_t b)
 {
     /* (as the Next's: its 9 bits, as NR 0x44 takes them) */

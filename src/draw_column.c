@@ -7,11 +7,62 @@
 #include "graphics.h"
 #include "blitter.h"
 
+#include "players.h"
+#include "grays.h"
+
 #include "assets.h"
 #include "video.h"
 #include "draw_local.h"
 
 static const int16_t s_board_x[2] = { BOARD0_X, BOARD1_X };
+
+/* (draw.h) the gray monitor: here, in a bank, for main memory's room */
+void DrawGrayMonitor( int player, int unallocated )
+{
+	static const int16_t gray_x[2] = { GRAY0_X, GRAY1_X }, gray_y[2] = { GRAY0_Y, GRAY1_Y };
+	static const uint8_t small[] = { 0, kSmallGray1, kSmallGray2, kSmallGray3, kSmallGray4, kSmallGray5 };
+	uint8_t col = (uint8_t)( gray_x[player] / 8 ), row = (uint8_t)( ( gray_y[player] - TILE_Y0 ) / 8 ), c, i;
+	uint16_t first;
+	uint8_t pal;
+	for( c=0; c<12; c++ )
+	{
+		video_tile( col + c, row, TILE_BLANK, 0 );
+		video_tile( col + c, row + 1, TILE_BLANK, 0 );
+	}
+	/* (as the original: a crying blob for each 24, a gray for each 6, then a small gray, which
+	 * is two frames wide) */
+	for( c=0; c<12 && unallocated > 0; c+=2 )
+	{
+		if( unallocated >= 24 )
+		{
+			first = TILE_BLOB + kSobBlob * 4;
+			pal = kBlob4 - kFirstBlob;
+			unallocated -= 24;
+		}
+		else if( unallocated >= 6 )
+		{
+			first = TILE_GRAY + kGrayNoBlink * 4;
+			pal = PAL_GRAYS;
+			unallocated -= 6;
+		}
+		else
+		{
+			for( i=0; i<2 && c+i*2<12; i++ )
+			{
+				first = TILE_GRAY + ( small[unallocated] + i ) * 4;
+				video_tile( col + c + i*2, row, first, PAL_GRAYS );
+				video_tile( col + c + i*2 + 1, row, first + 1, PAL_GRAYS );
+				video_tile( col + c + i*2, row + 1, first + 2, PAL_GRAYS );
+				video_tile( col + c + i*2 + 1, row + 1, first + 3, PAL_GRAYS );
+			}
+			break;
+		}
+		video_tile( col + c, row, first, pal );
+		video_tile( col + c + 1, row, first + 1, pal );
+		video_tile( col + c, row + 1, first + 2, pal );
+		video_tile( col + c + 1, row + 1, first + 3, pal );
+	}
+}
 
 /* ---- the texts over the boards, as sprites (build_assets.py text_asset: the glyphs at two
  * thirds' size, in the sprites' palette PAL_TEXT; their positions the original's, in its pixels,
@@ -25,8 +76,11 @@ uint8_t draw_zap_shown[2], draw_win_shown[2];
 static int16_t s_text_x( uint8_t p, int16_t h ) { return s_board_x[p] + two_thirds( h ); }
 static int16_t s_text_y( int16_t v ) { return BOARD0_Y + two_thirds( v - kBlobVertSize ); }
 
+static uint8_t s_scorch_level; /* (draw_scorch_sprites: the palettes' step written, 0xff: none) */
+
 void draw_text_init( void )
 {
+	s_scorch_level = 0xff;
 	draw_zap_shown[0] = draw_zap_shown[1] = draw_win_shown[0] = draw_win_shown[1] = 0;
 	s_zap[0].alpha = s_zap[1].alpha = 0; /* (the colours written again at the next) */
 	video_sprite_colour( PAL_TEXT * 16 + PEN_BLACK, 0, 0, 0 );
@@ -121,6 +175,58 @@ uint8_t draw_text_sprites( uint8_t p, uint8_t n )
 		}
 		h += 6;
 		n = s_word( p, n, h, v, kind ? SPR_WIN_P : SPR_WIN_S, kind ? SPR_WIN_P_N : SPR_WIN_S_N );
+	}
+	return n;
+}
+
+/* ---- the scorch over the charred blobs (the original's gworld.c SurfaceDrawBlob: a texture
+ * put on the blob by a streak of the blast, kChar11..kChar34, at the charring's strength;
+ * build_assets.py scorch_asset): a sprite over each charred blob where it lies on its cell (not
+ * in a column bouncing, one dropping above a gap, a blob dying, a board losing or winning), in
+ * the sprites' palette 7 + its colour, whose shades are taken towards burnt by the strength's
+ * step - the strongest shown, as all share the palettes ---- */
+
+static const uint8_t s_scorch_pals[] = SCORCH_PALS; /* (SCORCH_LEVELS x 7 x 16 entries) */
+
+uint8_t draw_scorch_sprites( uint8_t n )
+{
+	uint8_t p, x, y, gap, level = 0xff;
+	for( p = 0; p < 2; p++ )
+	{
+		const signed char *g = &grid[p][0][0], *s = &suction[p][0][0], *c = &charred[p][0][0];
+		uint8_t dropping = role[p] == kDropBlobs;
+		if( role[p] == kLosing || role[p] == kWinning )
+			continue;
+		for( x = 0; x < kGridAcross; x++, g += kGridDown, s += kGridDown, c += kGridDown )
+		{
+			if( rowBounce[p][x] >= 0 )
+				continue;
+			gap = 0;
+			if( dropping )
+				for( y = kGridDown - 1; y > 0; y-- )
+					if( g[y] == kEmpty )
+					{
+						gap = y; /* (the blobs above it falling) */
+						break;
+					}
+			for( y = gap + 1 > 1 ? gap + 1 : 1; y < kGridDown; y++ )
+			{
+				uint8_t ch = (uint8_t)c[y], k;
+				if( !( ch & 0x0F ) || ch < 0x40 || g[y] < kFirstBlob || g[y] > kLastBlob || s[y] == kInDeath )
+					continue;
+				k = ch >= 0xC0 ? 2 : ch >= 0x80 ? 1 : 0;
+				if( level == 0xff || k > level )
+					level = k;
+				if( n < SPRITES_MAX )
+					video_sprite( n++, s_board_x[p] + x * 16, BOARD0_Y + ( y - 1 ) * 16,
+					              (uint8_t)( SPR_SCORCH + ( ch & 0x0F ) - kChar11 ), (uint8_t)( 7 + g[y] - kFirstBlob ) );
+			}
+		}
+	}
+	if( level != 0xff && level != s_scorch_level )
+	{
+		s_scorch_level = level;
+		video_sprite_palette( 7 * 16, s_scorch_pals + level * 7 * 32, 7 * 16 );
 	}
 	return n;
 }
@@ -237,7 +343,7 @@ int DrawColumnBlobs( int player, int x, const MRect *board, int n, const signed 
 	dc_tile_gray = TILE_GRAY;
 	dc_row_add = BOARD0_Y - TILE_Y0 + 4;
 	dc_pal_grays = PAL_GRAYS;
-	dc_pal_charred = PAL_CHARRED;
+	dc_pal_charred = 0; /* (the charring is drawn over the tiles: draw_scorch_sprites) */
 	dc_mode = (uint8_t)losing;
 	return draw_column_tiles( );
 }

@@ -548,6 +548,52 @@ def text_asset(res):
     return frames, defs
 
 
+# ---- The scorch on the blobs round a bomb's blast (the original's gworld.c SurfaceDrawBlob: the
+# sheet's bomb rows from column 6, kChar11..kChar34 - a dark texture, row 7, put on the blob by
+# the blast's streaks, row 8, at the charring's strength), as sprites over the blobs' tiles:
+# each streak at two thirds' size, dithered (the sprites have no alpha), within the plain blob's
+# shape, each pixel the blob's own shade there - shown in the sprites' palettes 7-13 (the tiles'
+# are the charred colours, no longer used), each colour's shades towards the texture's colour
+# (SCORCH_BURN of it), by the strength's steps (SCORCH_PALS) ----
+SCORCH_TYPES = 9         # (kChar11 .. kChar34: the sheet's columns 6-14)
+SCORCH_LEVELS = 3        # (the fade's steps: towards the burnt colours a third, two thirds, all)
+SCORCH_BURN = 0.75       # (a burnt shade: this much the texture's colour, the rest the shade's)
+BAYER4 = np.array([[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]])
+
+
+def scorch_asset(res, frame0, pals):
+    """The scorch's sprite frames (pens: the plain blob's, frame0) and #defines"""
+    img = np.asarray(load(res, "PICT_200")).astype(float)
+
+    def shrink(a):  # (as scale_blobs)
+        h, w = a.shape[:2]
+        up = np.repeat(np.repeat(a, 2, 0), 2, 1)
+        return up.reshape(h * 2 // 3, 3, w * 2 // 3, 3).mean((1, 3))
+
+    frames = []
+    thresh = (BAYER4[np.arange(16)[:, None] % 4, np.arange(16)[None, :] % 4] + 0.5) / 16
+    for t in range(SCORCH_TYPES):
+        col = 6 + t
+        alpha = shrink(luma(img[BOMB_BOTTOM_ROW * 24:BOMB_BOTTOM_ROW * 24 + 24, col * 24:col * 24 + 24]) / 255)
+        on = (alpha > thresh) & (frame0 > 0)
+        frames.append(np.where(on, frame0, 0).astype(np.uint8))
+    # the palettes at each step: the colours from their own towards burnt
+    rgb = next_image.NEXT_RGB.astype(float)
+    texture = img[BOMB_TOP_ROW * 24:BOMB_TOP_ROW * 24 + 24, 6 * 24:(6 + SCORCH_TYPES) * 24].reshape(-1, 3).mean(0)
+    levels = []
+    for k in range(1, SCORCH_LEVELS + 1):
+        f = k / SCORCH_LEVELS
+        for c in range(BLOB_COLOURS):
+            burnt = lambda s: s * (1 - SCORCH_BURN) + texture * SCORCH_BURN  # noqa: E731
+            mix = [0] + [int(next_image.nearest512(np.array([rgb[pals[c][i]] * (1 - f) + burnt(rgb[pals[c][i]]) * f]))[0])
+                         for i in range(1, 16)]
+            levels.append(nine_pairs(mix))
+    data = b"".join(levels)
+    defs = [f"#define SCORCH_LEVELS {SCORCH_LEVELS}",
+            "#define SCORCH_PALS { " + ", ".join(str(x) for x in data) + " } /* (levels x 7 x 16 pens, 2 bytes) */"]
+    return frames, defs
+
+
 def loading_screen(res):
     scr = Image.new("RGB", (320, 256))
     scr.paste(scaled(load(res, "PICT_300"), 320, 240), (0, 8))
@@ -581,7 +627,8 @@ def main():
                       for c in pal[1:]] for pal in pals]
     palettes = pals + charred + [[0] + gb_pal, [0] + d_pal]
     text_frames, text_defs = text_asset(a.res)
-    sprites = b"".join(sprite_of(f) for f in frames + gq + tq + bq + text_frames)
+    scorch_frames, scorch_defs = scorch_asset(a.res, frames[0], pals)
+    sprites = b"".join(sprite_of(f) for f in frames + gq + tq + bq + text_frames + scorch_frames)
     add("TILES", tiles)
     add("PALETTES", b"".join(nine_pairs(p) for p in palettes))
     add("SPRITES", sprites)
@@ -592,7 +639,8 @@ def main():
              "#define SPR_BLOB 0", f"#define SPR_GRAY {BLOB_FRAMES}", f"#define SPR_BOMB_TOP {BLOB_FRAMES + GRAY_FRAMES}",
              f"#define SPR_BOMB_BOTTOM {BLOB_FRAMES + GRAY_FRAMES + BOMB_FRAMES}",
              f"#define SPRITE_PATTERNS {len(sprites) // 128}",
-             f"#define SPR_TEXT {len(frames) + len(gq) + len(tq) + len(bq)}"] + text_defs + [
+             f"#define SPR_TEXT {len(frames) + len(gq) + len(tq) + len(bq)}",
+             f"#define SPR_SCORCH {len(frames) + len(gq) + len(tq) + len(bq) + len(text_frames)}"] + text_defs + scorch_defs + [
              "#define PAL_CHARRED 7", "#define PAL_GRAYS 14", "#define PAL_DIGITS 15"]
     if a.check:  # every extra, as the Next will show them
         sheet = np.full((16 * 3 + 16, max(GRAY_FRAMES, DIGITS) * 16, 3), 255, np.uint8)

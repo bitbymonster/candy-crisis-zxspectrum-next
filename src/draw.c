@@ -196,13 +196,12 @@ static uint8_t s_in_redrawn( uint8_t p, const MRect *r )
 	       r->top >= a->top - kBlobVertSize / 2 && r->bottom <= a->bottom + kBlobVertSize / 2;
 }
 
-/* A blob's palette: its colour's, darker while its charring is strong (draw_local.h) */
+/* A blob's palette: its colour's (draw_local.h) */
 uint8_t draw_blob_pal( int blob, int charred )
 {
-	uint8_t pal = (uint8_t)( blob - kFirstBlob );
-	if( ( charred & 0x0F ) && ( charred & 0xF0 ) >= 0x60 )
-		pal += PAL_CHARRED;
-	return pal;
+	/* (its colour's: the charring is drawn over it, draw_column.c draw_scorch_sprites) */
+	(void)charred;
+	return (uint8_t)( blob - kFirstBlob );
 }
 
 /* A blob's rect on its cell of player p's board, below the board's top (the grid's row 0 is
@@ -396,6 +395,7 @@ void DrawSprites( void )
 {
 	uint8_t n = 0, p, i;
 	video_sprites_begin( );
+	n = draw_scorch_sprites( n ); /* (behind the rest: draw_column.c) */
 	for( p=0; p<2; p++ )
 	{
 		for( i=0; i<2; i++ )
@@ -505,52 +505,7 @@ void DrawStageNumber( int level )
 
 /* ---- the gray monitor ---- */
 
-void DrawGrayMonitor( int player, int unallocated )
-{
-	static const int16_t gray_x[2] = { GRAY0_X, GRAY1_X }, gray_y[2] = { GRAY0_Y, GRAY1_Y };
-	static const uint8_t small[] = { 0, kSmallGray1, kSmallGray2, kSmallGray3, kSmallGray4, kSmallGray5 };
-	uint8_t col = (uint8_t)( gray_x[player] / 8 ), row = (uint8_t)( ( gray_y[player] - TILE_Y0 ) / 8 ), c, i;
-	uint16_t first;
-	uint8_t pal;
-	for( c=0; c<12; c++ )
-	{
-		video_tile( col + c, row, TILE_BLANK, 0 );
-		video_tile( col + c, row + 1, TILE_BLANK, 0 );
-	}
-	/* (as the original: a crying blob for each 24, a gray for each 6, then a small gray, which
-	 * is two frames wide) */
-	for( c=0; c<12 && unallocated > 0; c+=2 )
-	{
-		if( unallocated >= 24 )
-		{
-			first = TILE_BLOB + kSobBlob * 4;
-			pal = kBlob4 - kFirstBlob;
-			unallocated -= 24;
-		}
-		else if( unallocated >= 6 )
-		{
-			first = TILE_GRAY + kGrayNoBlink * 4;
-			pal = PAL_GRAYS;
-			unallocated -= 6;
-		}
-		else
-		{
-			for( i=0; i<2 && c+i*2<12; i++ )
-			{
-				first = TILE_GRAY + ( small[unallocated] + i ) * 4;
-				video_tile( col + c + i*2, row, first, PAL_GRAYS );
-				video_tile( col + c + i*2 + 1, row, first + 1, PAL_GRAYS );
-				video_tile( col + c + i*2, row + 1, first + 2, PAL_GRAYS );
-				video_tile( col + c + i*2 + 1, row + 1, first + 3, PAL_GRAYS );
-			}
-			break;
-		}
-		video_tile( col + c, row, first, pal );
-		video_tile( col + c + 1, row, first + 1, pal );
-		video_tile( col + c, row + 1, first + 2, pal );
-		video_tile( col + c + 1, row + 1, first + 3, pal );
-	}
-}
+/* (DrawGrayMonitor: draw_column.c, in a bank) */
 
 /* ---- the level's screen, the rest ---- */
 
