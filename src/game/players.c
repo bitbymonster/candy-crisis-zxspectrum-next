@@ -469,11 +469,35 @@ void PlaceBlobs( int player )
 	role[player] = kDropBlobs;
 }
 
+/* (port: DropBlobs's test of a column: bit 0 if a cell in rows 1 to kGridDown - 1 is empty
+ * under one that is not, bit 1 if a suction there is a jiggle's.  A column with neither has
+ * nothing for DropBlobs to do, in either half: it is passed over, as sdcc's code took long to
+ * look at every cell.  The Next's is players_asm.asm's, the same in Z80 assembly.) */
+signed char *g_drop_suction;
+#ifdef __SDCC
+unsigned char drop_column( signed char *g ) __z88dk_fastcall;
+#else
+static unsigned char drop_column( signed char *g )
+{
+	unsigned char y, r = 0;
+	for( y = 1; y < kGridDown; y++ )
+	{
+		if( g[y] == kEmpty && g[y-1] != kEmpty ) r |= 1;
+		if( g_drop_suction[y] >= kJiggle1 && g_drop_suction[y] < kInDoubt ) r |= 2;
+	}
+	return r;
+}
+#endif
+
 void DropBlobs( int player )
 {
 	MBoolean busy = false;
 	signed char tempG[kGridDown], tempC[kGridDown];
-	const int jiggleList[] = { kNoSuction, kSquish,
+	/* (port: the table static, as sdcc copies a local one onto the stack at each call; and a
+	 * column's cells through pointers (g, s, c), as sdcc works out grid[player][x][y] afresh at
+	 * each use) */
+	signed char *g, *s, *c;
+	static const int jiggleList[] = { kNoSuction, kSquish,
 					      	   kNoSuction, kSquash,
 						  	   kNoSuction, kSquish,
 						  	   kNoSuction, kSquash };
@@ -493,10 +517,15 @@ void DropBlobs( int player )
 	{
 		for( x=0; x<kGridAcross; x++ )
 		{
+			g = grid[player][x];
+			c = charred[player][x];
+			g_drop_suction = suction[player][x];
+			if( !( drop_column( g ) & 1 ) )
+				continue; /* (port: no gap: drop_column) */
 			for( y = 0; y<kGridDown; y++ )
 			{
-				tempG[y] = grid[player][x][y];
-				tempC[y] = charred[player][x][y];
+				tempG[y] = g[y];
+				tempC[y] = c[y];
 			}
 			
 			for( y = kGridDown-1; y; y-- )
@@ -534,38 +563,44 @@ void DropBlobs( int player )
 	{
 		for( x=0; x<kGridAcross; x++ )
 		{
-			for( y = kGridDown-1; y; y-- )
+			g_drop_suction = suction[player][x];
+			if( !drop_column( grid[player][x] ) )
+				continue; /* (port: nothing to do: drop_column) */
+			g = &grid[player][x][kGridDown-1];
+			s = &suction[player][x][kGridDown-1];
+			c = &charred[player][x][kGridDown-1];
+			for( y = kGridDown-1; y; y--, g--, s--, c-- )
 			{
-				if( suction[player][x][y] >= kJiggle1 &&
-					suction[player][x][y] <  kInDoubt )
+				if( *s >= kJiggle1 &&
+					*s <  kInDoubt )
 				{
 					CalcBlobRect( x, y, &myRect );
-					SurfaceDrawBlob( player, &myRect, grid[player][x][y],
-						jiggleList[ suction[player][x][y] - kJiggle1 ],
-						charred[player][x][y] );
+					SurfaceDrawBlob( player, &myRect, *g,
+						jiggleList[ *s - kJiggle1 ],
+						*c );
 					CleanSpriteArea( player, &myRect );
 					
-					suction[player][x][y]++;
+					(*s)++;
 					
 					busy = true;
 				}
-				else if( grid[player][x][y] == kEmpty && grid[player][x][y-1] != kEmpty )
+				else if( *g == kEmpty && g[-1] != kEmpty )
 				{
-					grid[player][x][y] = grid[player][x][y-1];
-					grid[player][x][y-1] = kEmpty;
-					charred[player][x][y] = charred[player][x][y-1];
-					charred[player][x][y-1] = kNoCharring;
-					suction[player][x][y-1] = kNoSuction;
+					*g = g[-1];
+					g[-1] = kEmpty;
+					*c = c[-1];
+					c[-1] = kNoCharring;
+					s[-1] = kNoSuction;
 					
 					CalcBlobRect( x, y, &myRect );
-					if( grid[player][x][y] == kGray )
+					if( *g == kGray )
 					{
 						SurfaceDrawBoard( player, &myRect );
 						SurfaceDrawAlpha( &myRect, kGray, kLight, kGrayNoBlink );
 					}
 					else
 					{
-						SurfaceDrawBlob( player, &myRect, grid[player][x][y], kNoSuction, charred[player][x][y] );
+						SurfaceDrawBlob( player, &myRect, *g, kNoSuction, *c );
 					}
 
 					CleanSpriteArea( player, &myRect );
@@ -574,16 +609,16 @@ void DropBlobs( int player )
 					SurfaceDrawBoard( player, &myRect );
 					CleanSpriteArea( player, &myRect );
 					
-					if( grid[player][x][y] >= kFirstBlob && grid[player][x][y] <= kLastBlob )
+					if( *g >= kFirstBlob && *g <= kLastBlob )
 					{
-						if( y >= (kGridDown-1) || grid[player][x][y+1] != kEmpty )
+						if( y >= (kGridDown-1) || g[1] != kEmpty )
 						{
-							suction[player][x][y] = kJiggle1;
+							*s = kJiggle1;
 						}
 					}
 					else
 					{
-						suction[player][x][y] = kNoSuction;
+						*s = kNoSuction;
 					}
 					
 					busy = true;
@@ -634,45 +669,50 @@ void ResolveSuction( int player )
 {
 	int x, y, suck, actualSuck, color;
 	MRect myRect;
+	/* (port: the cells through pointers stepped along the columns - this one's, its
+	 * neighbours' - as sdcc works out grid[player][x][y] afresh at each use) */
+	signed char *g, *s;
 	
 	SDLU_AcquireSurface( playerSurface[player] );
 	
 	for( x=0; x<kGridAcross; x++ )
 	{
-		for( y=1; y<kGridDown; y++ )
+		g = &grid[player][x][1];
+		s = &suction[player][x][1];
+		for( y=1; y<kGridDown; y++, g++, s++ )
 		{
 			suck = kNoSuction;
-			color = grid[player][x][y];
+			color = *g;
 			
 			if( color >= kFirstBlob && color <= kLastBlob )
 			{
 				if( x > 0 )
-					if( grid[player][x-1][y] == color ) suck |= kLeft;
+					if( g[-kGridDown] == color ) suck |= kLeft;
 				
 				if( x < (kGridAcross-1) )
-					if( grid[player][x+1][y] == color ) suck |= kRight;
+					if( g[kGridDown] == color ) suck |= kRight;
 					
 				if( y > 1 )
-					if( grid[player][x][y-1] == color ) suck |= kUp;
+					if( g[-1] == color ) suck |= kUp;
 					
 				if( y < (kGridDown-1) )
-					if( grid[player][x][y+1] == color ) suck |= kDown;
+					if( g[1] == color ) suck |= kDown;
 				
-				actualSuck = suction[player][x][y];
+				actualSuck = *s;
 				if( actualSuck == kBlinkBlob || actualSuck == kSobBlob ) actualSuck = kNoSuction;
 				
 				if( actualSuck != suck )
 				{
-					suction[player][x][y] = suck;
+					*s = suck;
 					
 					CalcBlobRect( x, y, &myRect );
-					SurfaceDrawBlob( player, &myRect, grid[player][x][y], suck, charred[player][x][y] );
+					SurfaceDrawBlob( player, &myRect, *g, suck, charred[player][x][y] );
 					CleanSpriteArea( player, &myRect );
 				}
 			}
 			else
 			{
-				suction[player][x][y] = kNoSuction;
+				*s = kNoSuction;
 			}
 		}
 	}

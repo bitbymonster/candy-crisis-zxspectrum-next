@@ -477,3 +477,17 @@ computer, seed 0x1a1b, level 10, 30 seconds.
   and 315 values, edges included: none differ); `tools/logic_check.sh`, `tools/z80_check.sh` (level
   3, seed 2) all the same; the host's pictures the same as before these changes (4 games, 4,000
   frames); `tools/screen_check.py` 0 at 60Hz and 50Hz.
+
+## 2026-11-09: The effects made cheaper (5): DropBlobs passes over the columns with nothing to do
+
+* `players.c drop_column` (asm on the Next: `src/game/players_asm.asm`): whether a column has a
+  gap (an empty cell under a full one) or a jiggling blob.  A column with neither has nothing
+  for `DropBlobs` to do in either half, so it is passed over.  sdcc's code took about 300
+  cycles for each cell of each column, recomputing `x * 13` and the pointers each time.
+  `DropBlobs`'s and `ResolveSuction`'s cells are also reached through pointers, and their
+  table is static, and `SurfaceDrawBoard` clears a blob-sized rect on the tile grid as four
+  tiles at once (`s_on_cell`).
+* A DropBlobs tick on level 10: 65K cycles (median) to 32K; `ResolveSuction` (once at the end
+  of a drop) 134K to 120K.
+* Checked: `tools/logic_check.sh` all the same; `tools/z80_check.sh` (level 10, seeds 1 and 2)
+  the same; the host's pictures the same as before these changes (4 games, 4,000 frames).

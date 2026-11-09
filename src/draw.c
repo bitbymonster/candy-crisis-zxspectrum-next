@@ -227,9 +227,12 @@ void SurfaceDrawBoard( int player, const MRect *myRect )
 {
 	/* (the board's picture: here no tiles; on the sprite surface as well, which in the original
 	 * hides the board's blobs beneath it - and the blobs drawn there next are the board's own) */
-	uint8_t sprites;
+	uint8_t sprites, col, row;
 	int8_t p = s_player( g_drawSurface, &sprites );
-	s_clear_tiles( (uint8_t)player, myRect );
+	if( s_on_cell( (uint8_t)player, myRect, &col, &row ) )
+		video_tile4( col, row, TILE_BLANK, 0 ); /* (the same tiles: s_on_cell) */
+	else
+		s_clear_tiles( (uint8_t)player, myRect );
 	if( sprites && p >= 0 )
 	{
 		s_redrawn[p] = *myRect;
