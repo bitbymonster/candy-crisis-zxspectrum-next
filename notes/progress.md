@@ -448,3 +448,13 @@ computer, seed 0x1a1b, level 10, 30 seconds.
     seeds 0x1a1b and 7: every picture the same over 4,000 frames each.
   * `tools/screen_check.py`: 0 pixels at 10 points (60Hz), and at 50Hz.
   * `tools/logic_check.sh`: all the same.
+
+## 2026-11-09: The effects made cheaper (3): KillBlobs visits only its cells; GetZapStyle's tables
+
+* `KillBlobs` visits only the cells it draws (a blob in its death, a gray dying), in the same
+  order: `zap_next_dying` finds the next.  Its C in `zap.c` is the specification the host runs;
+  the Next has it in asm (`src/game/zap_asm.asm`).  `GetZapStyle`'s tables are `static const`.
+  A Kill tick on level 10: 148K to 115K (`KillBlobs` whole); a blob's two chunks 18.3K to 14.2K.
+* Checked: `tools/logic_check.sh` and `tools/z80_check.sh` (levels 5 and 10, seed 1: 22,470
+  ticks) all the same; the host's pictures the same as before these changes, frame by frame
+  (levels 3 and 10, two seeds, 4,000 frames each).

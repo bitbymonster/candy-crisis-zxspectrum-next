@@ -265,13 +265,34 @@ void RemoveBlobs( int player, int x, int y, int color, int generation )
 	RemoveBlobs( player, x,   y+1, color, generation+3 );
 }
 
+/* (port: KillBlobs's scan for the cells it draws: the next from i (x * kGridDown + y) of the
+ * board at g_zap_grid (its suction at g_zap_suction) that is a blob in its death or a gray dying;
+ * kGridAcross * kGridDown if none.  On the Next, zap_asm.asm's, the same in Z80 assembly.) */
+signed char *g_zap_grid, *g_zap_suction;
+#ifdef __SDCC
+unsigned char zap_next_dying( unsigned char i ) __z88dk_fastcall;
+#else
+static unsigned char zap_next_dying( unsigned char i )
+{
+	for( ; i < kGridAcross * kGridDown; i++ )
+	{
+		if( ( g_zap_grid[i] >= kFirstBlob && g_zap_grid[i] <= kLastBlob && g_zap_suction[i] == kInDeath ) ||
+		    ( g_zap_grid[i] == kGray && g_zap_suction[i] == kGrayBlink1 ) )
+			break;
+	}
+	return i;
+}
+#endif
+
 void KillBlobs( int player )
 {
 	int x,y;
-	/* (port: the cells through pointers into the player's arrays, a step at a time, as sdcc works
-	 * out grid[player][x][y] afresh at each use; and the tables static, as sdcc copies a local
-	 * table onto the stack at each call: together most of this function's time) */
+	/* (port: only the cells it draws visited, in the same order (zap_next_dying, in asm on the
+	 * Next), through pointers into the player's arrays, as sdcc works out grid[player][x][y]
+	 * afresh at each use; and the tables static, as sdcc copies a local table onto the stack at
+	 * each call: together most of this function's time) */
 	signed char *g, *s, *d;
+	unsigned char i, base;
 	static const int   position[] = { 0, 15, 27, 39, 51, 63, 72, 81, 90, 99, 105,111,117,123,126,129,131,132,133,134,135,135,136,136,137,137,138,138,138,139,139,139,139,140,140,140 };
 	static const int   shading [] =
     {
@@ -342,12 +363,21 @@ void KillBlobs( int player )
 		if( grenadeFrame[player] == kBlastFrames ) grenadeFrame[player]++;
 	}
 		
-	g = &grid[player][0][0];
-	s = &suction[player][0][0];
-	d = &death[player][0][0];
-	for( x=0; x<kGridAcross; x++ )
+	g_zap_grid = &grid[player][0][0];
+	g_zap_suction = &suction[player][0][0];
+	x = 0;
+	base = 0;
+	for( i = zap_next_dying( 0 ); i < kGridAcross * kGridDown; i = zap_next_dying( i + 1 ) )
 	{
-		for( y=0; y<kGridDown; y++, g++, s++, d++ )
+		while( i >= base + kGridDown )
+		{
+			base += kGridDown;
+			x++;
+		}
+		y = i - base;
+		g = g_zap_grid + i;
+		s = g_zap_suction + i;
+		d = &death[player][0][0] + i;
 		{
 			if( *g >= kFirstBlob &&  // if a blob is dying
 				*g <= kLastBlob &&
@@ -449,12 +479,19 @@ void KillBlobs( int player )
 		
 	///////////////////////////////////////////////////////////////
 
-	g = &grid[player][0][0];
-	s = &suction[player][0][0];
-	d = &death[player][0][0];
-	for( x=0; x<kGridAcross; x++ )
+	x = 0;
+	base = 0;
+	for( i = zap_next_dying( 0 ); i < kGridAcross * kGridDown; i = zap_next_dying( i + 1 ) )
 	{
-		for( y=0; y<kGridDown; y++, g++, s++, d++ )
+		while( i >= base + kGridDown )
+		{
+			base += kGridDown;
+			x++;
+		}
+		y = i - base;
+		g = g_zap_grid + i;
+		s = g_zap_suction + i;
+		d = &death[player][0][0] + i;
 		{
 			if( *g >= kFirstBlob &&  // if a blob is dying
 				*g <= kLastBlob &&
@@ -670,7 +707,9 @@ void InitZapStyle( void )
 
 void GetZapStyle( int player, MRect *myRect, int *color, int *type, int which, int level, int style )
 {
-	const int chunkGraphic[] = { kSquish1, kSquish1, kSquish1, kSquish1, kSquish1, 
+	/* (port: the tables static, here and below: sdcc copies a local table onto the stack at
+	 * each call, and this is called for each chunk) */
+	static const int chunkGraphic[] = { kSquish1, kSquish1, kSquish1, kSquish1, kSquish1, 
 								 kSquish2, kSquish2, kSquish2, kSquish2, kSquish2,
 								 kSquish3, kSquish3, kSquish3, kSquish3, kSquish3,
 								 kSquish4, kSquish4, kSquish4, kSquish4, kSquish4 };
@@ -682,8 +721,8 @@ void GetZapStyle( int player, MRect *myRect, int *color, int *type, int which, i
 	{
 		case 0:
 		{
-			const int direction[7][2] = { {0, -2}, {-2,-1}, {-2,1}, {0,0}, {2,-1}, {2,1}, {0, 2} };
-			const int position[kZapFrames] = {0, 5, 9, 13, 17, 21, 24, 26, 30, 33, 35, 37, 39, 41, 42, 43, 43, 44, 44, 44 };
+			static const int direction[7][2] = { {0, -2}, {-2,-1}, {-2,1}, {0,0}, {2,-1}, {2,1}, {0, 2} };
+			static const int position[kZapFrames] = {0, 5, 9, 13, 17, 21, 24, 26, 30, 33, 35, 37, 39, 41, 42, 43, 43, 44, 44, 44 };
 			
 			OffsetMRect( myRect, direction[which+3][0] * position[level],
 								direction[which+3][1] * position[level] );
@@ -694,7 +733,7 @@ void GetZapStyle( int player, MRect *myRect, int *color, int *type, int which, i
 		case 1:
 		{
 			const int xVelocity = 3;
-			const int yOffset[3][kZapFrames]   = {  { -4, -8, -12, -17, -22, -26, -30, -33, -36, -39, -41, -42, -43, -44, -44, -44, -43, -42, -41, -39 },
+			static const int yOffset[3][kZapFrames]   = {  { -4, -8, -12, -17, -22, -26, -30, -33, -36, -39, -41, -42, -43, -44, -44, -44, -43, -42, -41, -39 },
 											        { -4, -7, -10, -14, -18, -21, -23, -25, -26, -27, -27, -27, -26, -25, -23, -21, -18, -14, -10, -7 },
 											        { -2, -4, -5, -6, -7, -8, -9, -10, -10, -11, -11, -11, -10, -9, -8, -7, -6, -5, -3, -1 } };
 
@@ -705,7 +744,7 @@ void GetZapStyle( int player, MRect *myRect, int *color, int *type, int which, i
 		
 		case 2:
 		{
-			const int position[kZapFrames] = {0, 5, 9, 13, 17, 21, 24, 27, 30, 33, 35, 37, 39, 41, 42, 43, 43, 44, 44, 44 };
+			static const int position[kZapFrames] = {0, 5, 9, 13, 17, 21, 24, 27, 30, 33, 35, 37, 39, 41, 42, 43, 43, 44, 44, 44 };
 			
 			OffsetMRect( myRect, 0, position[level] * which );
 			break;
