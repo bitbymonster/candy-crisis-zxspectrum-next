@@ -26,6 +26,9 @@ int DrawSpriteCount( int player );
 int DrawSpritesIn( int player, const MRect *myRect );
 /* (port) as SurfaceDrawAlpha( myRect, kGray, kLight, state ) on player's sprite surface */
 void DrawGrayChunk( int player, const MRect *myRect, int state );
+/* (port) as SurfaceDrawSprite( rect, blob, state ) on player's sprite surface (DrawChunks: blob
+ * one of kFirstBlob..kLastBlob) */
+void DrawBlobChunk( int player, const MRect *myRect, int blob, int state );
 /* (port) a blob or gray of player's board column x drawn again at top (Bounce: after
  * SurfaceDrawBoard on the column, on the sprite surface), its rect at 24 * x, top: as
  * SurfaceDrawAlpha( rect, kGray, kLight, state ) for a gray, else SurfaceDrawBlob( player, rect,

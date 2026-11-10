@@ -35,8 +35,8 @@ int zapScoreR[2], zapScoreG[2], zapScoreB[2];
  * offset[] {-30, -50, -70, 0, -110, -130, -150} degrees, floor( 0.5 + position * cos( angle ) )
  * and the same with sin - in floating point; here they are its results, printed by the same
  * expressions) */
-/* (port: GetZapStyle's, here for DrawSplat too) */
-static const int chunkGraphic[] = { kSquish1, kSquish1, kSquish1, kSquish1, kSquish1, 
+/* (port: GetZapStyle's, here for DrawSplat and chunks.c's DrawChunks too) */
+const int chunkGraphic[] = { kSquish1, kSquish1, kSquish1, kSquish1, kSquish1, 
 							 kSquish2, kSquish2, kSquish2, kSquish2, kSquish2,
 							 kSquish3, kSquish3, kSquish3, kSquish3, kSquish3,
 							 kSquish4, kSquish4, kSquish4, kSquish4, kSquish4 };
@@ -657,28 +657,7 @@ void CleanChunks( int player, int x, int y, int level, int style )
     SDLU_ReleaseSurface( playerSpriteSurface[player] );
 }
 
-void DrawChunks( int player, int x, int y, int level, int style )
-{
-	int count, color, type;
-	MRect chunkRect;
-	
-    SDLU_AcquireSurface( playerSpriteSurface[player] );
-    
-    /* (port: two chunks a blob, -2 and 2 of the original's six, -3 to 3: on the Z80 the six
-     * took too long, and more than the sprites can show) */
-    for( count=-2; count<=2; count+=4 )
-    {
-        if( count != 0 )
-        {
-            CalcBlobRect( x, y, &chunkRect );
-            color = grid[player][x][y];
-            GetZapStyle( player, &chunkRect, &color, &type, count, level, style );
-            SurfaceDrawSprite( &chunkRect, color, type );
-        }
-    }
-    
-    SDLU_ReleaseSurface( playerSpriteSurface[player] );
-}
+/* (port: DrawChunks, and the table of its offsets: chunks.c, in bank 22) */
 
 void CleanSplat( int player, int x, int y, int level )
 {

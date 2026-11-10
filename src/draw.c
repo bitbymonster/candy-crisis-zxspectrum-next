@@ -296,6 +296,11 @@ void DrawBoardGray( int player, int x, int y, int state )
 		             TILE_GRAY + state * 4, PAL_GRAYS );
 }
 
+void DrawBlobChunk( int player, const MRect *myRect, int blob, int state )
+{
+	s_add_sprite( (uint8_t)player, myRect, (uint8_t)( SPR_BLOB + state ), (uint8_t)( blob - kFirstBlob ) );
+}
+
 void DrawGrayChunk( int player, const MRect *myRect, int state )
 {
 	s_draw( (uint8_t)player, 1, myRect, TILE_GRAY + state * 4, (uint8_t)( SPR_GRAY + state ), PAL_GRAYS );

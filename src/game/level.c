@@ -217,6 +217,11 @@ void BeginRound( MBoolean changeMusic )
 			break;
 	}
 	
+	/* (port: the chunks' offsets for the players' styles, now rather than at the first pop:
+	 * zap.c PrepareChunks) */
+	PrepareChunks( 0, character[0].zapStyle );
+	PrepareChunks( 1, character[1].zapStyle );
+	
 	for( player=0; player<=1; player++ )
 	{
 		for( count=0; count<kGridAcross; count++ )

@@ -849,3 +849,26 @@ Zap tick: 178K median.
   10, seeds 0x1a1b and 7, 8,000 frames each); `tools/screen_check.py` 0 (level 10 at six frames
   through its pops at 60Hz, two at 50Hz); `tools/logic_check.sh` all the same;
   `tools/z80_check.sh 10 1 ""` the same.
+
+## 2026-11-10 (2): the chunks' offsets from a table
+
+* A popped blob's chunks are placed by its character's chunk style (0-4, `zapStyle`: the
+  opponent's by level; player 0's in a game against the computer chosen at random each round),
+  which chunk and the frame; style 3 also mirrors on the right board.  Nothing depends on where
+  the board is on the screen.  `src/game/chunks.c` (new: zap.c's `DrawChunks`) keeps a table of
+  the two chunks' offsets for each player's style, made by `GetZapStyle` (`PrepareChunks`) when a
+  round starts (`level.c BeginRound`), or when `DrawChunks` finds a player's style changed
+  (solitaire's next level, `players.c`).  x is 16 bits: style 3's go to 161.  The chunk goes
+  straight into the board's sprite list (`draw.c DrawBlobChunk`), not through
+  `SurfaceDrawSprite`'s look-up of the surface.
+* The file is in bank 22 (`--bss`: its table too, 240 bytes): bank 21 had no room for sdcc's
+  code, bank 20 little, main memory none.  `KillBlobs` calls it through the far stub, which maps
+  bank 22, also when `victory.c` (bank 23) calls `KillBlobs`.  Main memory: 863 bytes for the
+  stack (was 914: the stubs and `DrawBlobChunk`).  Bank 21: 358 free, bank 22: 2,908.
+* Level 10, seed 0x1a1b: `DrawChunks` 15.2K a blob to 6.9K (of which the two sprites 2.6K); a
+  Kill tick 126.8K / 173.8K (median / 90th percentile) to 103.0K / 140.2K.
+  `tools/game_load.py` levels 3, 10, 11: 77.9%, 66.2%, 77.8% to 78.4%, 67.0%, 78.7%.
+* Checked: the host's pictures the same as the last commit's frame by frame (levels 1-5 and 8,
+  the opponent's styles 0-4 and style 3 mirrored, seeds 0x1a1b and 7, 8,000 frames each);
+  `tools/screen_check.py` 0 (level 10 at four frames through its pops and level 3 at three, 60Hz;
+  level 10 at 50Hz); `tools/logic_check.sh` all the same; `tools/z80_check.sh 3 1 ""` the same.

@@ -28,7 +28,7 @@ common = ['main', 'draw', 'draw_column', 'input', 'keys', 'config', 'menu'] # sr
 # The game's code (src/game: the original's, notes/progress.md), in both builds; draw_stub.c is
 # the trace checks' display (tools/logic_check.sh), not the game's
 game = ['MTypes', 'control', 'game', 'gameticks', 'graphics', 'graymonitor', 'grays', 'hiscore',
-        'level', 'moving', 'next', 'opponent', 'players', 'random', 'score', 'stubs', 'tweak',
+        'level', 'chunks', 'moving', 'next', 'opponent', 'players', 'random', 'score', 'stubs', 'tweak',
         'victory', 'zap']
 
 # ----------------------------------------------------------------------------
@@ -71,7 +71,7 @@ if zcc.found()
     'players' : 'BANK_20', 'moving' : 'BANK_20', 'graphics' : 'BANK_20', 'graymonitor' : 'BANK_20',
     'MTypes' : 'BANK_20',
     'zap' : 'BANK_21', 'grays' : 'BANK_21', 'next' : 'BANK_21', 'opponent' : 'BANK_21',
-    'control' : 'BANK_22', 'tweak' : 'BANK_22', 'random' : 'BANK_22', 'score' : 'BANK_22',
+    'control' : 'BANK_22', 'chunks' : 'BANK_22', 'tweak' : 'BANK_22', 'random' : 'BANK_22', 'score' : 'BANK_22',
     'level' : 'BANK_23', 'victory' : 'BANK_23', 'hiscore' : 'BANK_23',
     'video_load_next' : 'BANK_23', 'music_far' : 'BANK_23', 'sound_next' : 'BANK_22',
     'draw_column' : 'BANK_23',
@@ -143,7 +143,7 @@ if zcc.found()
       command : next_cc + ['-I' + meson.current_source_dir() / 'src/game'] +
                 (n in next_bank ? ['--codeseg=' + next_bank[n]] : []) +
                 (n in next_bank and n != 'score' ? ['--constseg=' + next_bank[n]] : []) +
-                (n == 'hiscore' ? ['--bss=' + next_bank[n]] : []) + # (its tables: only its code uses them)
+                (n in ['hiscore', 'chunks'] ? ['--bss=' + next_bank[n]] : []) + # (their tables: only their code uses them)
                 (n in next_bank and next_bank[n] in far_page ? ['-DFAR_BANKED', '-DFAR_' + n] : []),
     )
   endforeach

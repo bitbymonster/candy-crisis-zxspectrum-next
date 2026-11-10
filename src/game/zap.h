@@ -19,9 +19,11 @@ void DrawSplat( int player, int x, int y, int level );
 void GetZapStyle( int player, MRect *myRect, int *color, int *type, int which,
 				  int level, int style );
 void InitZapStyle( void );
+void PrepareChunks( int player, int style ); /* (port: chunks.c: DrawChunks's offsets, for style) */
 
 extern signed char death[2][kGridAcross][kGridDown];
 extern int zapIteration[2];
+extern const int chunkGraphic[]; /* (port: for chunks.c) */
 
 extern int grenadeFrame[2];
 extern MRect grenadeRect[2];

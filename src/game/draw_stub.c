@@ -30,6 +30,7 @@ void DrawCleanSprites( int player, const MRect *myRect ) { (void)player; (void)m
 int DrawSpriteCount( int player ) { (void)player; return 0; }
 int DrawSpritesIn( int player, const MRect *myRect ) { (void)player; (void)myRect; return 0; }
 void DrawGrayChunk( int player, const MRect *myRect, int state ) { (void)player; (void)myRect; (void)state; }
+void DrawBlobChunk( int player, const MRect *myRect, int blob, int state ) { (void)player; (void)myRect; (void)blob; (void)state; }
 void DrawColumnBlob( int player, int x, int top, int blob, int state, int charred ) { (void)player; (void)x; (void)top; (void)blob; (void)state; (void)charred; }
 void DrawScore( int player, long value ) { (void)player; (void)value; }
 void DrawNext( int player, int which, int offset, int blobB, int frameB, int blobA, int frameA ) { (void)player; (void)which; (void)offset; (void)blobB; (void)frameB; (void)blobA; (void)frameA; }
