@@ -1,5 +1,5 @@
 /* The music on the Next (music_play.h): what must be in main memory - stopping and starting
- * the interrupt and the copper, for the pack's reads and video_frame - and the calls into the
+ * the interrupt and the copper, quietening it for the pack's reads - and the calls into the
  * music's pages (music_engine.c, music_load.c) through mus_call (music_isr.asm).  Setting up and
  * choosing a song are in bank 23 (music_far.c). */
 #include "music_play.h"
@@ -13,7 +13,7 @@
 #include "sound_play.h"
 
 /* (music_isr.asm) */
-extern uint8_t g_mus_line2, g_mus_fast;
+extern uint8_t g_mus_line2, g_mus_fast, g_mus_quiet;
 /* (music_engine.c: in its page) */
 void mus_copper(void);
 
@@ -25,7 +25,7 @@ uint8_t g_mus_running;
 bool g_mus_song;     /* a song to play (else silence): music_engine.c */
 uint8_t g_mus_which; /* the song to load: music_load.c */
 bool g_mus_started;  /* the copper set up once (else nothing to resume) */
-static bool s_halted; /* stopped by music_halt, to start again */
+static bool s_halted; /* stopped by music_stop, to start again */
 
 /* fn called with the music's pages, page at 0x6000 (music_isr.asm _mus_call): fn's result in
  * L kept */
@@ -44,7 +44,13 @@ uint8_t mus_call_c(uint16_t page, void *fn) __z88dk_callee __naked
     __endasm;
 }
 
-void music_halt(void)
+void music_quiet(void)
+{
+    if (g_mus_running)
+        g_mus_quiet = 1;
+}
+
+void music_stop(void)
 {
     if (!g_mus_running)
         return;
@@ -54,16 +60,6 @@ void music_halt(void)
     ZXN_NEXTREG(0x2c, 0x80);
     ZXN_NEXTREG(0x2d, 0x80);
     ZXN_NEXTREG(0x2e, 0x80);
-    /* the AY's sound effects silent meanwhile (sfx_engine.c: their registers all set again at
-     * the next frame) */
-    for (uint8_t c = 0xff; c >= 0xfd; c--) { /* (AY 0, 1, 2, heard both sides: sfx_engine.c s_select) */
-        z80_outp(0xfffd, c);
-        for (uint8_t r = 8; r < 11; r++) {
-            z80_outp(0xfffd, r);
-            z80_outp(0xbffd, 0);
-        }
-    }
-    g_sfx_reset = 1;
     g_mus_running = 0;
     s_halted = true;
 }
@@ -83,6 +79,7 @@ void music_go(void)
     ZXN_NEXTREG(0x23, 240);
     ZXN_NEXTREG(0x22, 0x06); /* the line interrupt on, the ULA's off */
     g_mus_running = 1;
+    g_mus_quiet = 0;
     s_halted = false;
     g_mus_started = true;
     intrinsic_ei();
@@ -90,6 +87,7 @@ void music_go(void)
 
 void music_resume(void)
 {
+    g_mus_quiet = 0;
     if (s_halted && g_mus_started)
         music_go();
 }

@@ -26,7 +26,7 @@ extern uint8_t g_sfx_q[SFX_QUEUE][2];
 extern volatile uint8_t g_sfx_head;
 /* Frames due for the AY effects: one more at each line 240 */
 extern volatile uint8_t g_sfx_due;
-/* The chips silenced by the game (music_halt): the player to send them all again */
+/* The player to send every register of the chips (at first: music_isr.asm) */
 extern volatile uint8_t g_sfx_reset;
 /* A sample asked for: 1 + its number in the pack's SFX_PCM (0 kLoss, 1 kVictory); 0, none */
 extern volatile uint8_t g_sfx_pcm;

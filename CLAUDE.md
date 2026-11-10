@@ -140,7 +140,10 @@ wrappers in hot paths (each costs a frame set-up), and put hot loops in asm.
   any change to the music or the interrupt; `tools/game_load.py` for the game's speed with it.
 * Compiling the music's files: `next_cc.sh --fast` (speed, as s3mplay) and `--bss=SECTION`
   (their globals in their page: sdcc's `--dataseg` moves only initialised ones).
-* The pack's reads stop the music (`pack_next.c`): the interrupt would map over the ROM.
+* The pack's reads make the music quiet (`pack_next.c`, `music_quiet`) until the next `video_frame`:
+  the song is not mixed (its loader uses the post table) and the clock stops, but the interrupt
+  runs on, playing the AY's effects and the samples.  The interrupts are off only inside each
+  esxDOS call, as DivMMC is over the bottom 16K then, where the interrupt maps its pages.
 * The sound effects (`src/sound_play.h`): AY tables made by `tools/sfx_ay.py`, played by the
   interrupt; kLoss and kVictory sampled, through the DACs.  `tools/sfx_check.py` after any change
   to them (the AY's against a model of the player, `--inject` for the middle chip's, which the

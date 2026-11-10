@@ -58,7 +58,6 @@ void PreloadMusic(short which)
     /* (not over a song playing: it is loaded where that one is) */
     if (which < 0 || which >= 15 || which == s_loaded || g_mus_song)
         return;
-    music_halt();
     g_mus_which = (uint8_t)which;
     s_loaded = -1;
     if (mus_call_c(MUS_LOAD_PAGE, mus_load))
@@ -68,7 +67,7 @@ void PreloadMusic(short which)
 
 void ChooseMusic(short which)
 {
-    music_halt();
+    music_quiet(); /* (the song not mixed from here: the interrupt runs on while it loads) */
     g_mus_song = false;
     g_mus_fast = 0;
     if (which >= 0 && which < 15) {
@@ -80,6 +79,7 @@ void ChooseMusic(short which)
         }
         g_mus_song = s_loaded == which;
     }
+    music_stop();
     mus_call_c(MUS_CODE_PAGE, mus_start);
     music_go();
 }

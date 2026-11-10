@@ -19,7 +19,7 @@
         PUBLIC  _music_isr, _mus_install, _mus_call
         PUBLIC  _g_mus_r, _g_mus_w, _g_mus_halves, _g_mus_late, _g_mus_line2, _g_mus_frames
         PUBLIC  _g_mus_half_bytes, _g_mus_src, _g_mus_off, _g_mus_fast
-        PUBLIC  _g_sfx_q, _g_sfx_head, _g_sfx_due, _g_sfx_pcm, _g_sfx_reset
+        PUBLIC  _g_sfx_q, _g_sfx_head, _g_sfx_due, _g_sfx_pcm, _g_sfx_reset, _g_mus_quiet
         EXTERN  _mus_fill, _video_sprites_isr, _input_sample
 
 VOL_PAGE        equ 52          ; (next_mem.h)
@@ -96,8 +96,12 @@ isr_late:
 isr_sent:
         ld      hl, _g_mus_r
         inc     (hl)
+        ld      a, (_g_mus_quiet)       ; (the clock stopped while the pack is read: music.h)
+        or      a
+        jr      nz, isr_counted
         ld      hl, _g_mus_halves
         inc     (hl)
+isr_counted:
 
         ; at line 240, the sprites, the controls sampled, the sound effects' frame due
         bit     0, e
@@ -262,6 +266,7 @@ _g_mus_halves:  defb 0                  ; half frames, counted (music.h)
 _g_mus_frames:  defb 0                  ; frames, counted at line 240 (music.h)
 _g_mus_line2:   defb 0                  ; the second half's line
 _g_mus_fast:    defb 0                  ; FastMusic (mixer.c)
+_g_mus_quiet:   defb 0                  ; the pack being read: the song not mixed (music.h)
 mus_busy:       defb 0                  ; mixing (in an interrupt)
 mus_sp:         defw 0                  ; (the game's stack, while on the music's)
 _g_mus_late:    defw 0

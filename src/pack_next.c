@@ -51,12 +51,13 @@ static void s_read(void) __naked
     __endasm;
 }
 
-/* (pack.h) one call, with the ROM in and DivMMC's automapping on; MMU0-1 and NR 0x0A put back after
- * (the interrupts left off).  The music is stopped first (music.h: video_frame starts it again),
- * as its interrupt would map its pages over the ROM. */
+/* (pack.h) one call, with the ROM in and DivMMC's automapping on; MMU0-1 and NR 0x0A put back after.
+ * The interrupts are off for the call alone, as DivMMC is over the bottom 16K meanwhile, where
+ * the music's interrupt maps its pages; and the music is quiet until the next video_frame
+ * (music.h), as its song's loader reads the pack. */
 void pack_call(void (*fn)(void))
 {
-    music_halt();
+    music_quiet();
     intrinsic_di();
     uint8_t mmu0 = ZXN_READ_REG(0x50), mmu1 = ZXN_READ_REG(0x51), nr0a = ZXN_READ_REG(0x0a);
     ZXN_NEXTREG(0x50, 0xff);
@@ -67,6 +68,8 @@ void pack_call(void (*fn)(void))
     ZXN_NEXTREGA(0x0a, nr0a);
     ZXN_NEXTREGA(0x50, mmu0);
     ZXN_NEXTREGA(0x51, mmu1);
+    if (g_mus_running)
+        intrinsic_ei();
 }
 
 int pack_init(void)

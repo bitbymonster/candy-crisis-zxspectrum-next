@@ -89,7 +89,7 @@ void sfx_frame(void)
     s_step = g_mus_hz60 ? 256 : 307;
     s_take();
     ZXN_WRITE_MMU1(SLOT_PAGE);
-    if (g_sfx_reset) { /* (silenced behind its back: music_next.c music_halt) */
+    if (g_sfx_reset) { /* (the first frame: every register sent) */
         g_sfx_reset = 0;
         for (uint8_t c = 0; c < 3; c++) {
             sfx_quiet[c] = 0;

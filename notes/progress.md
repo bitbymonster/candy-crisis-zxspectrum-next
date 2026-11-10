@@ -919,3 +919,29 @@ a frame beside level 3's song.
   them, random keys down): all the same.  JNext: E, T, R, A held one at a time count player 1's
   left, right, rotate, drop, and player 2's too with player 1's codes copied into `g_keys[1]` (the
   script cannot press the cursor keys: the last commit's `.nex` shows the same).
+
+## 2026-11-10 (5): the sound effects play on while the pack is read
+
+The chime at a game's start stopped as the level's screen and song loaded (some 130 frames),
+and went on when the screen was up: every read of the pack stopped the music's interrupt and
+the copper (`music_halt`) until the next `video_frame`, through the unpacking and the song's
+loading between the reads too.
+* Now a read makes the music quiet (`music_quiet`, `g_mus_quiet` in `music_isr.asm`) until the
+  next `video_frame`: the interrupt runs on, but `mus_fill` mixes no song (its loader uses the
+  post table, and loads where the song is): the sample playing or silence; the AY's effects play
+  on; the half frames are not counted (the game's clock stopped, as before).  The interrupts are
+  off only inside each esxDOS call (`pack_call`): DivMMC is over the bottom 16K then, where the
+  interrupt maps its pages.  On the Next a read takes time: the copper plays its last frame
+  again meanwhile (silence while quiet), and a line interrupt missed puts itself right (each
+  sets the other half's line).
+* `ChooseMusic` stops the interrupt (`music_stop`, no longer silencing the AY) only to start the
+  song.  `video_load_screen` turns the interrupts off from line 230 for the screens' swap at 240.
+* Measured (JNext, `--wav-record`, ENTER on the menu at frame 1500): before, the chime played 7
+  frames, then about 145 silent, then the rest; now it plays through (about 100 frames) while
+  the load goes on, at 60Hz and 50Hz.  The loading takes a little longer (the interrupt's work):
+  a win's preload to the next screen 203 frames to 208.
+* Checked: `tools/music_check.py` 1 3 10 at 60Hz, 1 10 at 50Hz: 0 differ, late 0;
+  `tools/sfx_check.py` OK at 60Hz, and `--pcm victory`, `--pcm loss` OK (at 50Hz it says
+  DIFFERENT, r 0.899/0.891, as the last commit's build does); `tools/screen_check.py` 0;
+  autoplay from level 1 to frame 11,500, and a win into level 2 (the left given the round), the
+  same events and the same picture as the last commit's build.

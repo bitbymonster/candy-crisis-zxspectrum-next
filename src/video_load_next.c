@@ -10,6 +10,7 @@
 #include <z80.h>
 
 #include "assets.h"
+#include "music_play.h"
 #include "next_mem.h"
 #include "pack.h"
 
@@ -179,13 +180,17 @@ void video_load_screen(uint32_t asset, uint8_t faces)
         s_unpack();
         ZXN_NEXTREGA(0x51, mmu1);
     }
-    /* its palette into Layer 2's palette not in use; then, below the picture, both shown (the
-     * music is stopped while the pack is read: nothing can delay this) */
+    /* its palette into Layer 2's palette not in use; then, below the picture, both shown: the
+     * interrupts off from line 230 (the music's, at 240 too, would delay it) */
     s_palette(s_l2 ? 0x10 : 0x50, 0, S_PAL, 256);
     s_unbank5(); /* (MMU2-3 as they were) */
-    while (ZXN_READ_REG(0x1f) == 240)
-        ;
-    while (ZXN_READ_REG(0x1f) != 240 || (ZXN_READ_REG(0x1e) & 1))
+    for (;;) {
+        uint8_t l = ZXN_READ_REG(0x1f);
+        if (!(ZXN_READ_REG(0x1e) & 1) && l >= 230 && l < 240)
+            break;
+    }
+    intrinsic_di();
+    while (ZXN_READ_REG(0x1f) != 240)
         ;
     s_l2 = !s_l2;
     ZXN_NEXTREGA(0x12, s_l2 ? L2_BANK2 : L2_BANK);
@@ -193,6 +198,8 @@ void video_load_screen(uint32_t asset, uint8_t faces)
      * puts them on again) */
     ZXN_NEXTREGA(0x15, ZXN_READ_REG(0x15) & ~0x01);
     ZXN_NEXTREGA(0x43, s_l2 << 2);
+    if (g_mus_running)
+        intrinsic_ei();
 }
 
 void video_opponent(uint8_t frame)

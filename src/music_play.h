@@ -7,8 +7,12 @@
  * doing, which gets the time left.  Memory: next_mem.h.  The same interrupt counts the half
  * frames, which is the game's clock (video_frame), and puts up the sprites at line 240.
  *
- * Once started (ChooseMusic), it runs to the end, a song or silence (ChooseMusic(-1)), but for
- * reading the pack: pack_next.c stops it (music_halt), and video_frame starts it again.
+ * Once started (ChooseMusic), it runs to the end, a song or silence (ChooseMusic(-1)).  While
+ * the pack is read (pack_next.c) it is quiet (music_quiet), until video_frame (music_resume):
+ * the song is not mixed, as its loader uses the mixer's pages, but the sound effects play on,
+ * the AY's and the samples; and the half frames are not counted, the game's clock stopped.  The
+ * interrupts are off only during each esxDOS call (DivMMC is over the bottom 16K, where the
+ * interrupt maps its pages): the copper plays its last frame again meanwhile.
  *
  * The host build plays nothing yet (music_host.c). */
 #ifndef MUSIC_PLAY_H
@@ -35,9 +39,13 @@ extern uint8_t g_mus_tenths;
 /* Halves the copper had to play again, as none was mixed in time */
 extern uint16_t g_mus_late;
 
-/* Stopped (the copper, the interrupt), for the pack's reads: a no-op if not running */
-void music_halt(void);
-/* Running again after music_halt, where the song was (or not, if it was never started) */
+/* Quiet (above), for the pack's reads: a no-op if not running */
+void music_quiet(void);
+/* Stopped (the copper, the interrupt; the AY's effects held), to start a song: a no-op if not
+ * running */
+void music_stop(void);
+/* Not quiet; and running again after music_stop, where the song was (or not, if it was never
+ * started) */
 void music_resume(void);
 #endif
 
