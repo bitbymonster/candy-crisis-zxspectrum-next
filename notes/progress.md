@@ -822,3 +822,30 @@ back to the menu.
   menu again.  A game, the menu, a second game: its screen whole.  The menu at its 100th frame 0
   pixels from the host's; `tools/screen_check.py` 0.  (The page itself only by its screenshots:
   the host build has no keys in its tests.)
+
+## 2026-11-10: KillBlobs draws a dying cell only when its picture changes
+
+The slowdown after a large pop is the Kill ticks, not the finding of the group (done once, at
+the Zap tick).  The original draws every dying cell every tick, but a blob's flash changes every 2
+ticks, its squish every 4, a gray's every 6 to 8.  `zap.c` `g_kill_shown` (in bank 21 with the
+code, `zap_asm.asm`: main memory has no room) holds what `KillBlobs` last drew on each cell, and a
+cell is drawn only when that differs; a board's is forgotten when its last call was not the tick
+before (another pop, a new round), a cell's when it empties.  When nothing is drawn the cell's
+sprites are still cleaned if the board has any (`DrawSpriteCount`), as before.  Bank 21 has 161
+bytes free (was 454).
+
+Level 10, computer against computer, seed 0x1a1b (`tools/tick_profile.py --seconds 30`), a
+player's part of a Kill tick, median / 90th percentile: 135.5K / 188.8K to 126.8K / 173.8K
+cycles; `SurfaceDrawBlob` in those ticks 994 calls to 417 (6.3K each).  `tools/game_load.py`
+(same seed) levels 3, 10, 11: 77.5%, 65.5%, 76.4% (the last commit's `.nex`) to 77.9%, 66.2%,
+77.8%.  (The last commit's 77.5% on level 3 is well below the 93.1% of 2026-11-09's "where it
+stands": something since then costs, not yet looked at.)
+
+What is left in a Kill tick (`KillBlobs` 108K median): the chunks, 15.2K a blob (two sprites
+each: `DrawChunks`'s chain of calls), about 33K a tick; the rest its own C and the scans.  The
+Zap tick: 178K median.
+
+* Checked: the host's pictures the same as the last commit's, frame by frame (levels 1, 3, 6,
+  10, seeds 0x1a1b and 7, 8,000 frames each); `tools/screen_check.py` 0 (level 10 at six frames
+  through its pops at 60Hz, two at 50Hz); `tools/logic_check.sh` all the same;
+  `tools/z80_check.sh 10 1 ""` the same.

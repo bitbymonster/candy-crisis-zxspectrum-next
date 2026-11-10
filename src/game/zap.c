@@ -290,6 +290,22 @@ static unsigned char zap_next_dying( unsigned char i )
 }
 #endif
 
+/* (port: what KillBlobs last drew on each cell of each board (x * kGridDown + y): the original
+ * draws each dying cell every tick, but its picture changes only every 2 to 8 ticks, and nothing
+ * else draws on a dying cell while it dies.  So a cell is drawn only when its picture is not the
+ * one it shows.  KILL_UNKNOWN for a cell not drawn by the last tick's KillBlobs; all of a board's
+ * forgotten when its last call was not the tick before (another pop, a new round...): the
+ * tick's low 16 bits.  On the
+ * Next, in bank 21 with the code (zap_asm.asm): main memory has no room.) */
+#define KILL_UNKNOWN 0xff
+#ifdef __SDCC
+extern unsigned char g_kill_shown[2][kGridAcross * kGridDown];
+extern unsigned short g_kill_tick[2];
+#else
+static unsigned char g_kill_shown[2][kGridAcross * kGridDown];
+static unsigned short g_kill_tick[2];
+#endif
+
 void KillBlobs( int player )
 {
 	int x,y;
@@ -298,7 +314,8 @@ void KillBlobs( int player )
 	 * afresh at each use; and the tables static, as sdcc copies a local table onto the stack at
 	 * each call: together most of this function's time) */
 	signed char *g, *s, *d;
-	unsigned char i, base;
+	unsigned char i, base, state, kind, *shown;
+	MTicks now;
 	static const int   position[] = { 0, 15, 27, 39, 51, 63, 72, 81, 90, 99, 105,111,117,123,126,129,131,132,133,134,135,135,136,136,137,137,138,138,138,139,139,139,139,140,140,140 };
 	static const int   shading [] =
     {
@@ -353,10 +370,17 @@ void KillBlobs( int player )
 	MRect myRect;
 	MBoolean busy = false; /* (port: no dPoint, oPoint, scan: DrawZapScore, below) */
 	
-	if( blobTime[player] > GameTickCount( ) )
+	now = GameTickCount( );
+	if( blobTime[player] > now )
 		return;
-	
+
 	blobTime[player]++;
+
+	/* (port: g_kill_shown: see there) */
+	shown = g_kill_shown[player];
+	if( (unsigned short)( g_kill_tick[player] + 1 ) != (unsigned short)now )
+		memset( shown, KILL_UNKNOWN, kGridAcross * kGridDown );
+	g_kill_tick[player] = (unsigned short)now;
 
 	SDLU_AcquireSurface( playerSurface[player] );
 	
@@ -383,6 +407,9 @@ void KillBlobs( int player )
 		s = g_zap_suction + i;
 		d = &death[player][0][0] + i;
 		{
+			/* (port: what each cell shows worked out, then drawn only if it changed, both kinds
+			 * by the same code: g_kill_shown.  KILL_UNKNOWN: the cell emptied.) */
+			kind = 0;
 			if( *g >= kFirstBlob &&  // if a blob is dying
 				*g <= kLastBlob &&
 				*s == kInDeath )
@@ -392,33 +419,18 @@ void KillBlobs( int player )
 				
 				CalcBlobRect( x, y, &myRect );
 				
-				if( *d >= 0 && *d <= kZapFrames ) // draw its death
-				{					
-					if( *d == kZapFrames )
-					{
-						*g = kEmpty;
-						*s = kNoSuction;
-						charred[player][x][y] = kNoCharring;
-						SurfaceDrawBlob( player, &myRect, kEmpty, kNoSuction, kNoCharring );
-						CleanSpriteArea( player, &myRect );
-					}
-					else
-					{
-						SurfaceDrawBlob( player, &myRect,
-								         *g,
-								         blobGraphic[ *d ],
-								         kNoCharring );
-						CleanSpriteArea( player, &myRect );
-					}
-					
-					CleanChunks( player, x, y, *d, character[player].zapStyle );
-				}
-				else
+				kind = 1;
+				if( *d == kZapFrames )
 				{
-					SurfaceDrawBlob( player, &myRect, *g,
-								(blobTime[player] & 2)? kFlashDarkBlob: kNoSuction, kNoCharring );
-					CleanSpriteArea( player, &myRect );
+					*g = kEmpty;
+					*s = kNoSuction;
+					charred[player][x][y] = kNoCharring;
+					state = KILL_UNKNOWN;
 				}
+				else if( *d >= 0 && *d < kZapFrames ) // draw its death
+					state = (unsigned char)blobGraphic[ *d ];
+				else
+					state = (blobTime[player] & 2)? kFlashDarkBlob: kNoSuction;
 			}
 			else
 			{
@@ -429,23 +441,42 @@ void KillBlobs( int player )
 					
 					if( *d >= 0 && *d <= kZapFrames )
 					{
+						kind = 2;
 						if( *d == kZapFrames )
 						{
 							*g = kEmpty;
 							*s = kNoSuction;
-							SurfaceDrawBlob( player, &myRect, kEmpty, kNoSuction, kNoCharring );
+							state = KILL_UNKNOWN;
 						}
 						else
 						{
-							SurfaceDrawBoard( player, &myRect );
-							SurfaceDrawAlpha( &myRect, kGray, kLight, grayGraphic[ *d ] );
+							state = (unsigned char)grayGraphic[ *d ];
 							busy = true;
 						}
-						CleanSpriteArea( player, &myRect );
 					}
 					
 					(*d)++;
 				}
+			}
+			if( kind )
+			{
+				if( state == KILL_UNKNOWN || shown[i] != state )
+				{
+					shown[i] = state;
+					if( kind == 2 && state != KILL_UNKNOWN )
+					{
+						SurfaceDrawBoard( player, &myRect );
+						SurfaceDrawAlpha( &myRect, kGray, kLight, state );
+					}
+					else
+						SurfaceDrawBlob( player, &myRect, *g, state == KILL_UNKNOWN? kNoSuction: state,
+						                 kNoCharring );
+					CleanSpriteArea( player, &myRect );
+				}
+				else if( DrawSpriteCount( player ) )
+					CleanSpriteArea( player, &myRect );
+				if( kind == 1 && *d >= 0 && *d <= kZapFrames )
+					CleanChunks( player, x, y, *d, character[player].zapStyle );
 			}
 		}
 	}

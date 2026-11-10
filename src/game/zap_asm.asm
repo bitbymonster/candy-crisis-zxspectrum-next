@@ -58,3 +58,15 @@ found:
 none:
         ld      l, CELLS
         ret
+
+;; KillBlobs's record of what each dying cell shows (zap.c: g_kill_shown, g_kill_tick), in bank
+;; 21 with its code: main memory has no room.  0xff: not known.
+
+        SECTION BANK_21
+
+        PUBLIC  _g_kill_shown, _g_kill_tick
+
+_g_kill_shown:
+        DEFS    2 * CELLS, 0xff
+_g_kill_tick:
+        DEFS    2 * 2, 0
