@@ -872,3 +872,36 @@ Zap tick: 178K median.
   the opponent's styles 0-4 and style 3 mirrored, seeds 0x1a1b and 7, 8,000 frames each);
   `tools/screen_check.py` 0 (level 10 at four frames through its pops and level 3 at three, 60Hz;
   level 10 at 50Hz); `tools/logic_check.sh` all the same; `tools/z80_check.sh 3 1 ""` the same.
+
+## 2026-11-10 (3): the scorch looked at only when it may have changed; where level 3's speed went
+
+Level 3's speed had fallen from about 89% to 77.5% since 2026-11-09 (3).  Each commit since built
+and measured (`tools/game_load.py` 3 10 11, the same seed):
+
+| commit | 3 | 10 | 11 |
+|---|---|---|---|
+| `3ee0b13` (the pupils; the chain scores before it changed nothing) | 88.9% | 74.1% | 85.3% |
+| `255c043` the scorch | 80.1% | 68.5% | 79.7% |
+| `f2d8a54` the redefinable controls | 77.5% | 65.5% | 76.4% |
+
+Measured on level 3 (`tick_profile.py --incl`): `draw_scorch_sprites` 35.4K cycles every tick
+with nothing charred (all 156 cells of both boards looked at, sdcc's C, through a far call), and
+`CheckKeys` 15.0K (`keys_held` 3.9K a player: `key_down` for eight keys).  The game has about 142K
+a frame beside level 3's song.
+
+* `draw_column.c draw_scorch_sprites` now looks at the boards only when the scorch may have
+  changed: a bomb going off (`grenadeFrame` up to `kBlastFrames`: new charring), or a board with
+  charring that has not stood still since its last look (stood still: a piece falling, no column
+  bouncing), or has faded (`fadeCharTime`'s low byte moved: `FadeCharred`, every 135 ticks and
+  only while a piece falls).  Otherwise the sprite list's first slots are still the last
+  frame's scorch (both builds keep a slot's sprite until it is written again; the screen's change
+  only turns the layer off), and its palettes.  Most of a game no board has any charring.  The
+  fade keeps the original's timing: it was never the cost.  Main memory: 856 bytes for the stack.
+* `draw_scorch_sprites` 35.4K to 2.6K median (4.2K most: no bomb in 120 seconds of level 10's
+  profile); `DrawSprites` 53.2K to 20.8K.  `tools/game_load.py` levels 3, 10, 11: 78.4%, 67.0%,
+  78.7% to 86.3%, 70.4%, 84.6%.
+* Checked: the host's pictures the same as the last commit's frame by frame through games with
+  bombs (levels 5 and 3, two seeds each, 9,000 frames: bombs at ticks 4,470-6,728, found with a
+  print put in `PlaceGrenade` for the purpose and taken out); `tools/screen_check.py` 0 on level 5
+  after its bombs (ticks 4,598-5,535 at 60Hz, the scorch on the right board; 5,957 at 50Hz).
+* Next: `CheckKeys`.

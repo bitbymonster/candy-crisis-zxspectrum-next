@@ -9,6 +9,7 @@
 
 #include "players.h"
 #include "grays.h"
+#include "zap.h"
 
 #include "assets.h"
 #include "video.h"
@@ -77,6 +78,11 @@ static int16_t s_text_x( uint8_t p, int16_t h ) { return s_board_x[p] + two_thir
 static int16_t s_text_y( int16_t v ) { return BOARD0_Y + two_thirds( v - kBlobVertSize ); }
 
 static uint8_t s_scorch_level; /* (draw_scorch_sprites: the palettes' step written, 0xff: none) */
+/* (draw_scorch_sprites, at its last look at the boards: the sprites it wrote (from slot 0: they
+ * stay in the list until written over); for each board whether it had any charring that could be
+ * shown, whether it stood still (a piece falling, no column bouncing), and fadeCharTime's low byte
+ * (it moves on 135 at each fade)) */
+static uint8_t s_scorch_n, s_scorch_any[2], s_scorch_still[2], s_scorch_fade[2];
 
 void draw_text_init( void )
 {
@@ -188,9 +194,50 @@ uint8_t draw_text_sprites( uint8_t p, uint8_t n )
 
 static const uint8_t s_scorch_pals[] = SCORCH_PALS; /* (SCORCH_LEVELS x 7 x 16 entries) */
 
+/* Whether board p stands still: a piece falling (the board's blobs do not move, die or appear),
+ * no column bouncing */
+static uint8_t s_still( uint8_t p )
+{
+	uint8_t x;
+	if( role[p] != kFalling )
+		return 0;
+	for( x = 0; x < kGridAcross; x++ )
+		if( rowBounce[p][x] >= 0 )
+			return 0;
+	return 1;
+}
+
 uint8_t draw_scorch_sprites( uint8_t n )
 {
-	uint8_t p, x, y, gap, level = 0xff;
+	uint8_t p, x, y, gap, level = 0xff, n0 = n, look = 0, still[2];
+	/* (what was drawn is drawn again only if it may have changed: a bomb has gone off (new
+	 * charring), or a board with charring has not stood still since the last look, or has faded.
+	 * Otherwise the sprites from slot 0 are still last frame's, and the palettes.  Most of a game
+	 * no board has any charring, and this is all) */
+	for( p = 0; p < 2; p++ )
+	{
+		still[p] = s_still( p );
+		if( grenadeFrame[p] <= kBlastFrames ||
+		    ( s_scorch_any[p] && ( !still[p] || !s_scorch_still[p] ||
+		                           (uint8_t)fadeCharTime[p] != s_scorch_fade[p] ) ) )
+			look = 1;
+	}
+	if( !look )
+		return n + s_scorch_n;
+	for( p = 0; p < 2; p++ )
+	{
+		const signed char *c = &charred[p][0][0];
+		uint8_t i;
+		s_scorch_still[p] = still[p];
+		s_scorch_fade[p] = (uint8_t)fadeCharTime[p];
+		s_scorch_any[p] = 0;
+		for( i = 0; i < kGridAcross * kGridDown; i++ )
+			if( ( c[i] & 0x0F ) && (uint8_t)c[i] >= 0x40 )
+			{
+				s_scorch_any[p] = 1;
+				break;
+			}
+	}
 	for( p = 0; p < 2; p++ )
 	{
 		const signed char *g = &grid[p][0][0], *s = &suction[p][0][0], *c = &charred[p][0][0];
@@ -228,6 +275,7 @@ uint8_t draw_scorch_sprites( uint8_t n )
 		s_scorch_level = level;
 		video_sprite_palette( 7 * 16, s_scorch_pals + level * 7 * 32, 7 * 16 );
 	}
+	s_scorch_n = n - n0;
 	return n;
 }
 
