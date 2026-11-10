@@ -905,3 +905,17 @@ a frame beside level 3's song.
   print put in `PlaceGrenade` for the purpose and taken out); `tools/screen_check.py` 0 on level 5
   after its bombs (ticks 4,598-5,535 at 60Hz, the scorch on the right board; 5,957 at 50Hz).
 * Next: `CheckKeys`.
+
+## 2026-11-10 (4): the controls cheaper
+
+* `src/input_asm.asm` (bank 21, which stays mapped for the game and the menus): `keys_held` in Z80
+  code, each code's row and bit from a table; the C in `input.c` is its specification, which the
+  host runs.  `CheckKeys` works each player's joystick and the four counts in place (`s_player`,
+  `s_count` gone: sdcc's calls cost more than their work).  Main memory: 879 bytes for the stack.
+* `CheckKeys` 15.0K cycles a tick to 7.5K (`keys_held` 3.9K a player to 1.3K; `input_read`
+  2.6K).  `tools/game_load.py` levels 3, 10, 11: 86.3%, 70.4%, 84.6% to 88.0%, 74.7%, 85.7% -
+  level 3 where it was before the scorch (88.9%), 10 and 11 above.
+* Checked: `keys_held` in z88dk's simulator against the C, 40,000 calls (random codes, none among
+  them, random keys down): all the same.  JNext: E, T, R, A held one at a time count player 1's
+  left, right, rotate, drop, and player 2's too with player 1's codes copied into `g_keys[1]` (the
+  script cannot press the cursor keys: the last commit's `.nex` shows the same).

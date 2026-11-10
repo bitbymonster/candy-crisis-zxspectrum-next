@@ -58,7 +58,11 @@ void input_read(void);
 uint8_t key_down(uint8_t code);
 
 /* (input.c) a player's controls' keys down: bit k for control k (KEY_LEFT...) */
+#ifdef __SDCC
+uint8_t keys_held(uint8_t player) __z88dk_fastcall; /* (on the Next in Z80 code: input_asm.asm) */
+#else
 uint8_t keys_held(uint8_t player);
+#endif
 
 /* (keys.c) the menus' controls held now (input_read first): M_* */
 #define M_UP 0x01

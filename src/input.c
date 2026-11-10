@@ -22,6 +22,8 @@ uint8_t key_down(uint8_t code)
 #define C_ROTATE 4
 #define C_DROP 8
 
+/* (on the Next in Z80 code, input_asm.asm: the same) */
+#ifndef __SDCC
 uint8_t keys_held(uint8_t p)
 {
     const uint8_t *k = g_keys[p][0];
@@ -31,40 +33,36 @@ uint8_t keys_held(uint8_t p)
             c |= bit;
     return c;
 }
+#endif
 
-/* A player's controls down: their keys and joystick */
-static uint8_t s_player(uint8_t p)
-{
-    uint8_t c = keys_held(p), j = g_joystick[p] ? g_joy[g_joystick[p] - 1] : 0;
-    /* (Kempston / Mega Drive pad: bit 0 right, 1 left, 2 down, 3 up, 4 fire, 5 the pad's C) */
-    if (j & 0x02)
-        c |= C_LEFT;
-    if (j & 0x01)
-        c |= C_RIGHT;
-    if (j & 0x38)
-        c |= C_ROTATE;
-    if (j & 0x04)
-        c |= C_DROP;
-    return c;
-}
-
-static void s_count(short *k, uint8_t down)
-{
-    if (down)
-        (*k)++;
-    else
-        *k = 0;
-}
+/* A control's count in hitKey: the ticks it has been held, 0 when not (the original's) */
+#define COUNT(k, down) do { if (down) (k)++; else (k) = 0; } while (0)
 
 void CheckKeys(void)
 {
+    /* (each player's keys and joystick, then the counts, in place: these were small functions,
+     * and sdcc's calls cost more than their work) */
+    KeyList *h = hitKey;
+    uint8_t p, c, j;
     input_read();
-    for (uint8_t p = 0; p < PLAYERS; p++) {
-        uint8_t c = s_player(p);
-        KeyList *h = &hitKey[p];
-        s_count(&h->left, c & C_LEFT);
-        s_count(&h->right, c & C_RIGHT);
-        s_count(&h->rotate, c & C_ROTATE);
-        s_count(&h->drop, c & C_DROP);
+    for (p = 0; p < PLAYERS; p++, h++) {
+        c = keys_held(p);
+        j = g_joystick[p];
+        if (j) {
+            /* (Kempston / Mega Drive pad: bit 0 right, 1 left, 2 down, 3 up, 4 fire, 5 the pad's C) */
+            j = g_joy[j - 1];
+            if (j & 0x02)
+                c |= C_LEFT;
+            if (j & 0x01)
+                c |= C_RIGHT;
+            if (j & 0x38)
+                c |= C_ROTATE;
+            if (j & 0x04)
+                c |= C_DROP;
+        }
+        COUNT(h->left, c & C_LEFT);
+        COUNT(h->right, c & C_RIGHT);
+        COUNT(h->rotate, c & C_ROTATE);
+        COUNT(h->drop, c & C_DROP);
     }
 }

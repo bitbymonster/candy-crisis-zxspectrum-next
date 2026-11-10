@@ -86,6 +86,9 @@ code rather than writing new ones, and keep a note here of anything that differs
 * `--map builddir/X.map` lets a script use `@_symbol`; `on execute`, `log` with the `C:` cycle
   count for timing; `--dac-trace` for the sound.
 * Script files with `${...}` are best written with the Write tool, not a shell heredoc.
+* `press "key" for N`: one key at a time (of several pressed in the same frame only the first is
+  held), and the Next's extended keys (the cursor keys, NR 0xB0) cannot be pressed at all: to
+  test player 2's controls, copy player 1's codes into `g_keys[1]`.
 * A script's conditions join with `and`, not `&&`.  `on execute @_f` is by logical address:
   for code in a page mapped over another's (the music's, at 0x6000), add `and nextreg[0x53] ==
   48`.
