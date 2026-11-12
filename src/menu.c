@@ -11,6 +11,8 @@
 #include "random.h"
 #include "zap.h"
 #include "music.h"
+#include "music_play.h"
+#include "config.h"
 #include "soundfx.h"
 #include "score.h"
 
@@ -25,7 +27,7 @@
 #define GLOW_OFF 192
 #define GLOW_STEP 6
 #define GLOW_DISABLED GLOW_OFF
-#define ENABLED ((1 << MENU_1P) | (1 << MENU_2P) | (1 << MENU_CONTROLS) | (1 << MENU_QUIT))
+#define ENABLED ((1 << MENU_1P) | (1 << MENU_2P) | (1 << MENU_SETTINGS) | (1 << MENU_QUIT))
 
 /* the original's level.c's falling blobs */
 #define SPLATS 16      /* kNumSplats */
@@ -41,7 +43,7 @@ static int16_t s_top[SPLATS], s_left[SPLATS];
 static int8_t s_state[SPLATS];
 static uint8_t s_colour[SPLATS], s_add, s_time;
 
-static uint8_t s_hidden; /* the items hidden (the controls' page) */
+static uint8_t s_hidden; /* the items hidden (the settings page) */
 
 static uint8_t s_enabled(uint8_t i) { return (ENABLED >> i) & 1; }
 
@@ -70,7 +72,7 @@ static void s_item_palette(uint8_t i)
 /* ---- moving between the items: four rows, then the bottom one (controls, high scores,
  * quit: left to right) ---- */
 
-static const uint8_t s_bottom_row[3] = {MENU_CONTROLS, MENU_HISCORES, MENU_QUIT};
+static const uint8_t s_bottom_row[3] = {MENU_SETTINGS, MENU_HISCORES, MENU_QUIT};
 
 /* the row of item i (the bottom row 4) */
 static uint8_t s_row(uint8_t i) { return i < MENU_HISCORES ? i : 4; }
@@ -134,7 +136,7 @@ static uint8_t s_splats(void)
 {
     uint8_t n = 0;
     s_time++;
-    if (--s_add == 0 && !s_hidden) { /* (none new over the controls' page) */
+    if (--s_add == 0 && !s_hidden) { /* (none new over the settings page) */
         for (uint8_t b = 0; b < SPLATS; b++) {
             if (s_state[b] == IDLE_SPLAT) {
                 uint8_t side = (uint8_t)RandomBefore(2);
@@ -197,24 +199,26 @@ static uint8_t s_frame(void)
     return 0;
 }
 
-/* ---- the controls (keys.h): a page over the menu's screen, its items hidden.  A row for each
- * control and the joysticks, a column for each player; then the defaults, and done.  The text
+/* ---- the settings (keys.h, config.h): a page over the menu's screen, its items hidden.  A row
+ * for each control and the joysticks, a column for each player; the refresh rate (the Next's,
+ * config.h g_force_hz: unchanged or 60Hz); then the defaults (the controls'), and done.  The text
  * in the score's font (score.c characterList, as tiles: draw.c s_char), the chosen in yellow
  * (the tilemap's palette 7, the charred blobs' once: no longer used) ---- */
 
 #define PAL_CHOSEN 7
-#define C_ROWS 7       /* the four controls, the joystick, the defaults, done */
+#define C_ROWS 8       /* the four controls, the joystick, the refresh rate, the defaults, done */
 #define C_JOY 4
-#define C_DEFAULTS 5
-#define C_DONE 6
+#define C_HZ 5         /* (config.h g_force_hz: one cell, in player 1's column) */
+#define C_DEFAULTS 6
+#define C_DONE 7
 #define C_LABEL 3      /* (columns: the labels', each player's) */
 #define C_P0 13
 #define C_P1 26
 #define C_WIDTH 12
 
-static const uint8_t s_c_row[C_ROWS] = {13, 15, 17, 19, 21, 24, 27}; /* (tile rows: 2 each) */
+static const uint8_t s_c_row[C_ROWS] = {13, 15, 17, 19, 21, 24, 27, 29}; /* (tile rows: 2 each) */
 static const char *const s_c_label[C_ROWS] = {"LEFT", "RIGHT", "ROTATE", "DROP", "JOYSTICK",
-                                              "DEFAULTS", "DONE"};
+                                              "REFRESH", "DEFAULTS", "DONE"};
 static uint8_t s_c_row_at, s_c_col; /* the cell chosen: its row, column (0, 1: the player) */
 
 /* the text of n characters (at most C_WIDTH: blanks after) at col, row in palette pal */
@@ -235,15 +239,24 @@ static void s_text(uint8_t col, uint8_t row, const char *text, uint8_t n, uint8_
     }
 }
 
-/* a cell of the page: a control's keys, a joystick ("NONE", "1", "2"), or "PRESS A KEY" (waiting
- * for one); in yellow if chosen */
+/* a cell of the page: a control's keys, a joystick ("NONE", "1", "2"), the refresh rate
+ * ("UNCHANGED", "60HZ", "50HZ"), or "PRESS A KEY" (waiting for one); in yellow if chosen */
 static void s_cell(uint8_t r, uint8_t p, uint8_t waiting)
 {
     char text[C_WIDTH + 8];
-    uint8_t n = 0, pal = r == s_c_row_at && p == s_c_col ? PAL_CHOSEN : PAL_DIGITS;
+    uint8_t n = 0, pal = r == s_c_row_at && (p == s_c_col || r == C_HZ) ? PAL_CHOSEN : PAL_DIGITS;
     if (waiting) {
         for (const char *t = "PRESS A KEY"; *t; t++)
             text[n++] = *t;
+    } else if (r == C_HZ) {
+        if (g_force_hz) {
+            text[n++] = (char)('0' + g_force_hz / 10);
+            text[n++] = '0';
+            text[n++] = 'H';
+            text[n++] = 'Z';
+        } else
+            for (const char *t = "UNCHANGED"; *t; t++)
+                text[n++] = *t;
     } else if (r == C_JOY) {
         if (g_joystick[p])
             text[n++] = (char)('0' + g_joystick[p]);
@@ -279,8 +292,18 @@ static void s_c_draw(void)
         if (r <= C_JOY) {
             s_cell(r, 0, 0);
             s_cell(r, 1, 0);
-        }
+        } else if (r == C_HZ)
+            s_cell(r, 0, 0);
     }
+}
+
+/* row r's cell in column c, if it has cells */
+static void s_c_cell_at(uint8_t r, uint8_t c)
+{
+    if (r <= C_JOY)
+        s_cell(r, c, 0);
+    else if (r == C_HZ)
+        s_cell(r, 0, 0);
 }
 
 /* the chosen cell changed to r, c: it and the last drawn again */
@@ -291,15 +314,13 @@ static void s_c_move(uint8_t r, uint8_t c)
     s_c_col = c;
     s_c_label_at(r0);
     s_c_label_at(r);
-    if (r0 <= C_JOY)
-        s_cell(r0, c0, 0);
-    if (r <= C_JOY)
-        s_cell(r, c, 0);
+    s_c_cell_at(r0, c0);
+    s_c_cell_at(r, c);
 }
 
-/* the controls' page, until done or BREAK (the settings then saved): nonzero if the window was
+/* the settings page, until done or BREAK (the settings then saved): nonzero if the window was
  * closed */
-static uint8_t s_controls(void)
+static uint8_t s_settings(void)
 {
     uint8_t out[MENU_PENS * 2], last = 0xff;
     /* (the yellow: the digits' palette, its red and blue swapped, then the green the blue) */
@@ -345,6 +366,14 @@ static uint8_t s_controls(void)
         } else if (r == C_JOY) {
             g_joystick[c] = (uint8_t)((g_joystick[c] + 1) % 3);
             s_cell(r, c, 0);
+        } else if (r == C_HZ) {
+            /* unchanged (the machine's own rate) or 60Hz, at once (the song started again);
+             * 50Hz only from the file */
+            g_force_hz = g_force_hz == 60 ? 0 : 60;
+#ifdef __Z88DK_ZXNEXT__
+            music_set_hz();
+#endif
+            s_cell(r, 0, 0);
         } else {
             /* a key: once every key is let go, the next pressed (BREAK: as it was) */
             uint8_t k;
@@ -407,10 +436,10 @@ uint8_t TitleMenu(void)
         uint8_t pressed = held & ~last;
         last = held;
         if (pressed & M_SELECT) {
-            if (s_item != MENU_CONTROLS)
+            if (s_item != MENU_SETTINGS)
                 break;
             PlayMono(kChime);
-            if (s_controls())
+            if (s_settings())
                 return MENU_QUIT;
             last = 0xff;
             continue;

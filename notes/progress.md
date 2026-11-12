@@ -979,3 +979,36 @@ ticks 22%, the game waiting **42%** (200,000 cycles a frame at 60Hz, 240,000 at 
   default at 50Hz); `tools/sfx_check.py` OK, `--pcm loss`, `--pcm victory` OK.  The game's speed
   (`tools/game_load.py`, 60 seconds, before / after): level 1 100% / 100%, 3 88.0% / 88.0%, 10
   74.4% / 76.8%, 11 85.6% / 84.7% (no music late): the same.
+
+## 2026-11-12 (2): the refresh rate a setting; "Controls" is "Settings"
+
+* `candy.ini`'s `force_hz` (as the test builds' meson option): `60` or `50` sets the Next's
+  refresh rate at the start (NR 0x05); without it (or `0`, or anything else) the machine's is left
+  as it is, NR 0x05 not written (`music_far.c s_set_hz`, from `music_init`).  The test builds'
+  `CC_FORCE_HZ` is over it.  `g_force_hz` is in main memory (`main.c`): the front end's bank sets
+  it, bank 23 reads it.
+* The title menu's "Controls" page is "Settings" (`menu.c s_settings`, `MENU_SETTINGS`), with a
+  row more: REFRESH, "UNCHANGED" or "60HZ" ("50HZ" if the file says so; ENTER goes to 60HZ
+  from it), changed at once: `music_set_hz` stops the music, writes the rate (or the machine's
+  own back, read at the start), and starts the song again from its start at the new rate (the
+  copper's program made again).  Done saves it (`force_hz=60`, no line when unchanged).
+  DEFAULTS is the controls' only.
+* The menu's picture says "Settings": `build_assets.py settings_item` letters it at 640x480 from
+  the bottom row's own letters (S, e from Scores; t, n, s from Controls; i, g from High: the row
+  has no O or p for "Options"), each a band of columns cut at the brightness's minima, by its
+  brightness in Controls' blue with the items' glow left out, centred where "Controls" was.  The
+  screens' cache key has its constants (it had kept the old picture).
+* Checked in JNext with the release build (`builddir`, no forced rate; the "machine's" rate set
+  by the script: `set nextreg[0x05]` before `main`; a writable `--esxdos-stub-root`):
+  * no file: 50Hz stays 50Hz, 60Hz stays 60Hz; `force_hz=60` from 50Hz: 60Hz (264 lines);
+    `force_hz=50` from 60Hz: 50Hz; `force_hz = 0` and `FORCE_HZ=70` (60Hz machine): unchanged.
+  * Settings (A, A, E from One Player; ENTER; A x5; ENTER): from 50Hz, 60Hz at once (NR 0x05 bit
+    2, `g_mus_lines` 264), no music half late over 40 seconds; ENTER again: 50Hz back; from 60Hz
+    both stay 60Hz.  Done: the file kept its comment and `keys2=` and gained `force_hz=60`; with
+    the rate unchanged, no such line.
+  * The title song after the switch, against s3mplay_host at 15240Hz: 20,193 samples the same,
+    then 635 of silence (Done's file write: the music quiet for esxDOS), then 624,801 the same.
+  * Screenshots: the menu's "Settings", lit; the page's REFRESH row.
+* `tools/music_check.py` 0 1 at 60Hz and 50Hz: 0 differ, late 0; `tools/screen_check.py` 0 at
+  60Hz and 50Hz; `tools/menu_load.py`: 60Hz 1198 of 1199 frames a new tick, 50Hz the steady
+  1, 1, 1, 1, 2.

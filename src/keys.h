@@ -1,4 +1,4 @@
-/* The controls' keys, which the controls menu can change and the settings file (config.h) keeps
+/* The controls' keys, which the settings menu can change and the settings file (config.h) keeps
  * (from rainbowislands' keys.h).
  *
  * A key is a code: row * 8 + bit for the Spectrum's 8x5 matrix (row r read at port

@@ -60,14 +60,18 @@ effects (on the Next only: on the AY chips, each player's on its own side, made 
 original's samples by `tools/sfx_ay.py`), from level 1 (`notes/progress.md`).
 
 * Run the Next build in JNext: `/Applications/jnext.app/Contents/MacOS/jnext builddir/cc_next.nex`
+* The settings file, `candy.ini` beside the `.nex`: `keys=`, `keys2=`, `joystick=`, `joystick2=`
+  (written by the title menu's Settings page), and `force_hz=60` or `force_hz=50` for the Next's
+  refresh rate (without it the machine's is left as it is; Settings' REFRESH switches between
+  that and 60Hz, at once).
 * Run the host build from `builddir` (it reads `pack.bin` there, or `$CC_PACK`).
   `CC_SCREENSHOT=file.bmp CC_SCREENSHOT_FRAME=n` writes frame n's picture and ends.
 * `tools/screen_check.py` checks that both show exactly the same picture.
 * `tools/music_check.py LEVEL...` checks that the Next plays each level's song during the game
   exactly as s3mplay's host build mixes it; `tools/game_load.py` measures how the game keeps up
   with the music; `tools/sfx_check.py` checks the sound effects.  They want a build that sets
-  the refresh rate (`meson setup builddir60 -Dforce_hz=60`, or 50), as JNext keeps the last one
-  it ran at.
+  the refresh rate (`meson setup builddir60 -Dforce_hz=60`, or 50: over `candy.ini`'s), as
+  JNext keeps the last one it ran at.
 * `tools/sfx_ay.py --preview DIR` writes each effect's original and its AY version, for
   listening.
 

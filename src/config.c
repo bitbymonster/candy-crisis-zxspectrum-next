@@ -15,7 +15,7 @@
 
 /* The file's text, read and then written (on the Next above 0x4000, as the calls need: in this
  * bank) */
-#define NEW_TEXT KEYS_TEXT
+#define NEW_TEXT (KEYS_TEXT + 12) /* (and "force_hz=60\n") */
 static char s_text[CONFIG_MAX + 1 + NEW_TEXT];
 
 #ifdef __Z88DK_ZXNEXT__
@@ -158,8 +158,8 @@ static const char *s_line(const char *p, const char *end, const char **key, uint
 }
 
 /* the keys: those the menus write (config_save) */
-enum { K_KEYS, K_KEYS2, K_JOYSTICK, K_JOYSTICK2, K_COUNT };
-static const char *const s_keys[K_COUNT] = {"keys", "keys2", "joystick", "joystick2"};
+enum { K_KEYS, K_KEYS2, K_JOYSTICK, K_JOYSTICK2, K_FORCE_HZ, K_COUNT };
+static const char *const s_keys[K_COUNT] = {"keys", "keys2", "joystick", "joystick2", "force_hz"};
 
 /* a line's key: K_*, else K_COUNT */
 static uint8_t s_key(const char *key, uint8_t klen)
@@ -184,12 +184,19 @@ static void s_setting(const char *key, uint8_t klen, const char *val, uint8_t vl
         if (c >= '0' && c <= '2')
             g_joystick[k - K_JOYSTICK] = (uint8_t)(c - '0');
         break;
+    case K_FORCE_HZ:
+        if (vlen == 2 && val[1] == '0' && (val[0] == '5' || val[0] == '6'))
+            g_force_hz = val[0] == '5' ? 50 : 60;
+        else if (c == '0')
+            g_force_hz = 0;
+        break;
     }
 }
 
 void config_load(void)
 {
     keys_init();
+    g_force_hz = 0;
     uint16_t n = s_read(s_text, CONFIG_MAX);
     const char *p = s_text, *end = s_text + n, *key, *val;
     uint8_t klen, vlen;
@@ -220,5 +227,12 @@ uint8_t config_save(void)
     if (o > s_text && o[-1] != '\n')
         *o++ = '\n';
     o += keys_text(o);
+    if (g_force_hz) {
+        memcpy(o, "force_hz=", 9);
+        o[9] = (char)('0' + g_force_hz / 10);
+        o[10] = '0';
+        o[11] = '\n';
+        o += 12;
+    }
     return s_write(s_text, (uint16_t)(o - s_text));
 }

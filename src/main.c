@@ -43,6 +43,10 @@ void PortTotalVictory( void )
  * to start at, straight into a game without the menu, and the computer on both sides) */
 uint8_t g_start_level, g_autoplay;
 
+/* (config.h) the refresh rate asked for: 0 as the machine is, 50, 60.  Here, in main memory, as
+ * both the front end's bank (config.c, menu.c) and the music's set-up (music_far.c) use it */
+uint8_t g_force_hz;
+
 int main( void )
 {
 #ifdef __Z88DK_ZXNEXT__

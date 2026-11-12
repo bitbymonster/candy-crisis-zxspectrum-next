@@ -609,12 +609,47 @@ def menu_rects():
     return [(l // 2, t // 2 + 8, (r + 1) // 2, (b + 1) // 2 + 8) for t, l, b, r in MENU_RECTS]
 
 
+# The bottom row's "Controls" relettered "Settings" (the port's page has the refresh rate too:
+# src/menu.c s_settings), from the row's own letters at 640x480: each a band of columns (cut at
+# the brightness's minima between letters), the band's rows; each by its brightness (against
+# its own item's brightest, the glow behind left out) in Controls' blue.
+SETTINGS_ROWS = (436, 470)
+SETTINGS_LETTERS = [(330, 338), (364, 374), (234, 242), (234, 242), (301, 306), (224, 234), (306, 315),
+                    (265, 273)]  # S e (Scores), t t (Controls), i (High), n (Controls), g (High), s (Controls)
+SETTINGS_TEXT = (200, 278)       # where "Controls" is cleared (columns; the rows as above)
+SETTINGS_BLUE = (66, 92, 229)    # Controls' brightest, where High Scores' is 255
+SETTINGS_YELLOW = 280            # (columns from here: High Scores', recoloured)
+SETTINGS_GLOW = 56               # (the items' glow, up to about this bright: left out, as the band's edges would show)
+
+
+def settings_item(im):
+    a = np.asarray(im).astype(np.int32)
+    y0, y1 = SETTINGS_ROWS
+    letters = []
+    for x0, x1 in SETTINGS_LETTERS:
+        g = a[y0:y1, x0:x1]
+        peak = 255 if x0 >= SETTINGS_YELLOW else max(SETTINGS_BLUE)
+        v = np.minimum(g.max(axis=2, keepdims=True) * 255 // peak, 255)
+        v = np.clip((v - SETTINGS_GLOW) * 255 // (255 - SETTINGS_GLOW), 0, 255)  # (the glow left out)
+        letters.append(v * np.array(SETTINGS_BLUE) // 255)
+    out = a.copy()
+    t0, t1 = SETTINGS_TEXT
+    out[y0:y1, t0:t1] = np.median(a[y0 - 6:y0, t0:t1].reshape(-1, 3), axis=0).astype(np.int32)
+    width = sum(g.shape[1] for g in letters)
+    x = (204 + 273 - width + 1) // 2  # (centred where "Controls" was: columns 204-272)
+    for g in letters:
+        w = g.shape[1]
+        out[y0:y1, x:x + w] = np.maximum(out[y0:y1, x:x + w], g)
+        x += w
+    return Image.fromarray(np.clip(out, 0, 255).astype(np.uint8))
+
+
 def menu_screen(res):
     """The menu's screen: (320x256 indices, palette).  The picture but the items' rects in
     MENU_PAL0 colours; each item's rect in MENU_PENS of its own after them, so that the game can
     darken or light an item by its palette entries alone."""
     scr = Image.new("RGB", (320, 256))
-    scr.paste(scaled(load(res, "PICT_302"), 320, 240), (0, 8))
+    scr.paste(scaled(settings_item(load(res, "PICT_302")), 320, 240), (0, 8))
     rgb = np.asarray(scr).copy()
     rest = rgb.copy()
     for x0, y0, x1, y1 in menu_rects():
@@ -707,7 +742,8 @@ def main():
             im = Image.fromarray(idx, "P")
             im.putpalette(next_image.NEXT_RGB[np.array(pal)].astype(np.uint8).reshape(-1).tolist())
             im.save(os.path.join(a.check, f"screen_{i:02d}.png"))
-    menu_key = f"{SCREEN_VERSION} menu {MENU_RECTS} {MENU_PENS}".encode() + open(os.path.join(a.res, "PICT_302.jpg"), "rb").read()
+    menu_key = (f"{SCREEN_VERSION} menu {MENU_RECTS} {MENU_PENS} {SETTINGS_ROWS} {SETTINGS_LETTERS} "
+                f"{SETTINGS_TEXT} {SETTINGS_BLUE} {SETTINGS_YELLOW} {SETTINGS_GLOW}").encode() + open(os.path.join(a.res, "PICT_302.jpg"), "rb").read()
     data, idx, pal = cached(os.path.join(a.out, "screen_cache"), menu_key, lambda: menu_asset(a.res, lzsa))
     add("SCREEN_MENU", data)
     defs += [f"#define MENU_PAL0 {MENU_PAL0}", f"#define MENU_PENS {MENU_PENS}",

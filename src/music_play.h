@@ -23,6 +23,9 @@
 
 /* Once, before the game: the machine's timing */
 void music_init(void);
+/* The refresh rate made config.h's g_force_hz (or the machine's own, if 0), the song playing
+ * started again at it (the settings menu) */
+void music_set_hz(void);
 
 #ifdef __Z88DK_ZXNEXT__
 /* Running (the interrupt on): the half frames are counted */

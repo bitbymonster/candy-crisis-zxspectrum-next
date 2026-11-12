@@ -18,7 +18,7 @@
 #define MENU_2P 2
 #define MENU_SOLITAIRE 3
 #define MENU_HISCORES 4
-#define MENU_CONTROLS 5
+#define MENU_SETTINGS 5 /* (the original's "Controls", relettered "Settings": build_assets.py) */
 #define MENU_QUIT 6
 
 /* The menu shown until an item is chosen: that item */
