@@ -47,7 +47,13 @@ uint8_t mus_call_c(uint16_t page, void *fn) __z88dk_callee __naked
 void music_quiet(void)
 {
     if (g_mus_running)
-        g_mus_quiet = 1;
+        g_mus_quiet |= 1;
+}
+
+void music_hold(void)
+{
+    if (g_mus_running)
+        g_mus_quiet |= 2;
 }
 
 void music_stop(void)

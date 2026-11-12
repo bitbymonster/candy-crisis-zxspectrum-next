@@ -541,6 +541,11 @@ void LoadStageScreen( int type )
 	video_load_screen( screens[type < 12 ? type : 12], VIDEO_FACES );
 	s_opp_frame = 0; /* (the screen shows the opponent's first face) */
 	memset( s_shown, 0, sizeof( s_shown ) ); /* (the panels drawn afresh) */
+	/* (and no sprites from the last screen's game: a player not playing - the best combo's
+	 * replay's right board, its next windows - would keep them) */
+	memset( s_pair, 0, sizeof( s_pair ) );
+	memset( s_next, 0, sizeof( s_next ) );
+	s_sprite_count[0] = s_sprite_count[1] = 0;
 	draw_text_init( ); /* (the texts over the boards: none) */
 }
 

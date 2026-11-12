@@ -1256,3 +1256,24 @@ first: that page is next).  A player's best combo is recorded at a game's end wi
   as the dialog opens chooses nothing (it is the keys' change that counts).
 * Checked in JNext (seed 0xa4a5, level 1, the dialog at frame 2807): A (player 1's drop): a new
   round, 4 credits; T then A: NO, the menu.
+
+## 2026-11-12: the music plays on while a screen loads; no last game's sprites in the replay
+
+* The pack's reads no longer stop the song (`pack_next.c pack_call`: `music_hold`, was
+  `music_quiet`): only a song's loading does (`ChooseMusic`, as before: its loader uses the
+  mixer's pages).  `g_mus_quiet` bit 0 is that, bit 1 the reads: either stops the game's clock
+  (the half frames not counted), so the game does not hurry after a load.  So the menu's song
+  plays on into the best combo's replay (`BeginRound( false )`), and a level's screen loads
+  under its song.  A screen's load takes longer with the song mixed meanwhile (the replay's:
+  about 22 frames, was 14).
+* The reads in pieces of 1K at most (`pack_read`, in asm: sdcc's loop was 69 bytes): each
+  esxDOS call holds the interrupts off, and an interrupt held past its half makes the copper
+  play a half again.  JNext answers esxDOS at once, so how long a real card's read of 1K takes
+  is not measured here.
+* `LoadStageScreen` clears the pairs', next windows' and boards' sprites: the replay after a
+  game showed the last game's (the right board's pair, both next windows: nobody draws them).
+* Main memory: 883 bytes for the stack (was 943).
+* Checked: JNext, the menu then High Scores (builddir60): the DAC writes against s3mplay_host's
+  title song, 99018 samples from the menu's start through the replay's load, 0 differ.
+  `music_check.py 1 0` the same (late 0).  After a game left with BREAK, High Scores: the replay
+  with no other sprites.  `screen_check.py` 0, `--two` 0, `--level 255` 0.

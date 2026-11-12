@@ -153,8 +153,8 @@ static void s_pcm_half(uint8_t k)
 }
 
 /* The ring mixed full (from the interrupt, and before it starts); and the AY's sound effects'
- * frames due played first (sound_play.h).  While the pack is read (g_mus_quiet: music.h) the
- * song is not mixed - its loader uses the post table, and may be loading over it - but the
+ * frames due played first (sound_play.h).  While the song is loaded (g_mus_quiet bit 0: music.h) it
+ * is not mixed - its loader uses the post table, and may be loading over it - but the
  * sample playing, or silence, is. */
 void mus_fill(void)
 {
@@ -164,7 +164,7 @@ void mus_fill(void)
     }
     while ((int8_t)(g_mus_w - g_mus_r) < RING) {
         uint8_t k = g_mus_w & (RING - 1);
-        if (g_mus_song && !g_mus_quiet)
+        if (g_mus_song && !(g_mus_quiet & 1))
             mix_half(SLOT(k) + 1, k);
         else
             s_pcm_half(k);

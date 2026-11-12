@@ -47,17 +47,21 @@ static void s_read(void) __naked
         rst 8
         .db 0x9d            ; F_READ
         pop ix
+        ld hl, (_s_buf)     ; (the next read after this one: pack_read)
+        ld bc, (_s_len)
+        add hl, bc
+        ld (_s_buf), hl
         ret
     __endasm;
 }
 
 /* (pack.h) one call, with the ROM in and DivMMC's automapping on; MMU0-1 and NR 0x0A put back after.
  * The interrupts are off for the call alone, as DivMMC is over the bottom 16K meanwhile, where
- * the music's interrupt maps its pages; and the music is quiet until the next video_frame
- * (music.h), as its song's loader reads the pack. */
+ * the music's interrupt maps its pages; and the game's clock held until the next video_frame
+ * (music_play.h: the song plays on, unless it is its loader that reads). */
 void pack_call(void (*fn)(void))
 {
-    music_quiet();
+    music_hold();
     intrinsic_di();
     uint8_t mmu0 = ZXN_READ_REG(0x50), mmu1 = ZXN_READ_REG(0x51), nr0a = ZXN_READ_REG(0x0a);
     ZXN_NEXTREG(0x50, 0xff);
@@ -89,9 +93,42 @@ void pack_seek(uint32_t offset)
     pack_call(s_seek);
 }
 
-void pack_read(void *dst, uint16_t n)
+/* (a read at a time at most: each esxDOS call holds the music's interrupt off - music_play.h) */
+#define PACK_CHUNK 1024 /* (pack_read: its asm has it) */
+
+void pack_read(void *dst, uint16_t n) __naked
 {
-    s_buf = dst;
-    s_len = n;
-    pack_call(s_read);
+    (void)dst;
+    (void)n;
+    __asm
+        pop af              ; (the return)
+        pop hl              ; dst
+        pop de              ; n
+        push de
+        push hl
+        push af
+        ld (_s_buf), hl
+    pack_read_more:
+        ld a, d
+        or e
+        ret z
+        ld bc, 1024         ; PACK_CHUNK, or what is left if less
+        ld a, d
+        cp 4
+        jr nc, pack_read_chunk
+        ld b, d
+        ld c, e
+    pack_read_chunk:
+        ld (_s_len), bc
+        ex de, hl
+        or a
+        sbc hl, bc
+        push hl             ; (n left)
+        ld hl, _s_read
+        push hl
+        call _pack_call
+        pop af
+        pop de
+        jr pack_read_more
+    __endasm;
 }

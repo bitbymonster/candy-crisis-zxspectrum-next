@@ -96,7 +96,7 @@ isr_late:
 isr_sent:
         ld      hl, _g_mus_r
         inc     (hl)
-        ld      a, (_g_mus_quiet)       ; (the clock stopped while the pack is read: music.h)
+        ld      a, (_g_mus_quiet)       ; (the clock stopped while the pack is read, or a song: music.h)
         or      a
         jr      nz, isr_counted
         bit     0, e                    ; (two at line 240, none at the second half's: music.h)
@@ -269,7 +269,7 @@ _g_mus_halves:  defb 0                  ; half frames, counted (music.h)
 _g_mus_frames:  defb 0                  ; frames, counted at line 240 (music.h)
 _g_mus_line2:   defb 0                  ; the second half's line
 _g_mus_fast:    defb 0                  ; FastMusic (mixer.c)
-_g_mus_quiet:   defb 0                  ; the pack being read: the song not mixed (music.h)
+_g_mus_quiet:   defb 0                  ; bit 0 a song loading: not mixed; bit 1 the pack read (music.h)
 mus_busy:       defb 0                  ; mixing (in an interrupt)
 mus_sp:         defw 0                  ; (the game's stack, while on the music's)
 _g_mus_late:    defw 0
