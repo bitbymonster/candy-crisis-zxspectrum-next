@@ -1247,3 +1247,12 @@ first: that page is next).  A player's best combo is recorded at a game's end wi
   candy.ini `combo=40 6 6 0 0 1 3 3 0 ...A6...26 NEXT`; replayed from the menu, level 1's
   screen, "NEXT / 40 POINTS", the replay's own combo 40.  `logic_check.sh "1 10" 1 1` and
   `z80_check.sh 10 1 ""` the same; `screen_check.py` 0, `--two` 0.
+
+## 2026-11-12: the continue dialog chosen with the drop key
+
+* `PortContinue`: a player's drop key (the menu's down: cursor down, joystick down) chooses, as
+  ENTER, SPACE and fire do; left, right and rotate move between YES and NO.  Before, every
+  control moved, and only ENTER/SPACE/fire chose - none of them a player's own key.  A drop held
+  as the dialog opens chooses nothing (it is the keys' change that counts).
+* Checked in JNext (seed 0xa4a5, level 1, the dialog at frame 2807): A (player 1's drop): a new
+  round, 4 credits; T then A: NO, the menu.

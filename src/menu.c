@@ -496,8 +496,9 @@ uint8_t TitleMenu(void)
 
 /* ---- the continue dialog (port.h PortContinue; the original's pause.c DrawContinueContents and
  * ContinueSelected): on the player's board, which is empty by then, in the score's font -
- * "CONTINUE", YES and NO (the chosen in yellow: left and right, or up and down, move; ENTER,
- * SPACE or fire chooses; BREAK is NO, as in a game it leaves), the countdown, the credits left.
+ * "CONTINUE", YES and NO (the chosen in yellow: left, right or rotate - up - move; drop - down -,
+ * ENTER, SPACE or fire chooses; BREAK is NO, as in a game it leaves), the countdown, the credits
+ * left.  (A key held as it opens - the drop, as the game was lost - chooses nothing.)
  * The countdown is the original's: 9 to 0, a digit each 100 ticks, kContinueSnd at each after
  * the first; past 0, NO.  The game's clock runs on meanwhile, as the original's did (and the
  * pieces' seed, as main.c moves it each tick). ---- */
@@ -539,9 +540,9 @@ unsigned char PortContinue(unsigned char credits)
             yes = 0;
             break;
         }
-        if (pressed & M_SELECT)
+        if (pressed & (M_SELECT | M_DOWN))
             break;
-        if (pressed & (M_LEFT | M_RIGHT | M_UP | M_DOWN))
+        if (pressed & (M_LEFT | M_RIGHT | M_UP))
             yes = !yes;
         if (++shade % 100 == 0) {
             if (shade == 1000) {
