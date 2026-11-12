@@ -22,7 +22,7 @@ to them, found in the binaries), the music's interrupt taken out, grouped by the
 player whose part of the tick they were in.
 
 Usage: tools/tick_profile.py [--build builddir60] [--level 10] [--seconds 60] [--seed 0x1a1b]
-                             [--human] [--fns NAME,...] [--incl NAME,...]"""
+                             [--human] [--fill N] [--fns NAME,...] [--incl NAME,...]"""
 import argparse
 import collections
 import os
@@ -30,6 +30,8 @@ import re
 import subprocess
 import sys
 import tempfile
+
+from game_load import fill_script
 
 JNEXT = "/Applications/jnext.app/Contents/MacOS/jnext"
 LOAD = 1500
@@ -97,6 +99,7 @@ def main():
     ap.add_argument("--seed", type=lambda v: int(v, 0), default=0x1a1b)
     ap.add_argument("--fns", default="")
     ap.add_argument("--human", action="store_true", help="the left player left alone")
+    ap.add_argument("--fill", type=int, default=0, help="the right board's bottom N rows kept full (game_load.py)")
     ap.add_argument("--incl", default="", help="functions timed whole: entry to return (by their call sites)")
     a = ap.parse_args()
     build = os.path.abspath(a.build)
@@ -118,7 +121,7 @@ def main():
         seeds = "".join(f"  set mem[@_g_port_seed+{i}] = {(a.seed >> 8 * i) & 0xff}\n" for i in range(4))
         with open(script, "w") as f:
             f.write(f"on execute @_GameInit once do\n  set mem[@_g_start_level] = {a.level}\n"
-                    f"  set mem[@_g_autoplay] = {0 if a.human else 1}\n{seeds}end\n")
+                    f"  set mem[@_g_autoplay] = {0 if a.human else 1}\n{seeds}end\n" + fill_script(a.fill))
             for tag, sym in marks:
                 if sym not in syms:
                     sys.exit(f"no {sym} in the map")

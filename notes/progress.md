@@ -1012,3 +1012,36 @@ ticks 22%, the game waiting **42%** (200,000 cycles a frame at 60Hz, 240,000 at 
 * `tools/music_check.py` 0 1 at 60Hz and 50Hz: 0 differ, late 0; `tools/screen_check.py` 0 at
   60Hz and 50Hz; `tools/menu_load.py`: 60Hz 1198 of 1199 frames a new tick, 50Hz the steady
   1, 1, 1, 1, 2.
+
+## 2026-11-12: why the game slows when the computer's board is nearly full (measured)
+
+The user: the game gets sluggish when the opponent's board is almost full, with nothing
+happening on it.
+
+* `tools/game_load.py` and `tools/tick_profile.py --fill N`: before each of the right player's
+  pieces the script rewrites its board's bottom N rows (`game_load.py fill_script`: vertical
+  pairs, each pair's neighbours of other colours, so nothing pops by itself; the tiles are not
+  redrawn: for timing only).  With `--human` that is the user's case: nobody on the left, the
+  computer on a crowded board on the right.
+* `tick_profile.py --level 10 --human`, without and with `--fill 9` (60 seconds, the same seed;
+  K cycles, the music's interrupt taken out; a frame 482K, the music 40-42% of it):
+
+  | | normal | bottom 9 rows full |
+  |---|---|---|
+  | a tick, median / 90% | 137 / 235 | 167 / 314 (0.65 of a frame: over what the music leaves) |
+  | `AIControl` in a falling tick, median / 90% / most | 8 / 35 / 138 | 86 / 179 / 302 |
+  | `ai_score_cells`, a placement's scoring | 27 | 54 |
+  | `ai_test` (the chain test) | not called | not called |
+  | `ChooseAIDestination`, a piece | 9 (the first minute's stacking) | 118 |
+  | `DetermineEmotion`, a piece | 39 | 41 |
+
+  The scoring's cost is per blob (the ten neighbour tests), so it doubles on a full board, and
+  the timed search then fits about one placement a tick: a decision's 23 placements take as
+  many ticks, and the pair, with only a few rows to fall, is falling for little more than
+  that.  So nearly every tick on a crowded board carries a placement of 80K or so.  The scans
+  on timers (`BlinkGrays`, `BlinkBored`, `FadeCharred`, `GlowBlobs`) and the scorch's are the
+  same on both boards.  `ChooseAIDestination`'s 118K is the shuffle (48 `RandomBefore`s), once
+  the first minute's stacking is over: not the board.
+* `tools/game_load.py --human`, levels 1 3 5 10 11: speed 98.6 96.1 97.1 94.8 93.1%; with
+  `--fill 9` 94.5 85.6 93.2 91.4 89.2% (late ticks on levels 10 and 11: 21.5% to 54.7%, 30.6%
+  to 46.3%; the filled board also loses rounds, so the levels' ends are in these).

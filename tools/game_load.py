@@ -14,10 +14,13 @@ it runs a tick each 60th of a second, at once if behind, and lets ticks go past 
   mlate    the music's halves not mixed in time (the copper played one again): should be 0
   level    the level reached by the end (the computer may win a round or two)
 
+--fill N: the right board's bottom N rows kept full (fill_script), for the computer's play on a
+crowded board.
+
 --human: the left player is left alone, the computer on the right only (as in a game against it,
 but that nobody plays: the left board fills and the round is lost, again and again).
 
-Usage: tools/game_load.py [--build builddir60] [--seconds 60] [-j 4] [--human] [--seed N] [LEVEL ...]
+Usage: tools/game_load.py [--build builddir60] [--seconds 60] [-j 4] [--human] [--fill N] [--seed N] [LEVEL ...]
   (default levels 1-12)"""
 import argparse
 import os
@@ -29,9 +32,24 @@ from concurrent.futures import ThreadPoolExecutor
 
 JNEXT = "/Applications/jnext.app/Contents/MacOS/jnext"
 LOAD = 3000  # (frames allowed for the .nex and the first song to load)
+GRID_ACROSS, GRID_DOWN = 6, 13  # (src/game/main.h kGridAcross, kGridDown)
+COLOURS = 5  # (kBlob.. : the fewest a level deals)
 
 
-def run(build, level, seconds, hz, tmp, auto=1, seed=None):
+def fill_script(rows, player=1):
+    """A script's lines that keep player's board nearly full: at each of the right player's pieces
+    (RetrieveBlobs with its role kRetrieveBlobs, its board settled), the bottom ROWS rows written
+    with vertical pairs of colours, each pair's neighbours of other colours (groups of 2: none pops
+    by itself, but a pair put next to one can).  The tiles are not redrawn: for timing only."""
+    if not rows:
+        return ""
+    base = player * GRID_ACROSS * GRID_DOWN
+    sets = "".join(f"  set mem[@_grid+{base + x * GRID_DOWN + y}] = {1 + (x + 2 * (y // 2)) % COLOURS}\n"
+                   for x in range(GRID_ACROSS) for y in range(GRID_DOWN - rows, GRID_DOWN))
+    return f"on execute @_RetrieveBlobs when mem[@_role+{player}] == 1 do\n{sets}end\n"
+
+
+def run(build, level, seconds, hz, tmp, auto=1, seed=None, fill=0):
     end = LOAD + seconds * hz
     script = os.path.join(tmp, f"level{level}.jds")
     w = lambda name, n: " ".join(f"${{mem[@{name}+{i}]}}" for i in range(n))  # noqa: E731
@@ -44,7 +62,7 @@ def run(build, level, seconds, hz, tmp, auto=1, seed=None):
                 f"  set mem[@_g_autoplay] = {auto}\n{seeds}end\n"
                 f'on execute @_music_go once do\n  log "GO"\nend\n'
                 f'on frame when FRAME % {hz} == 0 do\n  log "S {state}"\nend\n'
-                f"on frame when FRAME == {end + 2} do\n  exit 0\nend\n")
+                f"on frame when FRAME == {end + 2} do\n  exit 0\nend\n" + fill_script(fill))
     out = subprocess.run(["perl", "-e", f"alarm {seconds * 2 + 200}; exec @ARGV", JNEXT, "--headless",
                           "--silent", "--load", os.path.join(build, "cc_next.nex"),
                           "--map", os.path.join(build, "cc_next.map"), "--script", script],
@@ -80,10 +98,12 @@ def main():
     ap.add_argument("--seed", type=lambda v: int(v, 0), default=0x1a1b,
                     help="the game's seed (main.c g_port_seed: else the raster line at the start, which "
                          "moves with any change to the loading, and the game with it); -1, as it falls")
+    ap.add_argument("--fill", type=int, default=0,
+                    help="the right board's bottom N rows kept full (fill_script): its computer on a crowded board")
     a = ap.parse_args()
     with tempfile.TemporaryDirectory() as tmp, ThreadPoolExecutor(a.j) as pool:
         jobs = [pool.submit(run, os.path.abspath(a.build), lv, a.seconds, a.hz, tmp,
-                            0 if a.human else 1, None if a.seed < 0 else a.seed) for lv in a.levels]
+                            0 if a.human else 1, None if a.seed < 0 else a.seed, a.fill) for lv in a.levels]
         print(f"{'level':>5} {'speed':>6} {'late':>6} {'most':>5} {'lost':>5} {'mlate':>5} {'reached':>7}")
         for j in jobs:
             lv, r = j.result()
