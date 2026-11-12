@@ -41,6 +41,9 @@ typedef struct SDL_Rect {
  * game (the original's RegisteredVictory) */
 void PortGameOverScreen( void );
 void PortTotalVictory( void );
+/* (port) the continue dialog's choice (pause.c HandleDialog): nonzero to continue, with credits
+ * left (src/menu.c) */
+unsigned char PortContinue( unsigned char credits );
 
 /* (port) n in decimal at s, terminated: the end (the original uses SDL_snprintf) */
 char *PortFormatInt( char *s, long n );

@@ -28,8 +28,8 @@ common = ['main', 'draw', 'draw_column', 'input', 'keys', 'config', 'menu'] # sr
 # The game's code (src/game: the original's, notes/progress.md), in both builds; draw_stub.c is
 # the trace checks' display (tools/logic_check.sh), not the game's
 game = ['MTypes', 'control', 'game', 'gameticks', 'graphics', 'graymonitor', 'grays', 'hiscore',
-        'level', 'chunks', 'moving', 'next', 'opponent', 'players', 'random', 'score', 'stubs', 'tweak',
-        'victory', 'zap']
+        'level', 'chunks', 'moving', 'next', 'opponent', 'pause', 'players', 'random', 'score', 'stubs',
+        'tweak', 'victory', 'zap']
 
 # ----------------------------------------------------------------------------
 # Host build (SDL3): a software model of the Next's video, for debugging.  Run it from the
@@ -71,7 +71,7 @@ if zcc.found()
     'players' : 'BANK_20', 'moving' : 'BANK_20', 'graphics' : 'BANK_20', 'graymonitor' : 'BANK_20',
     'MTypes' : 'BANK_20',
     'zap' : 'BANK_21', 'grays' : 'BANK_21', 'next' : 'BANK_21', 'opponent' : 'BANK_21',
-    'control' : 'BANK_22', 'chunks' : 'BANK_22', 'tweak' : 'BANK_22', 'random' : 'BANK_22', 'score' : 'BANK_22',
+    'control' : 'BANK_22', 'chunks' : 'BANK_22', 'pause' : 'BANK_22', 'tweak' : 'BANK_22', 'random' : 'BANK_22', 'score' : 'BANK_22',
     'level' : 'BANK_23', 'victory' : 'BANK_23', 'hiscore' : 'BANK_23',
     'video_load_next' : 'BANK_23', 'music_far' : 'BANK_23', 'sound_next' : 'BANK_22',
     'draw_column' : 'BANK_23',
@@ -91,7 +91,7 @@ if zcc.found()
     output : ['far_names.h', 'far_stubs.asm'],
     input : files('tools/far_stubs.py'),
     command : [python, '@INPUT@', '@OUTDIR@'] + far_files,
-    depend_files : files('src/game/control.c', 'src/game/tweak.c', 'src/game/random.c',
+    depend_files : files('src/game/control.c', 'src/game/tweak.c', 'src/game/random.c', 'src/game/pause.c',
                          'src/game/score.c', 'src/game/level.c', 'src/game/victory.c',
                          'src/game/hiscore.c', 'src/video_load_next.c', 'src/music_far.c',
                          'src/sound_next.c', 'src/draw_column.c', 'src/keys.c', 'src/config.c', 'src/menu.c'),

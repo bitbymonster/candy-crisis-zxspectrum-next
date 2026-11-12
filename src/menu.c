@@ -15,6 +15,9 @@
 #include "config.h"
 #include "soundfx.h"
 #include "score.h"
+#include "gameticks.h"
+
+#include <string.h>
 
 #include "assets.h"
 #include "config.h"
@@ -324,9 +327,9 @@ static void s_c_move(uint8_t r, uint8_t c)
 
 /* the settings page, until done or BREAK (the settings then saved): nonzero if the window was
  * closed */
-static uint8_t s_settings(void)
+static void s_yellow(void)
 {
-    uint8_t out[MENU_PENS * 2], last = 0xff;
+    uint8_t out[MENU_PENS * 2];
     /* (the yellow: the digits' palette, its red and blue swapped, then the green the blue) */
     pack_seek(ASSET_PALETTES + PAL_DIGITS * 32);
     pack_read(out, sizeof(out));
@@ -337,6 +340,12 @@ static uint8_t s_settings(void)
         out[n + 1] = r & 1;
     }
     video_tile_palette(PAL_CHOSEN, out);
+}
+
+static uint8_t s_settings(void)
+{
+    uint8_t last = 0xff;
+    s_yellow();
     s_hidden = 1;
     for (uint8_t i = 0; i < MENU_ITEMS; i++)
         s_item_palette(i);
@@ -482,4 +491,65 @@ uint8_t TitleMenu(void)
     video_sprites_end(0);
     video_sprite_clip(BOARD0_Y, BOARD0_Y + 191);
     return s_item;
+}
+
+/* ---- the continue dialog (port.h PortContinue; the original's pause.c DrawContinueContents and
+ * ContinueSelected): on the player's board, which is empty by then, in the score's font -
+ * "CONTINUE", YES and NO (the chosen in yellow: left and right, or up and down, move; ENTER,
+ * SPACE or fire chooses; BREAK is NO, as in a game it leaves), the countdown, the credits left.
+ * The countdown is the original's: 9 to 0, a digit each 100 ticks, kContinueSnd at each after
+ * the first; past 0, NO.  The game's clock runs on meanwhile, as the original's did (and the
+ * pieces' seed, as main.c moves it each tick). ---- */
+
+#define K_COL (BOARD0_X / 8)                       /* (the board's first column: 12 of them) */
+#define K_ROW ((BOARD0_Y - TILE_Y0) / 8)           /* (its first row) */
+
+unsigned char PortContinue(unsigned char credits)
+{
+    char line[10];
+    uint8_t yes = 1, last = 0xff, held, pressed, n;
+    uint16_t shade = 0;
+    s_yellow();
+    s_text(K_COL + 2, K_ROW + 4, "CONTINUE", 8, 8, PAL_DIGITS);
+    /* (the credits: "n CREDITS", or "1 CREDIT") */
+    n = 0;
+    if (credits >= 10)
+        line[n++] = (char)('0' + credits / 10);
+    line[n++] = (char)('0' + credits % 10);
+    memcpy(line + n, " CREDITS", 8);
+    n += credits == 1 ? 7 : 8;
+    s_text(K_COL + (12 - n) / 2, K_ROW + 16, line, n, n, PAL_DIGITS);
+    for (;;) {
+        s_text(K_COL + 2, K_ROW + 8, "YES", 3, 3, yes ? PAL_CHOSEN : PAL_DIGITS);
+        s_text(K_COL + 8, K_ROW + 8, "NO", 2, 2, yes ? PAL_DIGITS : PAL_CHOSEN);
+        line[0] = (char)('9' - shade / 100);
+        s_text(K_COL + 5, K_ROW + 12, line, 1, 1, PAL_DIGITS);
+        if (video_frame()) {
+            yes = 0;
+            break;
+        }
+        g_ticks++;
+        g_port_seed++; /* (as the game's own ticks: main.c) */
+        input_read();
+        held = input_menu();
+        pressed = held & ~last;
+        last = held;
+        if (pressed & M_BACK) {
+            yes = 0;
+            break;
+        }
+        if (pressed & M_SELECT)
+            break;
+        if (pressed & (M_LEFT | M_RIGHT | M_UP | M_DOWN))
+            yes = !yes;
+        if (++shade % 100 == 0) {
+            if (shade == 1000) {
+                yes = 0;
+                break;
+            }
+            PlayMono(kContinueSnd);
+        }
+    }
+    video_clear(K_COL, K_ROW + 4, 12, 14);
+    return yes;
 }

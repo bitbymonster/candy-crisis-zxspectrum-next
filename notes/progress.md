@@ -1152,3 +1152,30 @@ rounds' ends and the placements that pop; and the games played differ with the t
 * Checked in JNext: screenshots from frame 550 to 700 the loading screen, the menu shown at
   frame 746 with every item dark, then One Player lit; the menu again after BREAK in a game.
   `tools/screen_check.py` 0, `--two` 0.
+
+## 2026-11-12: the continue dialog
+
+A one-player game lost with credits left asks to continue (the original's pause.c
+`HandleDialog( kContinueDialog )`); before, a continue was always taken.
+
+* `src/game/pause.c` (new, bank 22): the original's `HandleDialog` for the dialogs the port has
+  (so far the continue): its random numbers as the dialog opens (`RandomBefore( 250 )`, then
+  four points of the board: none used, but taken, as the pieces after them come from the same
+  generator), `kWhomp`, then on "No" the original's end - `ChooseMusic( -1 )`, `AddHiscore`,
+  `ShowGameOverScreen`, `showStartMenu` - and on "Yes" its new round.  `stubs.c`'s stand-in is
+  gone (main memory: 822 bytes for the stack, was 786).
+* The dialog itself, `PortContinue` (port.h; `src/menu.c`, the front end's bank), the Next's
+  way: on the player's board, empty by then, in the score's font as the settings page's -
+  "CONTINUE", YES and NO (the chosen in yellow; left/right or up/down move, ENTER, SPACE or fire
+  chooses, BREAK is NO, as in a game it leaves), the countdown, the credits left.  The countdown
+  is the original's: 9 to 0, 100 ticks a digit, `kContinueSnd` at each after the first, NO past
+  0.  The game's clock (`g_ticks`) and the pieces' seed run on meanwhile.  The checks' stand-in
+  (`draw_stub.c`) continues; their traces end at a round's end, before it.
+* The host's screenshot (`$CC_SCREENSHOT`) now exits once taken: returning "closed", a loop
+  that took that as an answer (the dialog's NO) went on to another frame and wrote its
+  picture over the first.
+* Checked: in JNext (seed 0xa4a5, level 1, nobody playing: the player loses at tick 2351, the
+  dialog at frame 2807): ENTER continues (credits 4, a new round); T (player 1's right) then
+  ENTER, NO, the menu; nothing pressed, the menu when the count passes 0.  `screen_check.py
+  --frame 3300` (in the dialog, its countdown at 4) 0 pixels differ; the default and `--two` 0.
+  `logic_check.sh "1 10" 1 1` the same.

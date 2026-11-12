@@ -301,7 +301,8 @@ int video_frame(void)
         SDL_DestroySurface(s);
         if (!ok)
             fprintf(stderr, "%s: %s\n", s_shot, SDL_GetError());
-        return 1;
+        exit(ok ? 0 : 1); /* (not "closed": a loop that took it so, the continue dialog's, would go
+                             on to another frame, and another picture over this one) */
     }
     SDL_UpdateTexture(s_tex, NULL, s_pixels, W * 4);
     SDL_RenderTexture(s_ren, s_tex, NULL, NULL);
