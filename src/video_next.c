@@ -173,7 +173,7 @@ uint8_t g_vf_most;
  * one's sprites up (g_vf_shown): the screen shows it, whole */
 volatile uint8_t g_vf_hold, g_vf_shown;
 
-uint8_t g_vf_frames0;
+uint8_t g_vf_frames0, g_vf_behind;
 uint16_t g_vf_line0;
 
 /* (video.h) the tick's start, now: again if the frame or the line's high bit changed meanwhile */
@@ -203,6 +203,7 @@ int video_frame(void)
         while (ZXN_READ_REG(0x1f) != 240)
             ;
         s_sprites();
+        g_vf_behind = 0;
         s_tick_start();
         return 0;
     }
@@ -224,6 +225,7 @@ int video_frame(void)
         if (s_due >= 10) {
             g_vf_late += first;
             s_due -= 10;
+            g_vf_behind = s_due;
             s_tick_start();
             return 0;
         }

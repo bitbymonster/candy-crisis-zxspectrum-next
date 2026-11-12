@@ -4,7 +4,7 @@
 ;; The board (g_ai_board: control.c's s_b) is at the start of a 256-byte page, its columns
 ;; PAD_DOWN long with a border of sentinels; the next page holds the chain test's marks, the
 ;; one after the cells of the cluster being looked at.  Both keep IX and IY (sdcc's frame
-;; pointer; the library's).
+;; pointer; the library's).  (The third page's end, past the cells, holds control.c's s_prefix.)
 ;
 ; ai_score_cells: for each cell of the board, with its deduction (g_ai_deductions, [x][y] as
 ; words):
@@ -14,12 +14,18 @@
 ;          above, 1 diagonally below and two above or below (the original's points / 10);
 ;          g_ai_blobs += 10 * k if a side or the cell four above is empty or it is in the top
 ;          four rows, else (10 * k) / 4
+; ai_score_span: the same for a span of one column (g_ai_span_cell, g_ai_span_ded, its g_ai_span_n
+; rows, the top four rows those whose count of rows to the span's end is at least
+; g_ai_span_top), added to the sums.  Both, while g_ai_record is set, write there the running
+; score (empties - grays + blobs) after each cell, and move it on.  (Two instructions of sc_span
+; are set for each call: the top rows' count, sc_top, and sc_next's jump.)
 ; Keeps IX and IY (sdcc's frame pointer; the library's).
 
         SECTION code_compiler
 
-        PUBLIC  _ai_score_cells, _ai_test
+        PUBLIC  _ai_score_cells, _ai_score_span, _ai_test
         EXTERN  _g_ai_board, _g_ai_deductions, _g_ai_empties, _g_ai_grays, _g_ai_blobs
+        EXTERN  _g_ai_span_cell, _g_ai_span_ded, _g_ai_span_n, _g_ai_span_top, _g_ai_record
 
         DEFC    PAD_DOWN = 17           ; (kGridDown + 4)
         DEFC    FIRST = PAD_DOWN + 2    ; (cell 0, 0)
@@ -31,6 +37,9 @@ _ai_score_cells:
         ld      (_g_ai_empties), hl
         ld      (_g_ai_grays), hl
         ld      (_g_ai_blobs), hl
+        call    sc_mode
+        ld      a, 10                   ; (13 - y >= 10: y < 4)
+        ld      (sc_top + 1), a
         ld      ix, (_g_ai_board)
         ld      bc, FIRST
         add     ix, bc
@@ -39,6 +48,41 @@ _ai_score_cells:
 sc_column:
         push    bc
         ld      b, 13                   ; (rows: 13 - y)
+        call    sc_span
+        ld      bc, 4                   ; (the next column: past the borders)
+        add     ix, bc
+        pop     bc
+        djnz    sc_column
+        pop     ix
+        ret
+
+_ai_score_span:
+        push    ix
+        call    sc_mode
+        ld      a, (_g_ai_span_top)
+        ld      (sc_top + 1), a
+        ld      ix, (_g_ai_span_cell)
+        ld      de, (_g_ai_span_ded)
+        ld      a, (_g_ai_span_n)
+        ld      b, a
+        call    sc_span
+        pop     ix
+        ret
+
+; sc_next's jump: to sc_record while g_ai_record is set
+sc_mode:
+        ld      hl, (_g_ai_record)
+        ld      a, h
+        or      l
+        ld      hl, sc_after
+        jr      z, sc_mode_set
+        ld      hl, sc_record
+sc_mode_set:
+        ld      (sc_next + 1), hl
+        ret
+
+; B cells (at least 1) from IX down its column, their deductions from DE
+sc_span:
 sc_cell:
         ld      a, (ix+0)
         or      a
@@ -136,7 +180,8 @@ sc_n10:
         or      a
         jr      z, sc_table
         ld      a, b
-        cp      10                      ; (13 - y >= 10: y < 4)
+sc_top:
+        cp      10                      ; (set: the rows to the span's end of the top four)
         jr      nc, sc_table
         ld      a, (ix-4)
         or      a
@@ -155,16 +200,32 @@ sc_table:
         inc     de
 
 sc_next:
+        jp      sc_after                ; (set: sc_record while recording)
+sc_after:
         inc     ix
         dec     b                       ; (djnz: too far)
         jp      nz, sc_cell
-        ld      bc, 4                   ; (the next column: past the borders)
-        add     ix, bc
-        pop     bc
-        dec     b
-        jp      nz, sc_column
-        pop     ix
         ret
+
+sc_record:                              ; the running score at g_ai_record, which moves on
+        push    de
+        push    bc
+        ld      hl, (_g_ai_empties)
+        ld      bc, (_g_ai_grays)
+        or      a
+        sbc     hl, bc
+        ld      bc, (_g_ai_blobs)
+        add     hl, bc
+        ex      de, hl
+        ld      hl, (_g_ai_record)
+        ld      (hl), e
+        inc     hl
+        ld      (hl), d
+        inc     hl
+        ld      (_g_ai_record), hl
+        pop     bc
+        pop     de
+        jp      sc_after
 
 ; ai_test: the chains (as an int), the board left as they leave it.  Passes until none pops:
 ; each finds every cluster once (a flood fill, the cells to look at pushed on the Z80's stack),

@@ -1045,3 +1045,58 @@ happening on it.
 * `tools/game_load.py --human`, levels 1 3 5 10 11: speed 98.6 96.1 97.1 94.8 93.1%; with
   `--fill 9` 94.5 85.6 93.2 91.4 89.2% (late ticks on levels 10 and 11: 21.5% to 54.7%, 30.6%
   to 46.3%; the filled board also loses rounds, so the levels' ends are in these).
+
+## 2026-11-12 (3): the computer's search cheaper on a crowded board
+
+From the measurements above.  The results are the same throughout (each change below gives the
+same scores, so the same decisions); the timing of the Next's spread search changes.
+
+* **A placement's score from the cells near the pair** (`control.c s_score_near`).  The board
+  is scored once a decision (`s_score_board`, the first time a placement needs it after
+  `s_clusters`), keeping the running score cell by cell (`s_prefix`, 79 words in the search's
+  third page past `ai_test`'s cells).  A cell's score depends on itself and the cells next to it,
+  diagonally, two above and below, and four above, so a cell put at (x, y) changes only those
+  from y - 2 to y + 4 in its column and y - 1 to y + 1 in the columns beside it: the placement's
+  score is the board's with those spans' scores before (from the running score) taken out and
+  after (`ai_score_span`) put in, the difference in 16 bits (it is less than 32768 either way).
+  Used when nothing pops (`s_pops`); a placement that pops is scored whole after its chains,
+  as before.  `control_asm.asm`: `ai_score_cells` is now six column spans of `sc_span`, which
+  `ai_score_span` also calls; two of its instructions are set for each call (the top rows'
+  count for a span, and the jump that records the running score).
+* **The timed search's guide**: the shortest placement's time this tick, not the last's (that
+  included any half of the music mixed meanwhile, some 50 lines, and so nearly always allowed
+  only one placement a tick); less the time the game was already behind when the tick began
+  (`video.h g_vf_behind`).  The tick that works out a board's clusters (116K cycles on a full
+  board) tries no placement (timed search only: the host's 3 a tick are as before).
+* `s_clustered` (the board the clusters are of) moved to the search's first page past the padded
+  board: main memory had a byte too few for the stack's 768 with the new variables (now 845).
+* `DetermineEmotion` (each piece) walks the boards by pointers: 40K cycles to 18K.  (8-bit
+  counts came to 21K: sdcc.)
+* `tools/tick_profile.py --over K`: the ticks over K thousand cycles, by both players' roles.
+
+Measured (`tools/tick_profile.py --level 10 --human --fill 9`, K cycles): a placement's scoring
+54 to 21 (its spans 2-6 each, the rest the C around them); the placements a tick 1 to several;
+`AIControl` in a falling tick, 90th percentile, 179 to 134.  What is left: a placement that pops
+(on that board some 15%) is still about 160 (the chain test and the whole score), and the
+clusters' tick 116 (`s_clusters`' flood fill, in C).  Of the ticks over 250K there, half are a
+round's end (`Losing`/`Winning`: the left player, idle, loses every round), the rest mostly a
+placement that pops.
+
+`tools/game_load.py` (60 seconds, the same seed), before this work / after:
+
+| | levels | speed before | after |
+|---|---|---|---|
+| computer v computer | 3, 5, 10, 11 | 88.0, 89.5, 76.8, 84.7% | 91.9, 87.4, 90.9, 98.6% |
+| `--human` | 1, 3, 5, 10, 11 | 98.6, 96.1, 97.1, 94.8, 93.1% | the same |
+| `--human --fill 9` | 1, 3, 5, 10, 11 | 94.5, 85.6, 93.2, 91.4, 89.2% | 95.6, 84.6, 94.9, 91.7, 88.6% |
+
+(Level 10, computer v computer: late ticks 78.6% to 22.6%.  The filled board's are mostly the
+rounds' ends and the placements that pop; and the games played differ with the timing.)
+
+* Checked: `tools/logic_check.sh` all 12 levels, seeds 1-3, monkeys 1-2: all the same; and, with
+  a temporary check that `s_score_near` equals the whole board's score at each placement, about
+  52,000 placements, none different.  `tools/z80_check.sh` levels 1, 10, 11, 12 (seed 1, monkey
+  1): the same (the assembly's spans and running scores).  `$CC_CHECK_AI=all` levels 2, 5, 10,
+  11, 12, 20,000 frames: 553 decisions, the spread search's all the whole one's.
+  `tools/screen_check.py` 0 pixels differ: 60Hz level 10 at frames 2600, 3400; 50Hz level 11
+  at 3000 (the search's pages hold `s_clustered` now, past the tiles).

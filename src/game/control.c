@@ -62,6 +62,9 @@ static void s_load( void );
 static void s_load_board( signed char board[kGridAcross][kGridDown] );
 static int s_test( void );
 static int32_t s_score( void );
+static void s_score_board( void );
+static uint8_t s_scored;
+static int32_t s_score_near( uint8_t x1, uint8_t y1, uint8_t x2, uint8_t y2, uint8_t two );
 /* (port: the search spread over ticks.  The original tries every placement when a piece comes,
  * which on the Next with the music takes many frames, and the game stops meanwhile.  Here
  * ChooseAIDestination draws its random numbers - the shuffle, and the final pick's, which no
@@ -94,7 +97,7 @@ typedef struct
 	signed char a, b;     /* the pair's colours then (a magic pair's change as it falls) */
 } Think;
 static Think s_think[2];
-static void s_clusters_of( int player );
+static uint8_t s_clusters_of( int player );
 static void s_think_tries( Think *t, int player, uint8_t n );
 static void s_think_end( Think *t, int player );
 #if !defined( __Z88DK_ZXNEXT__ ) && !defined( __SDCC )
@@ -290,7 +293,14 @@ void AIControl( int player )
 	if( s_think[player].on ) /* (port: the search, spread) */
 	{
 		AI_ON( );
-		s_clusters_of( player );
+		/* (the board's clusters, when worked out, are a tick's work on a full board: in the timed
+		 * search, nothing more that tick; the next, the first placement scores the board too) */
+		if( s_clusters_of( player ) && !g_ai_tries )
+		{
+			s_clusters_ready = 0;
+			AI_OFF( );
+			return;
+		}
 		s_think_tries( &s_think[player], player, g_ai_tries );
 		s_clusters_ready = 0;
 		AI_OFF( );
@@ -536,18 +546,21 @@ void ChooseAIDestination( int player )
 #ifndef PORT_AI_EXACT
 /* (port: s_clusters for player's board, unless they are of that board already: it does not
  * change while the pair falls, and the search takes some ticks) */
-static signed char s_clustered[kGridAcross][kGridDown];
+/* (the board they are of: in s_b's page, past the padded board - main memory is full; s_b is
+ * set by then, as s_clustered_for is 0 until s_clusters has run) */
+#define s_clustered ( s_b + PAD_SIZE )
 static uint8_t s_clustered_for; /* (the player + 1; 0: none) */
-static void s_clusters_of( int player )
+static uint8_t s_clusters_of( int player )
 {
-	if( s_clustered_for == player + 1 && !memcmp( s_clustered, grid[player], sizeof( s_clustered ) ) )
+	if( s_clustered_for == player + 1 && !memcmp( s_clustered, grid[player], sizeof( grid[player] ) ) )
 	{
 		s_clusters_ready = 1;
-		return;
+		return 0;
 	}
 	s_clusters( grid[player] );
-	memcpy( s_clustered, grid[player], sizeof( s_clustered ) );
+	memcpy( s_clustered, grid[player], sizeof( grid[player] ) );
 	s_clustered_for = (uint8_t)( player + 1 );
+	return 1;
 }
 
 #ifdef __Z88DK_ZXNEXT__
@@ -588,8 +601,14 @@ static int16_t s_lines( void )
 
 /* (port: up to n of t's placements tried, from t->next, as ChooseAIDestination's loop; the
  * board's clusters worked out, and the search's pages mapped.  On the Next, n 0: one, then
- * another while the last one's time would still end it within AI_TIME_PART of a tick from the
- * tick's start - the time the rest of the tick and the music's interrupt are left) */
+ * another while the shortest one's time this tick would still end it within AI_TIME_PART of a
+ * tick from the tick's start - the time the rest of the tick and the music's interrupt are
+ * left, less as much as the game was behind when the tick began (video.h g_vf_behind: else a
+ * late tick's search makes the next late, and the game, with the computer thinking on a full
+ * board, does not catch up).  (The shortest: a placement's time in lines includes any half of
+ * the music the interrupt mixed meanwhile, some 50 lines, which comes once a half frame
+ * wherever it falls: the last one's, as before, nearly always had one, and allowed one
+ * placement a tick) */
 #define AI_TIME_PART( lines ) ( (lines) / 2 )
 static void s_think_tries( Think *t, int player, uint8_t n )
 {
@@ -603,7 +622,9 @@ static void s_think_tries( Think *t, int player, uint8_t n )
 	{
 		n = 1; /* (not counted down) */
 		/* (a tick, a 60th of a second, in lines: a frame's at 60Hz, five sixths of one at 50) */
-		deadline = AI_TIME_PART( g_mus_hz60 ? (int16_t)g_mus_lines : (int16_t)g_mus_lines * 5 / 6 );
+		deadline = g_mus_hz60 ? (int16_t)g_mus_lines : (int16_t)g_mus_lines * 5 / 6;
+		/* (less the time the game is behind: the tick began that late) */
+		deadline = AI_TIME_PART( deadline ) - deadline * g_vf_behind / 10;
 		t0 = s_lines( );
 	}
 #else
@@ -630,7 +651,8 @@ static void s_think_tries( Think *t, int player, uint8_t n )
 		if( timed )
 		{
 			t1 = s_lines( );
-			last = t1 - t0;
+			if( last < 0 || t1 - t0 < last )
+				last = t1 - t0;
 			t0 = t1;
 		}
 #endif
@@ -699,51 +721,57 @@ int32_t TestAIDestination( int player, int testX, int testR )
 	 * in once - tempGrid is not read after) */
 	{
 		/* (port: where the original puts the pair: cell 1 always, cell 2 unless off the top) */
-		uint8_t p1, p2 = 0;
+		uint8_t p1, p2 = 0, x2 = 0, y1, y2 = 0;
 		signed char c1, c2 = kEmpty;
 		
 		height = GetRowHeight(player, testX);
+		y1 = (uint8_t)height;
 		switch( testR ) 
 		{
 			case upRotate:
 				p1 = PAD_AT( testX, height ); c1 = colorA[player]; height--;
-				if( height >= 0 ) { p2 = PAD_AT( testX, height ); c2 = colorB[player]; }
+				if( height >= 0 ) { p2 = PAD_AT( testX, height ); c2 = colorB[player]; x2 = testX; y2 = height; }
 				break;
 			
 			case downRotate:
 				p1 = PAD_AT( testX, height ); c1 = colorB[player]; height--;
-				if( height >= 0 ) { p2 = PAD_AT( testX, height ); c2 = colorA[player]; }
+				if( height >= 0 ) { p2 = PAD_AT( testX, height ); c2 = colorA[player]; x2 = testX; y2 = height; }
 				break;
 			
 			case leftRotate:
 				p1 = PAD_AT( testX, height ); c1 = colorA[player];
-				p2 = PAD_AT( testX-1, GetRowHeight(player,testX-1) ); c2 = colorB[player];
+				x2 = testX-1; y2 = GetRowHeight(player,testX-1);
+				p2 = PAD_AT( x2, y2 ); c2 = colorB[player];
 				break;
 			
 			default: /* (rightRotate) */
 				p1 = PAD_AT( testX, height ); c1 = colorA[player];
-				p2 = PAD_AT( testX+1, GetRowHeight(player,testX+1) ); c2 = colorB[player];
+				x2 = testX+1; y2 = GetRowHeight(player,testX+1);
+				p2 = PAD_AT( x2, y2 ); c2 = colorB[player];
 				break;		
 		}
 		
 		s_load_board( grid[player] );
+		if( !s_scored && s_clusters_ready )
+			s_score_board( ); /* (the board without the pair: s_score_near's) */
 		/* (port: nothing can pop, and the board stays as it is, unless the pair joins a cluster
-		 * of 4 or more: then no chains, without the chain test - see s_pops) */
+		 * of 4 or more: then no chains, without the chain test - see s_pops - and the score
+		 * from the cells near the pair - s_score_near) */
 		if( s_pops( p1, c1, p2, c2 ) )
 		{
 			s_b[p1] = c1;
 			if( p2 ) s_b[p2] = c2;
 			chains = s_test( );
+			result = s_score( );
 		}
 		else
 		{
 			s_b[p1] = c1;
 			if( p2 ) s_b[p2] = c2;
 			chains = 0;
+			result = s_score_near( (uint8_t)testX, y1, x2, y2, p2 != 0 );
 		}
 	}
-	
-	result = s_score( );
 		
 	if( (chains < 2) && (character[player].intellect > (24 * 2/3)) )
 	{
@@ -824,6 +852,10 @@ static void s_clusters( signed char board[kGridAcross][kGridDown] )
 		}
 	}
 	s_clusters_ready = 1;
+	s_scored = 0; /* (port: s_score_board, for s_score_near, when a placement first needs it) */
+#ifndef PORT_AI_EXACT
+	s_clustered_for = 0; /* (s_clusters_of sets it again: the score's running sums are this board's) */
+#endif
 }
 
 /* The clusters (by s_cluster) next to cell p of colour c, added to ids[] (n of them so far,
@@ -928,57 +960,77 @@ const int g_ai_deductions[kGridAcross][kGridDown] =
  * 32 at the end, which comes to what the original's 32-bit sum does.) */
 uint16_t g_ai_empties, g_ai_grays, g_ai_blobs; /* (the three sums, as ai_score_cells leaves them) */
 
+/* ai_score_span: the same for a span of one column's rows - n of them from row y, at s_b's
+ * g_ai_span_cell, their deductions from g_ai_span_ded - added to the three sums (not cleared
+ * first).  (g_ai_span_top is for the Z80 code, which counts the rows down to the span's end:
+ * a row is in the top four if that count is at least y + n - 3, the least 0; g_ai_span_y the C's.)
+ * Both, while g_ai_record is set, write there the running score (empties - grays + blobs, in
+ * 16 bits) after each cell, and move it on. */
+signed char *g_ai_span_cell;
+const int *g_ai_span_ded;
+uint8_t g_ai_span_n, g_ai_span_top, g_ai_span_y;
+int16_t *g_ai_record;
+
 #ifdef __SDCC
 void ai_score_cells( void ); /* (control_asm.asm: the same, in Z80 assembly) */
+void ai_score_span( void );
 #else
+static void ai_score_span( void )
+{
+	uint8_t y, n = g_ai_span_n;
+	signed char c, *q = g_ai_span_cell;
+	uint16_t change;
+	const int *d = g_ai_span_ded;
+	
+	for( y=g_ai_span_y; n; y++, q++, d++, n-- )
+	{
+		c = *q;
+		if( c == kEmpty )
+		{
+			g_ai_empties += *d;
+		}
+		else if( c == kGray )
+		{
+			g_ai_grays += *d;
+		}
+		else
+		{
+			change = 0;
+			if( c == q[1] ) change += 50;
+			if( c == q[-1] ) change += 50;
+			if( c == q[PAD_DOWN] ) change += 40;
+			if( c == q[-PAD_DOWN] ) change += 40;
+			if( c == q[-PAD_DOWN-1] ) change += 20;
+			if( c == q[PAD_DOWN-1] ) change += 20;
+			if( c == q[-PAD_DOWN+1] ) change += 10;
+			if( c == q[PAD_DOWN+1] ) change += 10;
+			if( c == q[2] ) change += 10;
+			if( c == q[-2] ) change += 10;
+			
+			if( q[-PAD_DOWN] == kEmpty || q[PAD_DOWN] == kEmpty ||
+			    y < 4 || q[-4] == kEmpty )
+				g_ai_blobs += change;
+			else
+				g_ai_blobs += change / 4;
+		}
+		if( g_ai_record )
+			*g_ai_record++ = (int16_t)( g_ai_empties - g_ai_grays + g_ai_blobs );
+	}
+}
+
 static void ai_score_cells( void )
 {
-	uint8_t x, y, p;
-	signed char c;
-	uint16_t empties = 0, grays = 0, blobs = 0, change;
-	const int *d;
+	uint8_t x;
 	
+	g_ai_empties = g_ai_grays = g_ai_blobs = 0;
 	for( x=0; x<kGridAcross; x++ )
 	{
-		p = PAD_AT( x, 0 );
-		d = g_ai_deductions[x];
-		for( y=0; y<kGridDown; y++, p++ )
-		{
-			c = s_b[p];
-			if( c == kEmpty )
-			{
-				empties += d[y];
-			}
-			else if( c == kGray )
-			{
-				grays += d[y];
-			}
-			else
-			{
-				change = 0;
-				if( c == s_b[p+1] ) change += 50;
-				if( c == s_b[p-1] ) change += 50;
-				if( c == s_b[p+PAD_DOWN] ) change += 40;
-				if( c == s_b[p-PAD_DOWN] ) change += 40;
-				if( c == s_b[p-PAD_DOWN-1] ) change += 20;
-				if( c == s_b[p+PAD_DOWN-1] ) change += 20;
-				if( c == s_b[p-PAD_DOWN+1] ) change += 10;
-				if( c == s_b[p+PAD_DOWN+1] ) change += 10;
-				if( c == s_b[p+2] ) change += 10;
-				if( c == s_b[p-2] ) change += 10;
-				
-				if( s_b[p-PAD_DOWN] == kEmpty || s_b[p+PAD_DOWN] == kEmpty ||
-				    y < 4 || s_b[p-4] == kEmpty )
-					blobs += change;
-				else
-					blobs += change / 4;
-			}
-		}
+		g_ai_span_cell = &s_b[PAD_AT( x, 0 )];
+		g_ai_span_ded = g_ai_deductions[x];
+		g_ai_span_y = 0;
+		g_ai_span_n = kGridDown;
+		ai_score_span( );
 	}
-	
-	g_ai_empties = empties;
-	g_ai_grays = grays;
-	g_ai_blobs = blobs;
 }
 #endif
 
@@ -987,6 +1039,78 @@ static int32_t s_score( void )
 {
 	ai_score_cells( );
 	return (int32_t)g_ai_empties - (int32_t)g_ai_grays + (int32_t)g_ai_blobs;
+}
+
+/* (port: a placement's score without scoring the whole board.  The board is scored, after
+ * s_clusters, before the pair is first put on it (s_base: s_score_board) and keeps its running score cell by cell, columns in
+ * turn (s_prefix: the score before cell x * kGridDown + y).  A cell's score depends on itself,
+ * the cells next to it and diagonally, two above and below, and four above; so a cell put at
+ * (x, y) changes the scores only of the cells in its column from y - 2 to y + 4, and in the
+ * columns at its sides from y - 1 to y + 1.  The placement's score is s_base with those cells'
+ * scores before (from s_prefix) taken out and their scores after (ai_score_span) put in: the
+ * same as the whole board's.  A column's span scores less than 32768 either way (at most
+ * 9999 + 800 + 11 x 260), so its 16-bit difference of running scores is exact.  For a board
+ * with nothing popped: s_b holding the board s_clusters scored, with the pair put on.) */
+#define s_prefix ( (int16_t *)( s_b + 2 * 256 + 0x60 ) ) /* (the third page past ai_test's cells, 78 at most) */
+static int32_t s_base;
+/* (s_scored: s_base and s_prefix are the board's that s_clusters looked at) */
+
+/* s_b's score and running scores (s_base, s_prefix), s_b left as it is */
+static void s_score_board( void )
+{
+	s_prefix[0] = 0;
+	g_ai_record = s_prefix + 1;
+	s_base = s_score( );
+	g_ai_record = 0;
+	s_scored = 1;
+}
+
+static int32_t s_score_near( uint8_t x1, uint8_t y1, uint8_t x2, uint8_t y2, uint8_t two )
+{
+	/* (each column's span, from index x + 1 for column x, its rows counted from 2 above the
+	 * board's top: row y at y + 2; none if lo > hi.  The change the pair makes, before against
+	 * after, is less than 32768 either way - the two cells' deductions, and a blob's points for
+	 * the cells near them - so it is worked out in 16 bits, wrapping, exactly) */
+	uint8_t lo[kGridAcross + 2], hi[kGridAcross + 2];
+	uint8_t x, a, b, i;
+	uint16_t before = 0;
+	const int16_t *pre = s_prefix;
+	
+	for( x=0; x<kGridAcross + 2; x++ )
+	{
+		lo[x] = 0xff;
+		hi[x] = 0;
+	}
+#define WIDEN( i, a, b ) do { if( (a) < lo[i] ) lo[i] = (a); if( (b) > hi[i] ) hi[i] = (b); } while( 0 )
+	WIDEN( x1, y1 + 1, y1 + 3 );
+	WIDEN( x1 + 1, y1, y1 + 6 );
+	WIDEN( x1 + 2, y1 + 1, y1 + 3 );
+	if( two )
+	{
+		WIDEN( x2, y2 + 1, y2 + 3 );
+		WIDEN( x2 + 1, y2, y2 + 6 );
+		WIDEN( x2 + 2, y2 + 1, y2 + 3 );
+	}
+#undef WIDEN
+	g_ai_empties = g_ai_grays = g_ai_blobs = 0;
+	for( x=0; x<kGridAcross; x++ )
+	{
+		a = lo[x + 1];
+		b = hi[x + 1];
+		if( a > b )
+			continue;
+		a = a < 2 ? 0 : a - 2;
+		b = b - 2 > kGridDown - 1 ? kGridDown - 1 : b - 2;
+		i = (uint8_t)( x * kGridDown + a );
+		g_ai_span_n = (uint8_t)( b - a + 1 );
+		before += (uint16_t)( pre[i + g_ai_span_n] - pre[i] );
+		g_ai_span_cell = &s_b[PAD_AT( x, a )];
+		g_ai_span_ded = &g_ai_deductions[0][0] + i;
+		g_ai_span_y = a;
+		g_ai_span_top = b > 2 ? (uint8_t)( b - 2 ) : 0; /* (a + n - 3) */
+		ai_score_span( );
+	}
+	return s_base + (int16_t)( (uint16_t)( g_ai_empties - g_ai_grays + g_ai_blobs ) - before );
 }
 
 int32_t ScoreTemporaryGrid( void ) /* (port: int32_t) */
@@ -1272,21 +1396,25 @@ int GetRowHeight( int player, int row )
 int DetermineEmotion( int player )
 {
 	int us = 0, them = 0, aboveWater = 1;
-	int x,y;
-	
+	uint8_t x, y; /* (port: the boards walked by pointers: 40K cycles a piece as the original's, 18K) */
+	const signed char *g = &grid[player][0][0], *h = &grid[1-player][0][0];
+
 	if( role[player] == kLosing )  return kEmotionPanic;
 	if( role[player] == kWinning ) return kEmotionHappy;
-	
+
 	for( x=0; x<kGridAcross; x++ )
 	{
-		for( y=0; y<kGridDown; y++ )
+		for( y=0; y<kGridDown; y++, g++, h++ )
 		{
-			if( aboveWater && (y<3) && (grid[player][x][y] != kEmpty) ) aboveWater = 0;
-			if( grid[player][x][y]   != kEmpty ) us++;
-			if( grid[1-player][x][y] != kEmpty ) them++;
+			if( *g != kEmpty )
+			{
+				us++;
+				if( y < 3 ) aboveWater = 0;
+			}
+			if( *h != kEmpty ) them++;
 		}
 	}
-	
+
 	if( us > 48 && !aboveWater ) return kEmotionPanic;
 	else if( abs(us-them) < 12 ) return kEmotionNeutral;
 	else if( us > them ) return kEmotionSad;

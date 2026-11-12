@@ -22,7 +22,8 @@ to them, found in the binaries), the music's interrupt taken out, grouped by the
 player whose part of the tick they were in.
 
 Usage: tools/tick_profile.py [--build builddir60] [--level 10] [--seconds 60] [--seed 0x1a1b]
-                             [--human] [--fill N] [--fns NAME,...] [--incl NAME,...]"""
+                             [--human] [--fill N] [--over K] [--fns NAME,...]
+                             [--incl NAME,...]"""
 import argparse
 import collections
 import os
@@ -100,6 +101,8 @@ def main():
     ap.add_argument("--fns", default="")
     ap.add_argument("--human", action="store_true", help="the left player left alone")
     ap.add_argument("--fill", type=int, default=0, help="the right board's bottom N rows kept full (game_load.py)")
+    ap.add_argument("--over", type=float, default=0,
+                    help="the ticks over this many K cycles (the music taken out): counted by both players' roles")
     ap.add_argument("--incl", default="", help="functions timed whole: entry to return (by their call sites)")
     a = ap.parse_args()
     build = os.path.abspath(a.build)
@@ -242,6 +245,17 @@ def main():
     for name in ROLES:
         if groups[name]["p"]:
             row("  " + name, groups[name]["p"])
+    if a.over:
+        over = [(r, t) for r, t in ticks if t["tick"] > a.over * 1000]
+        print(f"ticks over {a.over:.0f}K: {len(over)} of {len(ticks)}, by the players' roles "
+              "(their parts' median, K cycles):")
+        by = collections.defaultdict(list)
+        for r, t in over:
+            by[(ROLES[r[0]], ROLES[r[1]])].append(t)
+        for k, v in sorted(by.items(), key=lambda kv: -len(kv[1])):
+            med = lambda f: sorted(x[f] for x in v)[len(v) // 2] / 1000  # noqa: E731
+            print(f"  {k[0]:>13} {k[1]:<13} {len(v):6}   p0 {med('p0'):6.1f}  p1 {med('p1'):6.1f}  "
+                  f"draw {med('draw'):5.1f}  tick {med('tick'):6.1f}")
     if fn_time:
         print("functions (entry to the next marker):")
         for f in fns:

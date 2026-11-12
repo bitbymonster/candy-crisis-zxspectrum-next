@@ -75,6 +75,8 @@ int video_frame(void);
  * and the raster's line (for the computer player's search: control.c, s_lines) */
 extern uint8_t g_vf_frames0;
 extern uint16_t g_vf_line0;
+/* and how far behind the game was then: the tenths of a tick due already besides it (0-40) */
+extern uint8_t g_vf_behind;
 #endif
 
 #endif
