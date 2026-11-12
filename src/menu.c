@@ -31,7 +31,7 @@
 #define GLOW_OFF 192
 #define GLOW_STEP 6
 #define GLOW_DISABLED GLOW_OFF
-#define ENABLED ((1 << MENU_1P) | (1 << MENU_2P) | (1 << MENU_SETTINGS) | (1 << MENU_QUIT))
+#define ENABLED ((1 << MENU_1P) | (1 << MENU_2P) | (1 << MENU_HISCORES) | (1 << MENU_SETTINGS) | (1 << MENU_QUIT))
 
 /* the original's level.c's falling blobs */
 #define SPLATS 16      /* kNumSplats */
@@ -481,7 +481,7 @@ uint8_t TitleMenu(void)
             return MENU_QUIT;
         g_port_seed++; /* (the game's pieces: from how long the menu was up, too) */
     }
-    if (s_item != MENU_QUIT)
+    if (s_item < MENU_HISCORES) /* (as the original: the games' items) */
         PlayMono(kChime);
     /* (until the key is let go: the game's own keys can be the menu's) */
     do {
@@ -556,11 +556,13 @@ unsigned char PortContinue(unsigned char credits)
 }
 
 /* ---- the high score's name (port.h PortHiscoreName; the original's pause.c DrawHiScoreContents
- * and HiScoreSelected): on the player's board, as the continue dialog - "HIGH SCORE", the score,
- * "YOUR NAME", the name typed and a cursor (a blinking dot), "PRESS ENTER".  The letters, the
- * digits, SPACE and '.' (the Next's own key, or SYMB + M) type, as the font has them (capitals),
- * kPlace; DELETE (or CAPS + 0) takes the last back, kClick; ENTER, with a name, ends it, kSquishy
- * (without one, kClick).  At most kNameLength - 1 characters. ---- */
+ * and HiScoreSelected): on the player's board, as the continue dialog - "HIGH SCORE", "BEST
+ * COMBO" or both (the original's "Congratulations! ..."), the points, "YOUR NAME" (or in a game of
+ * two "PLAYER 1" or "2", on that player's board), the name typed and a cursor (a blinking dot),
+ * "PRESS ENTER".  The letters, the digits, SPACE and '.' (the Next's own key, or SYMB + M) type,
+ * as the font has them (capitals), kPlace; DELETE (or CAPS + 0) takes the last back, kClick;
+ * ENTER, with a name, ends it, kSquishy (without one, kClick).  At most kNameLength - 1
+ * characters. ---- */
 
 #define T_ENTER 1
 #define T_DELETE 2
@@ -582,21 +584,31 @@ static uint8_t s_typed(uint8_t code)
     return (uint8_t)name[0];
 }
 
-unsigned char PortHiscoreName(char *name, long score)
+unsigned char PortHiscoreName(char *name, long score, unsigned char what)
 {
     char line[12];
     uint8_t len = 0, last = 0xfe, blink = 0, k, c;
+    uint8_t col = what & kPortPlayer2 ? BOARD1_X / 8 : K_COL;
     s_yellow();
-    s_text(K_COL + 1, K_ROW + 2, "HIGH SCORE", 10, 10, PAL_CHOSEN);
+    if (what & kPortHiscore)
+        s_text(col + 1, K_ROW + (what & kPortCombo ? 1 : 2), "HIGH SCORE", 10, 10, PAL_CHOSEN);
+    if (what & kPortCombo)
+        s_text(col + 1, K_ROW + (what & kPortHiscore ? 3 : 2), "BEST COMBO", 10, 10, PAL_CHOSEN);
     k = (uint8_t)(PortFormatInt(line, score) - line);
-    s_text(K_COL + (12 - k) / 2, K_ROW + 5, line, k, k, PAL_DIGITS);
-    s_text(K_COL + 1, K_ROW + 9, "YOUR NAME", 9, 9, PAL_DIGITS);
-    s_text(K_COL, K_ROW + 16, "PRESS ENTER", 11, 11, PAL_DIGITS);
+    s_text(col + (12 - k) / 2, K_ROW + (what == (kPortHiscore | kPortCombo) ? 6 : 5), line, k, k, PAL_DIGITS);
+    if (what & (kPortPlayer1 | kPortPlayer2)) {
+        memcpy(line, "PLAYER 1", 8);
+        if (what & kPortPlayer2)
+            line[7] = '2';
+        s_text(col + 2, K_ROW + 9, line, 8, 8, PAL_DIGITS);
+    } else
+        s_text(col + 1, K_ROW + 9, "YOUR NAME", 9, 9, PAL_DIGITS);
+    s_text(col, K_ROW + 16, "PRESS ENTER", 11, 11, PAL_DIGITS);
     for (;;) {
         /* (the name, and the cursor after it: on for 16 frames, off for 16) */
-        s_text(K_COL + 1, K_ROW + 12, name, len, 10, PAL_DIGITS);
+        s_text(col + 1, K_ROW + 12, name, len, 10, PAL_DIGITS);
         if (len < kNameLength - 1)
-            s_text(K_COL + 1 + len, K_ROW + 12, ".", blink & 16 ? 0 : 1, 1, PAL_CHOSEN);
+            s_text(col + 1 + len, K_ROW + 12, ".", blink & 16 ? 0 : 1, 1, PAL_CHOSEN);
         blink++;
         if (video_frame())
             return 0;
@@ -633,6 +645,25 @@ unsigned char PortHiscoreName(char *name, long score)
         }
     }
     name[len] = 0;
-    video_clear(K_COL, K_ROW + 2, 12, 16);
+    video_clear(col, K_ROW + 1, 12, 17);
     return 1;
+}
+
+/* ---- the best combo's replay's texts (port.h PortBestCombo; the original's hiscore.c
+ * ShowBestCombo writes them on the backdrop): on the right board, empty in the replay - "BEST
+ * COMBO", the name (in capitals, as the font has them), its points. ---- */
+
+void PortBestCombo(const char *name, long value)
+{
+    char line[12];
+    uint8_t n;
+    s_yellow();
+    s_text(BOARD1_X / 8 + 1, K_ROW + 6, "BEST COMBO", 10, 10, PAL_CHOSEN);
+    for (n = 0; name[n] && n < kNameLength - 1; n++)
+        line[n] = name[n] >= 'a' && name[n] <= 'z' ? name[n] - ('a' - 'A') : name[n];
+    s_text(BOARD1_X / 8 + (12 - n) / 2, K_ROW + 10, line, n, n, PAL_DIGITS);
+    n = (uint8_t)(PortFormatInt(line, value) - line);
+    memcpy(line + n, " POINTS", 7);
+    n += 7;
+    s_text(BOARD1_X / 8 + (12 - n) / 2, K_ROW + 13, line, n, n, PAL_DIGITS);
 }

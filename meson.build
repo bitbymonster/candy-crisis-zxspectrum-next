@@ -150,7 +150,7 @@ if zcc.found()
   next_asm = files('src/unlzsa2.asm', 'src/draw_asm.asm', 'src/game/control_asm.asm', 'src/far_call.asm',
                    'src/music_isr.asm', 'src/s3m/mix.asm', 'src/sfx_frame.asm', 'src/game/zap_asm.asm',
                    'src/game/bcd_asm.asm', 'src/game/players_asm.asm', 'src/input_asm.asm', 'src/game/random_asm.asm',
-                   'src/draw_column_asm.asm')
+                   'src/draw_column_asm.asm', 'src/bank_data.asm')
 
   next_link = [
     'env', 'ZCCCFG=' + z88dk_path / 'lib/config',

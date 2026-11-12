@@ -17,8 +17,9 @@
 
 /* The file's text, read and then written (on the Next above 0x4000, as the calls need: in this
  * bank) */
-#define NEW_TEXT (KEYS_TEXT + 12 + 10 * HISCORE_LINE) /* (and "force_hz=60\n", the scores) */
+#define NEW_TEXT (KEYS_TEXT + 12 + 10 * HISCORE_LINE + COMBO_LINE) /* (and "force_hz=60\n", the scores, the combo) */
 #define HISCORE_LINE (8 + 11 + 1 + kNameLength) /* ("hiscore=", a score, a space, the name, '\n') */
+#define COMBO_LINE (6 + 9 + 8 * 4 + 1 + kGridAcross * kGridDown + 1 + kNameLength) /* ("combo=", ...) */
 static char s_text[CONFIG_MAX + 1 + NEW_TEXT];
 
 #ifdef __Z88DK_ZXNEXT__
@@ -161,8 +162,9 @@ static const char *s_line(const char *p, const char *end, const char **key, uint
 }
 
 /* the keys: those the menus write (config_save) */
-enum { K_KEYS, K_KEYS2, K_JOYSTICK, K_JOYSTICK2, K_FORCE_HZ, K_HISCORE, K_COUNT };
-static const char *const s_keys[K_COUNT] = {"keys", "keys2", "joystick", "joystick2", "force_hz", "hiscore"};
+enum { K_KEYS, K_KEYS2, K_JOYSTICK, K_JOYSTICK2, K_FORCE_HZ, K_HISCORE, K_COMBO, K_COUNT };
+static const char *const s_keys[K_COUNT] = {"keys", "keys2", "joystick", "joystick2", "force_hz", "hiscore",
+                                            "combo"};
 
 static uint8_t s_hiscores; /* (config_load: the hiscore lines read) */
 
@@ -185,6 +187,47 @@ static void s_hiscore(const char *val, uint8_t vlen)
     for (n = 0; val < end && n < kNameLength - 1; n++, val++)
         h.name[n] = *val >= 'a' && *val <= 'z' ? *val - ('a' - 'A') : *val;
     PortSetHiscore(s_hiscores++, &h);
+}
+
+/* the best combo's fields after its points, in the line's order */
+#define COMBO_FIELDS 8
+
+/* a combo line's value, "VALUE A B M G LV X R PLAYER GRID NAME": the numbers in decimal, the
+ * grid's cells a hex digit each, a column at a time (hiscore.h Combo's order), the name as a
+ * high score's.  Anything amiss, and the line is skipped (hiscore.c ShowBestCombo checks the
+ * level). */
+static void s_combo(const char *val, uint8_t vlen)
+{
+    Combo c;
+    const char *end = val + vlen;
+    signed char *f = &c.a;
+    uint8_t n, i;
+    memset(&c, 0, sizeof(c));
+    for (i = 0; i <= COMBO_FIELDS; i++) {
+        long v = 0;
+        for (n = 0; val < end && *val >= '0' && *val <= '9' && n < 9; n++)
+            v = v * 10 + (*val++ - '0');
+        if (!n || val == end || *val != ' ' || (i && v > 127))
+            return;
+        val++;
+        if (i)
+            f[i - 1] = (signed char)v;
+        else
+            c.value = v;
+    }
+    for (i = 0; i < kGridAcross * kGridDown; i++, val++) {
+        char h = val < end ? *val : 0;
+        n = h >= '0' && h <= '9' ? h - '0' : h >= 'A' && h <= 'F' ? h - 'A' + 10 : 0xff;
+        if (n > kSun)
+            return;
+        c.grid[0][i] = (signed char)n;
+    }
+    if (val == end || *val != ' ')
+        return;
+    val++;
+    for (n = 0; val < end && n < kNameLength - 1; n++, val++)
+        c.name[n] = *val >= 'a' && *val <= 'z' ? *val - ('a' - 'A') : *val;
+    PortSetCombo(&c);
 }
 
 /* a line's key: K_*, else K_COUNT */
@@ -218,6 +261,9 @@ static void s_setting(const char *key, uint8_t klen, const char *val, uint8_t vl
         break;
     case K_HISCORE:
         s_hiscore(val, vlen);
+        break;
+    case K_COMBO:
+        s_combo(val, vlen);
         break;
     }
 }
@@ -272,6 +318,25 @@ uint8_t config_save(void)
         *o++ = ' ';
         for (const char *c = h.name; *c && c < h.name + kNameLength; c++)
             *o++ = *c;
+        *o++ = '\n';
+    }
+    /* (the best combo, once it is not the original's) */
+    Combo c;
+    if (PortGetCombo(&c)) {
+        memcpy(o, "combo=", 6);
+        o = PortFormatInt(o + 6, c.value);
+        for (const signed char *f = &c.a; f < &c.a + COMBO_FIELDS; f++) {
+            *o++ = ' ';
+            o = PortFormatInt(o, *f);
+        }
+        *o++ = ' ';
+        for (uint8_t i = 0; i < kGridAcross * kGridDown; i++) {
+            uint8_t v = (uint8_t)c.grid[0][i];
+            *o++ = (char)(v < 10 ? '0' + v : 'A' - 10 + v);
+        }
+        *o++ = ' ';
+        for (const char *t = c.name; *t && t < c.name + kNameLength; t++)
+            *o++ = *t;
         *o++ = '\n';
     }
     return s_write(s_text, (uint16_t)(o - s_text));

@@ -1,12 +1,17 @@
-// hiscore.c (port: what the game needs of it so far: the best combo and the high scores'
+// hiscore.c (port: the best combo, its replay and the high scores' tables; the original's
 #include "far.h" /* (port: first: the Next build's switchable banks) */
-// tables, and the potential combos; the original's screens and dialogs come later)
+// high score screen and dialogs are the port's own: src/menu.c)
 
 #include "main.h"
 #include "hiscore.h"
 #include "soundfx.h"
 #include "players.h"
 #include "level.h"
+#include "graphics.h"
+#include "tutorial.h"
+#include "gameticks.h"
+#include "score.h"
+#include "graymonitor.h"
 
 Combo defaultBest = 
 {
@@ -53,6 +58,8 @@ Combo best =
 };
 
 Combo evenBetter; /* (port: the original's = {0}, which sdcc refuses; a global is zero anyway) */
+/* (port: hiScorePattern is in control.c, with AutoControl, which reads it: on the Next this
+ * file's data is in its bank, not mapped there) */
 /* (port: potentialCombo is in zap.c: the Next build has this file's globals in its bank, with
  * its code, and only potentialCombo is used from outside it) */
 
@@ -102,12 +109,65 @@ void SubmitCombo( Combo *in )
 	}	
 }
 
+// Please note: This function may well be the biggest kludge in Candy Crisis.
+// It relies on tons of insider knowledge. But it works.
+void ShowBestCombo( void )
+{
+	char name[kNameLength]; /* (port: the name, for PortBestCombo in another bank on the Next) */
+	int levelCap;
+	
+	/* (port: StopBalloon( ): the port has no tutorial's balloon) */
+	InitGame( kAutoControl, kNobodyControl );
+	scoreWindowVisible[0] = false;
+	grayMonitorVisible[0] = false;
+
+	level = best.lv;
+	levelCap = kLevels;
+	if( (level < 1 || level > levelCap) && level != kTutorialLevel ) 
+	{
+		memcpy( &best, &defaultBest, sizeof(best) );
+		showStartMenu = true;
+		return;
+	}
+
+	BeginRound( false );
+	character[0].dropSpeed = 12;
+	
+	/* (port: the original writes "BEST COMBO" at the top and "name (n points)" at the foot of
+	 * the backdrop, in its fonts: here on the empty right board, in the score's) */
+	strcpy( name, best.name );
+	PortBestCombo( name, best.value );
+	
+	memcpy( grid[0], best.grid, kGridAcross * kGridDown );
+	ResolveSuction( 0 );
+	RedrawBoardContents( 0 );
+	RefreshAll( );
+
+	nextA[0] = best.a;
+	nextB[0] = best.b;
+	nextG[0] = best.g;
+	nextM[0] = best.m;
+	RetrieveBlobs( 0 );
+
+	EraseSpriteBlobs( 0 );
+	blobX[0] = best.x;
+	blobR[0] = best.r;
+	DrawSpriteBlobs( 0, kNoSuction );
+	
+	/* (port: QuickFadeIn( NULL ): the screen is shown at the next frame) */
+	blobTime[0] = animTime[0] = GameTickCount( );
+
+	autoPattern = (AutoPatternPtr)hiScorePattern;
+	tutorialTime = 0;
+}
+
 void AddHiscore( long score )
 {
 	short count, item;
 	char name[kNameLength]; /* (port: the original's highScoreName; on the stack, where the dialog,
 	                         * in another bank on the Next, can write it) */
 	int highScoreLevel = -1;
+	unsigned char what; /* (port: the dialog's: PortHiscoreName) */
 	
 	// Check for high score
 	// (only do high scores if it's player vs CPU)
@@ -126,19 +186,33 @@ void AddHiscore( long score )
 		}
 	}
 	
-	/* (port: the best combo - its own dialog, the name kept with it, and with a high score both
-	 * at once - later, with ShowBestCombo) */
-	
+	// Determine player's name for best combo
+	// See if both best combo AND high score
+	// See if best combo has been won
 	// See if high score has been won
-	
+	/* (port: the original's three cases, each its own dialog, HandleDialog( kHiScoreDialog ):
+	 * "You got a high score and the best combo!" (the score), "Congratulations! %s got best
+	 * combo!" (You, or Player n in a game of two; no points), "Congratulations! You got a high
+	 * score!" (the score) - here one, the port's own, PortHiscoreName, told which, with the
+	 * points; then each table as the original sets it, with the name typed) */
+	what = 0;
+	if( evenBetter.value > best.value )
+		what = kPortCombo | ( players == 2 ? kPortPlayer1 << evenBetter.player : 0 );
 	if( highScoreLevel != -1 )
+		what |= kPortHiscore;
+	
+	if( what && PortHiscoreName( name, ( what & kPortHiscore )? score: evenBetter.value, what ) )
 	{
-		/* (port: the original's dialog, HandleDialog( kHiScoreDialog ): "Congratulations! You
-		 * got a high score!", the score, the name typed - the port's own, PortHiscoreName) */
-		if( PortHiscoreName( name, score ) )
-		{
-			name[kNameLength-1] = '\0';
+		name[kNameLength-1] = '\0';
 
+		if( what & kPortCombo )
+		{
+			memcpy( &best, &evenBetter, sizeof(Combo) );
+			strcpy( best.name, name );
+		}
+
+		if( what & kPortHiscore )
+		{
 			for( item=8; item>=highScoreLevel; item-- )
 			{
 				memmove( &scores[item+1], &scores[item], sizeof( HighScore ) );
@@ -146,9 +220,9 @@ void AddHiscore( long score )
 			
 			scores[highScoreLevel].score = score;
 			strcpy( scores[highScoreLevel].name, name );
-			
-			config_save( ); /* (port: the original keeps the table with its preferences, at the end) */
 		}
+		
+		config_save( ); /* (port: the original keeps the tables with its preferences, at the end) */
 	}
 }
 
@@ -161,4 +235,15 @@ unsigned char PortGetHiscore( unsigned char i, HighScore *out )
 void PortSetHiscore( unsigned char i, const HighScore *in )
 {
 	scores[i] = *in;
+}
+
+unsigned char PortGetCombo( Combo *out )
+{
+	*out = best;
+	return memcmp( &best, &defaultBest, sizeof( best ) ) != 0;
+}
+
+void PortSetCombo( const Combo *in )
+{
+	best = *in;
 }

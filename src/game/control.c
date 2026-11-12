@@ -112,6 +112,17 @@ MTicks timeAI[2], timeMove[2];
 MBoolean moveQuick[2];
 AutoPatternPtr autoPattern = NULL;
 
+/* (port: from hiscore.c, ShowBestCombo's: here, where AutoControl reads it - on the Next each
+ * file's tables are in its bank - and const, so that it is not in main memory) */
+const AutoPattern hiScorePattern[] =
+{
+	{ kIdleTicks,          60, 0,   NULL },	
+	{ kBlockUntilDrop,     0,  0,   NULL },	
+	{ kBlockUntilComplete, 0,  0,   NULL },	
+	{ kIdleTicks,          60, 0,   NULL },	
+	{ kComplete,           0,  0,   NULL }
+};
+
 void AutoControl( int player )
 {
 	if( autoPattern ) 

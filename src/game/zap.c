@@ -21,7 +21,11 @@
 #include <stdlib.h>
 
 signed char death[2][kGridAcross][kGridDown];
+#ifndef __Z88DK_ZXNEXT__ /* (port: the Next's is in bank 21, always mapped: src/bank_data.asm) */
 Combo potentialCombo[2]; /* (port: from hiscore.c, whose globals the Next build keeps in its bank) */
+#else
+typedef char port_combo_size[sizeof( Combo ) == 101 ? 1 : -1]; /* (bank_data.asm's size) */
+#endif
 int zapIteration[2];
 int grenadeFrame[2] = {kBlastFrames + 1, kBlastFrames + 1}, zapScoreFrame[2];
 MPoint zapScorePt[2];

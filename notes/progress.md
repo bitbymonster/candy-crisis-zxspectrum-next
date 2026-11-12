@@ -1208,3 +1208,42 @@ game won), a player against the computer whose score is at least the table's 10t
   10th's place, as the original's `>=`), the others kept (in capitals).  The host's picture of
   the dialog.  `logic_check.sh "1 10" 1 1` and `z80_check.sh 10 1 ""` the same;
   `screen_check.py` 0, `--two` 0.
+
+## 2026-11-12: the best combo - its replay from the menu, its record and name, in candy.ini
+
+"High Scores" in the menu now replays the best combo (the original shows its high score table
+first: that page is next).  A player's best combo is recorded at a game's end with a name.
+
+* `hiscore.c ShowBestCombo`, the original's "biggest kludge": a game of `kAutoControl` against
+  nobody at the combo's level, its board and pair set, the pair placed, and the auto-control's
+  `hiScorePattern` (wait 60, drop, wait for the chain, wait 60, `kComplete`) plays it;
+  `EndTutorial` (stubs.c) now ends it (`showStartMenu`), as the original's.  Not the original's
+  balloon nor fades.  `hiScorePattern` is in `control.c` (const, bank 22), where `AutoControl`
+  reads it: hiscore.c's data is in its bank, 23, not mapped there.  main.c: `MENU_HISCORES`
+  calls it in place of `InitGame`/`BeginRound`; BREAK leaves it as a game.
+* Its texts (`PortBestCombo`, menu.c): "BEST COMBO" (yellow), the name (in capitals), "n POINTS"
+  on the right board, empty in the replay (the original writes them on the backdrop, top and
+  foot).  On the Next the screen is the level's own (the default combo's, the tutorial's, 2300).
+* `AddHiscore`: the original's three cases (a high score and the best combo, the best combo, a
+  high score), each its own dialog, are one call of `PortHiscoreName` told which (`what`:
+  `kPortHiscore`, `kPortCombo`, and in a game of two `kPortPlayer1`/`2`, whose combo, on whose
+  board, "PLAYER n" for "YOUR NAME"), then each table set as the original's.  The dialog shows
+  "HIGH SCORE", "BEST COMBO" or both, and the score (the combo's points if only the combo).
+  As the original, only a player at the keys submits combos (zap.c), and the replay, as nobody
+  plays it at a level's multiplier, scores no more than the combo did.
+* `candy.ini`: `combo=VALUE A B M G LV X R PLAYER GRID NAME` (hiscore.h `Combo`'s order; the 78
+  cells a hex digit each, by columns), read at the start (anything amiss skips it;
+  `ShowBestCombo` checks the level, as the original), written once it is not the original's.
+* Memory: `potentialCombo` (202 bytes) moved out of main memory into bank 21 (always mapped:
+  `src/bank_data.asm`; the C's own for the host and the checks); main memory 943 bytes for the
+  stack (was 801).  Bank 23 is nearly full (36 bytes free): `AddHiscore`'s cases as one call
+  saved the 179 it was over.
+* Test hook: `g_start_level` 255 starts the replay (main.c).
+* Checked: `screen_check.py --level 255` at frames 640, 720, 800 (the drop, the chain) 0 pixels
+  differ.  In JNext: the menu, down twice (A), ENTER: the replay at frame 963, back to the menu
+  at 1217.  A candy.ini of a 1-point combo "Test": its replay shows "TEST / 1 POINTS".  A game
+  (seed 0xa4a5, level 1, E/T/R pressed every 23 frames) with a combo of 40 (frame 2265), the
+  continue's count run out, the dialog "BEST COMBO / 40 / YOUR NAME" at 5709, NEXT, ENTER:
+  candy.ini `combo=40 6 6 0 0 1 3 3 0 ...A6...26 NEXT`; replayed from the menu, level 1's
+  screen, "NEXT / 40 POINTS", the replay's own combo 40.  `logic_check.sh "1 10" 1 1` and
+  `z80_check.sh 10 1 ""` the same; `screen_check.py` 0, `--two` 0.

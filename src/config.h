@@ -10,6 +10,8 @@
  *                 it (or 0), the machine's left as it is (written by the settings menu if set)
  *   hiscore=SCORE NAME  the high scores, best first, ten lines (src/game/hiscore.c's table:
  *                 written once it is not the original's, at each new one and with the settings)
+ *   combo=VALUE A B M G LV X R PLAYER GRID NAME  the best combo (hiscore.c's Combo, so written):
+ *                 the numbers in decimal, the grid's 78 cells a hex digit each, by columns
  *
  * On the Next the file is read and written with NextZXOS's esxDOS API (pack_next.c pack_call),
  * from the current directory: the game's own, when it is started from the Browser.  The music

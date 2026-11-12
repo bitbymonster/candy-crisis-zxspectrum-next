@@ -24,5 +24,5 @@ void SlowMusic( void ) {}
 MTicks tutorialTime;
 void UpdateBalloon( void ) {}
 void StartBalloon( const char *message ) { (void)message; }
-void EndTutorial( void ) {}
+void EndTutorial( void ) { showStartMenu = true; } /* (the original fades out too) */
 

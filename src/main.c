@@ -8,6 +8,7 @@
 #include "level.h"
 #include "game.h"
 #include "gameticks.h"
+#include "hiscore.h"
 
 #include "assets.h"
 #include "pack.h"
@@ -42,7 +43,7 @@ void PortTotalVictory( void )
 
 /* (tests: set by a JNext script before the game starts, as tools/game_load.py does: the level
  * to start at, straight into a game without the menu, and the computer on both sides; or a game
- * of two players) */
+ * of two players; level 255, the best combo's replay) */
 uint8_t g_start_level, g_autoplay, g_start_2p;
 
 /* (config.h) the refresh rate asked for: 0 as the machine is, 50, 60.  Here, in main memory, as
@@ -84,7 +85,7 @@ int main( void )
 	GameInit( );
 	for( ;; )
 	{
-		uint8_t item = g_start_level ? ( g_start_2p ? MENU_2P : MENU_1P ) : TitleMenu( );
+		uint8_t item = !g_start_level ? TitleMenu( ) : g_start_level == 255 ? MENU_HISCORES : g_start_2p ? MENU_2P : MENU_1P;
 		if( item == MENU_QUIT )
 		{
 #ifdef __Z88DK_ZXNEXT__
@@ -92,10 +93,15 @@ int main( void )
 #endif
 			return 0;
 		}
-		InitGame( g_autoplay ? kAIControl : kPlayerControl, item == MENU_2P ? kPlayerControl : kAIControl );
-		level = g_start_level ? g_start_level : 1;
 		showStartMenu = false;
-		BeginRound( true );
+		if( item == MENU_HISCORES )
+			ShowBestCombo( ); /* (the original's ShowHiscore first: later) */
+		else
+		{
+			InitGame( g_autoplay ? kAIControl : kPlayerControl, item == MENU_2P ? kPlayerControl : kAIControl );
+			level = g_start_level ? g_start_level : 1;
+			BeginRound( true );
+		}
 		while( !showStartMenu )
 		{
 			DrawBeginTick( );

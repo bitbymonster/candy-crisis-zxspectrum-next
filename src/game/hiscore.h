@@ -32,5 +32,8 @@ extern HighScore scores[10];
  * this file's bank on the Next, the settings' code in another */
 unsigned char PortGetHiscore( unsigned char i, HighScore *out );
 void PortSetHiscore( unsigned char i, const HighScore *in );
+/* (port) the best combo into *out: nonzero if it is not the original's; and set from *in */
+unsigned char PortGetCombo( Combo *out );
+void PortSetCombo( const Combo *in );
 
 #endif

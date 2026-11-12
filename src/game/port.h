@@ -44,9 +44,13 @@ void PortTotalVictory( void );
 /* (port) the continue dialog's choice (pause.c HandleDialog): nonzero to continue, with credits
  * left (src/menu.c) */
 unsigned char PortContinue( unsigned char credits );
-/* (port) the high score dialog's name typed into name (10 characters at most, terminated), for a
- * score: nonzero if one was (src/menu.c) */
-unsigned char PortHiscoreName( char *name, long score );
+/* (port) the high score dialog's name typed into name (10 characters at most, terminated), for
+ * what (kPortHiscore: a high score, kPortCombo: the best combo, both: both; kPortPlayer1 or 2: in
+ * a game of two, whose combo) and its points: nonzero if one was (src/menu.c) */
+enum { kPortHiscore = 1, kPortCombo = 2, kPortPlayer1 = 4, kPortPlayer2 = 8 };
+unsigned char PortHiscoreName( char *name, long score, unsigned char what );
+/* (port) the best combo's replay's texts: its name and points (hiscore.c ShowBestCombo's) */
+void PortBestCombo( const char *name, long value );
 /* (port) the settings file written, with the high scores (src/config.h) */
 unsigned char config_save( void );
 
