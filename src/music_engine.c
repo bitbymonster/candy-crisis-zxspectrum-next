@@ -31,6 +31,12 @@ extern uint16_t g_mus_lines;
 extern bool g_mus_hz60;
 
 extern bool g_mus_song;   /* a song playing (else silence) */
+extern uint8_t g_mus_which; /* which (ChooseMusic's number; the one loaded when g_mus_song) */
+#define SONG_TITLE 13       /* (menu.c TitleMenu) */
+#define TITLE_SAMPLES 254   /* (a frame's: the copper's 2K holds 256, s_samples is 8-bit) */
+#if MIX_HALF_MAX < TITLE_SAMPLES / 2 || SLOT_SIZE < TITLE_SAMPLES / 2 * 8
+#error "the title song's half is more than the mixer or a slot holds"
+#endif
 static uint8_t s_samples; /* a frame's */
 static uint8_t s_half;    /* a half's */
 static uint8_t s_silence;
@@ -40,12 +46,18 @@ static uint32_t s_pcm, s_pcm_end;
 /* (sfx_engine.c) */
 void sfx_frame(void);
 
-/* The samples a frame: about 8kHz, every song (8040Hz at 60Hz, 8000Hz at 50Hz; tools/music_check.py
+/* The samples a frame: about 8kHz in the game (8040Hz at 60Hz, 8000Hz at 50Hz; tools/music_check.py
  * MUS_RATE).  s3mplay plays at 11kHz (9.6kHz with more than 12 channels playing), but in the game
- * the mixing's time is the game's: at 8kHz it costs about a quarter less. */
+ * the mixing's time is the game's: at 8kHz it costs about a quarter less.  The title song, which
+ * only the menu plays, at the most the copper's program holds (15240Hz at 60Hz, 12700Hz at 50Hz):
+ * the menu has the time (notes/progress.md, 2026-11-12).  (Silence, and so the sampled effects, at
+ * 8kHz: SFX_PCM is 8kHz.) */
 static void s_set_rate(void)
 {
-    s_samples = g_mus_hz60 ? 134 : 160;
+    if (g_mus_song && g_mus_which == SONG_TITLE)
+        s_samples = TITLE_SAMPLES;
+    else
+        s_samples = g_mus_hz60 ? 134 : 160;
     s_half = s_samples / 2;
     g_mus_half_bytes = (uint16_t)s_half * 8;
 }

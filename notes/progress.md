@@ -945,3 +945,37 @@ loading between the reads too.
   DIFFERENT, r 0.899/0.891, as the last commit's build does); `tools/screen_check.py` 0;
   autoplay from level 1 to frame 11,500, and a win into level 2 (the left given the round), the
   same events and the same picture as the last commit's build.
+
+## 2026-11-12: the title song at 15kHz; the game's ticks due at the frame's start
+
+The menu, left alone, measured (`tools/menu_load.py`, new: JNext, 30-60 seconds of the menu) with
+the title song at 8kHz: the mixing 32% of the machine, the rest of the interrupt 4%, the menu's
+ticks 22%, the game waiting **42%** (200,000 cycles a frame at 60Hz, 240,000 at 50Hz).
+* The title song (ChooseMusic 13, only the menu's) is mixed at the most the copper's 2K holds:
+  254 samples a frame, **15240Hz at 60Hz, 12700Hz at 50Hz** (`music_engine.c TITLE_SAMPLES`); every
+  other song, and silence (so the 8kHz sampled effects), at 8kHz as before.  `ChooseMusic` builds
+  the copper's program again for each song, so the menu to a game and back switch with it.  The
+  mixer's half frame now up to 128 samples (`MIX_HALF_MAX`, `mix.asm`'s unrolled loop: 256 bytes
+  more of page 48, 387 free; each output's sums already had a page); the same in s3mplay, whose
+  host build the checks use (its own songs still play at 11kHz).
+* With it, the menu: the mixing 51% at 60Hz (44% at 50Hz), the game waiting 23% (30%); no half
+  late.  **But the menu missed frames**: at 60Hz a frame in 5 showed no new tick and the next two
+  (even at 9.6kHz, 1 in 14; at 8kHz 1 in 1800).  The game's clock counted half frames, so a
+  tick came due at either half's interrupt: one due at the second half's (line 240 - lines/2)
+  began after that half's mixing, with what was left of half a frame before the sprites went up at
+  line 240.  The clock (`g_mus_halves`) is now counted two at a time at line 240 only: every tick
+  comes due just after the sprites go up, with a whole frame to be done in.  Then, at 15kHz:
+  60Hz 1798 of 1800 frames show one new tick (one shown again); 50Hz the steady 1, 1, 1, 1, 2
+  (2 slips in 1500 frames; at 8kHz with the old clock, 13).  (At 50Hz video_frame's "late" now
+  counts the second tick of each fifth frame, due at once with the first.)
+* The title song started before the menu's screen was loaded: its first two frames played, then
+  about 10 frames of silence (the screen's reads quieten the music), then the rest.  Now
+  `TitleMenu` loads it first (`ChooseMusic(-1)`, `PreloadMusic(13)`: its seconds still behind the
+  last screen) and starts it after the screen.
+* Checked: `tools/music_check.py` (new: LEVEL 0, the menu, its song at its rate) 0 1 3 10 11 at
+  60Hz and 0 1 10 at 50Hz: 0 differ, late 0, 30 and 60 seconds (level 11 at 60 seconds differs at
+  57s: the round won, `ChooseMusic(-1)`); the menu, ENTER, the game's song after it at 8kHz: 0
+  differ at 60Hz and 50Hz; `tools/screen_check.py` 0 (the default game and level 10 at 60Hz, the
+  default at 50Hz); `tools/sfx_check.py` OK, `--pcm loss`, `--pcm victory` OK.  The game's speed
+  (`tools/game_load.py`, 60 seconds, before / after): level 1 100% / 100%, 3 88.0% / 88.0%, 10
+  74.4% / 76.8%, 11 85.6% / 84.7% (no music late): the same.

@@ -27,7 +27,11 @@ void music_init(void);
 #ifdef __Z88DK_ZXNEXT__
 /* Running (the interrupt on): the half frames are counted */
 extern uint8_t g_mus_running;
-/* Half frames, counted by the interrupt while running (mod 256) */
+/* Half frames, counted by the interrupt while running (mod 256): two at a time, at line 240, so
+ * that the game's ticks come due at the frame's start, just after the sprites go up and with a
+ * whole frame to be done in.  (Counted at each half, a tick due at the second half's line began
+ * after that half's mixing, with less than half a frame left before line 240: the menu missed
+ * frames at the title song's rate - notes/progress.md, 2026-11-12) */
 extern volatile uint8_t g_mus_halves;
 /* Frames, counted by the interrupt at line 240 while running (mod 256) */
 extern volatile uint8_t g_mus_frames;

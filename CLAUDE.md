@@ -137,7 +137,13 @@ wrappers in hot paths (each costs a frame set-up), and put hot loops in asm.
   before it mixes (`music_isr.asm isr_reti`), or the next half's waits and the copper plays a
   frame twice (not counted as late: only the DAC comparison shows it).
 * `tools/music_check.py LEVEL...` (the Next's DAC writes in play against s3mplay_host's) after
-  any change to the music or the interrupt; `tools/game_load.py` for the game's speed with it.
+  any change to the music or the interrupt (LEVEL 0: the menu's title song, at its own 15kHz);
+  `tools/game_load.py` for the game's speed with it; `tools/menu_load.py` for the menu's (its
+  time, and whether each frame shows a new tick: an average with time to spare can still miss
+  frames).
+* The game's clock (`g_mus_halves`) is counted at line 240 only, so ticks come due at the frame's
+  start, with a whole frame before the sprites go up.
+* `tools/music_check.py 0` needs s3mplay's `MIX_HALF_MAX` 128 (its host build: a half of 127).
 * Compiling the music's files: `next_cc.sh --fast` (speed, as s3mplay) and `--bss=SECTION`
   (their globals in their page: sdcc's `--dataseg` moves only initialised ones).
 * The pack's reads make the music quiet (`pack_next.c`, `music_quiet`) until the next `video_frame`:

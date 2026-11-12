@@ -378,7 +378,11 @@ static uint8_t s_controls(void)
 uint8_t TitleMenu(void)
 {
     uint8_t held, last = 0xff; /* (anything held at the start waits to be let go) */
-    ChooseMusic(13); /* (first: its loading, seconds, is behind the screen before, not the menu) */
+    /* The title's song loaded first (its loading, seconds, is behind the screen before, not the
+     * menu), but started after the screen's (the pack's reads quieten the music: started before,
+     * its first two frames played, then a gap) */
+    ChooseMusic(-1);
+    PreloadMusic(13);
     video_sprites_begin();
     video_sprites_end(0);
     video_load_screen(ASSET_SCREEN_MENU, 0);
@@ -386,6 +390,7 @@ uint8_t TitleMenu(void)
     video_sprite_clip(0, 255);
     pack_seek(ASSET_SCREEN_MENU + MENU_PAL0 * 2);
     pack_read(s_pal, sizeof(s_pal));
+    ChooseMusic(13);
     for (uint8_t i = 0; i < MENU_ITEMS; i++) {
         s_glow[i] = s_enabled(i) ? GLOW_OFF : GLOW_DISABLED;
         s_shown[i] = 0xff;

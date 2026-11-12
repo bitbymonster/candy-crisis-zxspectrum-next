@@ -23,11 +23,16 @@ import mod2s3m  # noqa: E402
 
 JNEXT = "/Applications/jnext.app/Contents/MacOS/jnext"
 MUS_RATE = {60: (8040, 67), 50: (8000, 80)}  # (samples a second, a half: src/music_engine.c s_set_rate)
+MUS_RATE_TITLE = {60: (15240, 127), 50: (12700, 127)}  # (the title song's, on the menu)
+SONG_TITLE = 13
 RES = os.path.expanduser("~/Developer/opensource/CandyCrisis/CandyCrisisResources")
 
 
 def song_of(level):
-    """The level's ChooseMusic number: level.c characterList's .music (its 7th field)"""
+    """The level's ChooseMusic number: level.c characterList's .music (its 7th field); the
+    title's for 0"""
+    if level == 0:
+        return SONG_TITLE
     src = open(os.path.join(HERE, "../src/game/level.c")).read()
     rows = re.findall(r"^\s*\{\s*(-?\d+),\s*(\d+),\s*(\d+),\s*\{[^}]*\},\s*(\d+),\s*(\d+),\s*(\d+),",
                       src, re.M)
@@ -45,8 +50,10 @@ def run(a, level, tmp):
     frames = 1200 + a.seconds * a.hz
     script = os.path.join(tmp, f"level{level}.jds")
     with open(script, "w") as f:
-        f.write(f"on execute @_GameInit once do\n  set mem[@_g_start_level] = {level}\n"
-                "  set mem[@_g_autoplay] = 1\nend\n"
+        if level:
+            f.write(f"on execute @_GameInit once do\n  set mem[@_g_start_level] = {level}\n"
+                    "  set mem[@_g_autoplay] = 1\nend\n")
+        f.write(
                 'on execute @_FastMusic once do\n  log "FAST"\nend\n'
                 f'on frame when FRAME == {frames} do\n  log "late ${{mem16[@_g_mus_late]}}"\n  exit 0\nend\n')
     trace = os.path.join(tmp, f"level{level}.csv")
@@ -56,8 +63,9 @@ def run(a, level, tmp):
                           "--dac-trace", trace],
                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True).stdout
     host = os.path.join(tmp, f"level{level}.dac")
+    rate, half = (MUS_RATE_TITLE if level == 0 else MUS_RATE)[a.hz]
     subprocess.run([os.path.join(a.s3mplay, "builddir/s3mplay_host"), s3m, "-d", host,
-                    "-s", str(a.seconds + 30), "-r", str(MUS_RATE[a.hz][0]), "-n", str(MUS_RATE[a.hz][1])],
+                    "-s", str(a.seconds + 30), "-r", str(rate), "-n", str(half)],
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
     cmp = subprocess.run([sys.executable, os.path.join(a.s3mplay, "tools/dac_compare.py"), trace, host],
                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)

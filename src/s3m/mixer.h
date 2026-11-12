@@ -18,7 +18,7 @@
 #define MIX_M 2
 
 /* Samples in a half frame, at most (mix.asm unrolls its loop for them) */
-#define MIX_HALF_MAX 112
+#define MIX_HALF_MAX 128
 
 /* One run of samples: a channel's, from its sample into an accumulator (a page of 16-bit
  * sums); mix_run moves src and frac on. */

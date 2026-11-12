@@ -86,7 +86,7 @@ _mix_run:
     ret
 
 mix_blocks:
-    REPT 112                    ; (mixer.h MIX_HALF_MAX)
+    REPT 128                    ; (mixer.h MIX_HALF_MAX)
     ld a, (hl)                  ; the sample
     exx
     ld e, a

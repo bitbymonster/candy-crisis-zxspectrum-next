@@ -99,7 +99,10 @@ isr_sent:
         ld      a, (_g_mus_quiet)       ; (the clock stopped while the pack is read: music.h)
         or      a
         jr      nz, isr_counted
+        bit     0, e                    ; (two at line 240, none at the second half's: music.h)
+        jr      nz, isr_counted
         ld      hl, _g_mus_halves
+        inc     (hl)
         inc     (hl)
 isr_counted:
 
