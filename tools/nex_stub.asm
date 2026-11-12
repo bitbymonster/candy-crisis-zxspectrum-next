@@ -111,10 +111,11 @@ go_pc:
         jp 0
 go_end:
 
-; The picture's palette (buf) into Layer 2's first palette, each component scaled by
-; fade_k / 8
+; The picture's palette (buf) into Layer 2's second palette, in use (as the game's video_init
+; finds the loading screen: its second screen, src/video_load_next.c s_l2), each component
+; scaled by fade_k / 8
 fade_set:
-        nextreg 0x43, 0x10      ; (written with auto-increment)
+        nextreg 0x43, 0x54      ; (written with auto-increment)
         nextreg 0x40, 0
         ld hl, buf
         ld b, 0

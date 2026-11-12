@@ -538,7 +538,7 @@ void LoadStageScreen( int type )
 		ASSET_SCREEN_0, ASSET_SCREEN_1, ASSET_SCREEN_2, ASSET_SCREEN_3, ASSET_SCREEN_4,
 		ASSET_SCREEN_5, ASSET_SCREEN_6, ASSET_SCREEN_7, ASSET_SCREEN_8, ASSET_SCREEN_9,
 		ASSET_SCREEN_10, ASSET_SCREEN_11, ASSET_SCREEN_12 };
-	video_load_screen( screens[type < 12 ? type : 12], 1 );
+	video_load_screen( screens[type < 12 ? type : 12], VIDEO_FACES );
 	s_opp_frame = 0; /* (the screen shows the opponent's first face) */
 	memset( s_shown, 0, sizeof( s_shown ) ); /* (the panels drawn afresh) */
 	draw_text_init( ); /* (the texts over the boards: none) */

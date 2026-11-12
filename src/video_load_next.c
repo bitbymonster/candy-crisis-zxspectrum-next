@@ -65,7 +65,9 @@ static void s_unpack(void) __naked
  * 0x43), from index first */
 /* Layer 2's two screens (next_mem.h): the one shown (0: L2_BANK, 1: L2_BANK2), which is also
  * which of Layer 2's two palettes is in use (NR 0x43 bit 2).  A level's screen is unpacked into
- * the other with its palette, and both shown at once when it is ready (video_load_screen). */
+ * the other with its palette, and both shown at once when it is ready (video_load_screen).  At
+ * the start, 1: the loader (tools/nex_stub.asm) shows the loading screen there, in the second
+ * palette, and it stays until the first screen is shown. */
 static uint8_t s_l2;
 #define L2_PAGE_OF(s) ((s) ? L2_PAGE2 : L2_PAGE)
 
@@ -123,7 +125,6 @@ void video_init(void)
 
     /* Layer 2: 320x256, unscrolled, unclipped, behind the tilemap (and the sprites in front:
      * S-U-L); its palette black until a screen is loaded */
-    ZXN_NEXTREGA(0x12, L2_BANK);
     ZXN_NEXTREG(0x70, 0x10);
     ZXN_NEXTREG(0x16, 0);
     ZXN_NEXTREG(0x71, 0);
@@ -149,15 +150,20 @@ void video_init(void)
         z80_outp(0x57, 0);
         z80_outp(0x57, 0);
     }
-    ZXN_NEXTREG(0x43, 0x10);        /* (the first, in use: black) */
+    /* (Layer 2 the loading screen, as the loader left it: the second screen, its palette the
+     * second; the first palette black) */
+    s_l2 = 1;
+    ZXN_NEXTREGA(0x12, L2_BANK2);
+    ZXN_NEXTREG(0x43, 0x14);
     ZXN_NEXTREG(0x40, 0);
     for (uint16_t i = 0; i < 512; i++)
         ZXN_NEXTREG(0x44, 0);
     z80_outp(0x123b, 0x02);        /* Layer 2 shown */
 }
 
-void video_load_screen(uint32_t asset, uint8_t faces)
+void video_load_screen(uint32_t asset, uint8_t how)
 {
+    uint8_t faces = how & VIDEO_FACES;
     pack_seek(asset);
     s_scratch();
     pack_read(S_PAL, 512);
@@ -180,10 +186,22 @@ void video_load_screen(uint32_t asset, uint8_t faces)
         s_unpack();
         ZXN_NEXTREGA(0x51, mmu1);
     }
-    /* its palette into Layer 2's palette not in use; then, below the picture, both shown: the
-     * interrupts off from line 230 (the music's, at 240 too, would delay it) */
+    /* its palette into Layer 2's palette not in use */
     s_palette(s_l2 ? 0x10 : 0x50, 0, S_PAL, 256);
     s_unbank5(); /* (MMU2-3 as they were) */
+    if (!(how & VIDEO_HOLD))
+        video_show_screen();
+}
+
+void video_l2_palette_next(uint8_t first, const uint8_t *src, uint16_t n)
+{
+    s_palette(s_l2 ? 0x10 : 0x50, first, src, n);
+}
+
+void video_show_screen(void)
+{
+    /* below the picture, the screen loaded and its palette shown: the interrupts off from line
+     * 230 (the music's, at 240 too, would delay it) */
     for (;;) {
         uint8_t l = ZXN_READ_REG(0x1f);
         if (!(ZXN_READ_REG(0x1e) & 1) && l >= 230 && l < 240)

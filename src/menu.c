@@ -44,6 +44,7 @@ static int8_t s_state[SPLATS];
 static uint8_t s_colour[SPLATS], s_add, s_time;
 
 static uint8_t s_hidden; /* the items hidden (the settings page) */
+static uint8_t s_held;   /* (s_item_palette: into the screen loaded and not yet shown) */
 
 static uint8_t s_enabled(uint8_t i) { return (ENABLED >> i) & 1; }
 
@@ -66,7 +67,10 @@ static void s_item_palette(uint8_t i)
         out[n] = (uint8_t)(r << 5 | g << 2 | b >> 1);
         out[n + 1] = b & 1;
     }
-    video_l2_palette(MENU_PAL0 + i * MENU_PENS, out, MENU_PENS);
+    if (s_held)
+        video_l2_palette_next(MENU_PAL0 + i * MENU_PENS, out, MENU_PENS);
+    else
+        video_l2_palette(MENU_PAL0 + i * MENU_PENS, out, MENU_PENS);
 }
 
 /* ---- moving between the items: four rows, then the bottom one (controls, high scores,
@@ -414,16 +418,22 @@ uint8_t TitleMenu(void)
     PreloadMusic(13);
     video_sprites_begin();
     video_sprites_end(0);
-    video_load_screen(ASSET_SCREEN_MENU, 0);
-    video_clear(0, 0, TILEMAP_COLS, TILEMAP_ROWS);
-    video_sprite_clip(0, 255);
+    /* (the screen loaded, its items' colours then darkened in its palette, and only then shown:
+     * the logo and the items dark at once, the chosen one lit from there) */
+    video_load_screen(ASSET_SCREEN_MENU, VIDEO_HOLD);
     pack_seek(ASSET_SCREEN_MENU + MENU_PAL0 * 2);
     pack_read(s_pal, sizeof(s_pal));
-    ChooseMusic(13);
+    s_hidden = 0;
+    s_held = 1;
     for (uint8_t i = 0; i < MENU_ITEMS; i++) {
-        s_glow[i] = s_enabled(i) ? GLOW_OFF : GLOW_DISABLED;
-        s_shown[i] = 0xff;
+        s_glow[i] = s_shown[i] = s_enabled(i) ? GLOW_OFF : GLOW_DISABLED;
+        s_item_palette(i);
     }
+    s_held = 0;
+    video_clear(0, 0, TILEMAP_COLS, TILEMAP_ROWS);
+    video_show_screen();
+    video_sprite_clip(0, 255);
+    ChooseMusic(13);
     for (uint8_t b = 0; b < SPLATS; b++)
         s_state[b] = IDLE_SPLAT;
     s_add = 5;

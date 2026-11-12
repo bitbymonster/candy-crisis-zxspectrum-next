@@ -29,10 +29,17 @@
 
 void video_init(void);
 
-/* A level's screen (assets.h ASSET_SCREEN_n) into Layer 2, with its palette; and if faces, its
- * opponent's faces, kept for video_opponent (the screen shows the first).  The menu's screen
- * (ASSET_SCREEN_MENU) has none. */
-void video_load_screen(uint32_t asset, uint8_t faces);
+/* A level's screen (assets.h ASSET_SCREEN_n) into Layer 2, with its palette; and with
+ * VIDEO_FACES, its opponent's faces, kept for video_opponent (the screen shows the first).  The
+ * menu's screen (ASSET_SCREEN_MENU) has none.  With VIDEO_HOLD it is not shown until
+ * video_show_screen (meanwhile video_l2_palette_next writes its palette).  (At the start, the
+ * loading screen is shown, until the first is.) */
+#define VIDEO_FACES 1
+#define VIDEO_HOLD 2
+void video_load_screen(uint32_t asset, uint8_t how);
+void video_show_screen(void);
+/* As video_l2_palette, into the palette of the screen loaded and held (VIDEO_HOLD) */
+void video_l2_palette_next(uint8_t first, const uint8_t *src, uint16_t n);
 /* n of the shown Layer 2 palette's entries from first, as the Next's NR 0x44 takes them (2 bytes
  * each) */
 void video_l2_palette(uint8_t first, const uint8_t *src, uint16_t n);

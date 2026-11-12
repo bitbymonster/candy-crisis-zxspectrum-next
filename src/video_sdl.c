@@ -68,8 +68,18 @@ void video_init(void)
     SDL_SetTextureScaleMode(s_tex, SDL_SCALEMODE_NEAREST);
 }
 
-void video_load_screen(uint32_t asset, uint8_t faces)
+void video_show_screen(void)
 {
+}
+
+void video_l2_palette_next(uint8_t first, const uint8_t *src, uint16_t n)
+{
+    video_l2_palette(first, src, n);
+}
+
+void video_load_screen(uint32_t asset, uint8_t how)
+{
+    uint8_t faces = how & VIDEO_FACES;
     static uint8_t pal[512], piece[0x4000];
     pack_seek(asset);
     pack_read(pal, 512);

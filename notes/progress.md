@@ -1133,3 +1133,22 @@ rounds' ends and the placements that pop; and the games played differ with the t
   default `tools/screen_check.py` 0.  BREAK in JNext (a script setting its bit in `g_key_rows`
   as `key_down` runs: JNext cannot press the extended keys) during the difficulty choice: the
   title menu.
+
+## 2026-11-12: the loading screen until the menu; the menu shown with its items dark
+
+* **The loading screen stays up** until the menu's screen is shown, through the music's set-up
+  and the title song's loading (some seconds), which were a black screen.  The loader
+  (`tools/nex_stub.asm`) now fades the picture in Layer 2's *second* palette, in use - with its
+  second screen (pages 214-223), that is the game's `s_l2` 1 (`video_load_next.c`) - and
+  `video_init` takes it as it is (screen 1 shown) instead of blacking it out; the first screen
+  loaded goes into screen 0 and replaces it at once.
+* **The menu's first frame**: its screen's palette has the items lit (the menu reads their lit
+  colours from it), and they were darkened only after it was shown - a flash of every item lit.
+  `video_load_screen( asset, VIDEO_HOLD )` now loads without showing, `video_l2_palette_next`
+  writes the held screen's palette, `video_show_screen` shows it: the menu darkens its items
+  first, so it appears with the logo and the items dark, the chosen one then lit as before.
+  (`VIDEO_FACES` for the levels' screens, which were `faces` 1.)
+* Main memory: 786 bytes for the stack (the two new far calls' stubs).
+* Checked in JNext: screenshots from frame 550 to 700 the loading screen, the menu shown at
+  frame 746 with every item dark, then One Player lit; the menu again after BREAK in a game.
+  `tools/screen_check.py` 0, `--two` 0.
