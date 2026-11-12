@@ -656,7 +656,26 @@ def scorch_asset(res, frame0, pals):
 MENU_RECTS = [(155, 203, 207, 426), (225, 179, 281, 451), (297, 182, 352, 454), (358, 183, 428, 458),
               (429, 280, 478, 390), (430, 187, 479, 280), (433, 390, 477, 446)]
 MENU_PENS = 16             # Layer 2's colours for each item, after the rest's
-MENU_PAL0 = 256 - MENU_PENS * len(MENU_RECTS)
+
+# The port's own logo (src/img: the author's), on the settings page only: in the menu's screen at
+# the bottom right (LOGO_AT: x, y), in Layer 2's colours of its own after the items' - its own
+# colours exactly (pixel art), as the Next's nearest - which the menu keeps black but on that page
+LOGO = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../src/img/bitbymonster.png")
+LOGO_AT = (224, 190)       # (88x46: 8 from the right, 20 lines from the foot)
+
+
+def logo_pixels():
+    """The logo: (its pixels as indices into its colours, its colours as 512-colour indices)"""
+    rgb = np.asarray(Image.open(LOGO).convert("RGB"))
+    n = next_image.nearest512(rgb.reshape(-1, 3)).reshape(rgb.shape[:2])
+    cols, idx = np.unique(n, return_inverse=True)
+    assert not any((c >> 1) == TRANSPARENT for c in cols), "the logo has Layer 2's transparent colour"
+    return idx.reshape(n.shape).astype(np.uint8), [int(c) for c in cols]
+
+
+LOGO_PENS = len(logo_pixels()[1])
+MENU_PAL0 = 256 - MENU_PENS * len(MENU_RECTS) - LOGO_PENS
+LOGO_PAL0 = 256 - LOGO_PENS
 
 
 def menu_rects():
@@ -702,19 +721,26 @@ def settings_item(im):
 def menu_screen(res):
     """The menu's screen: (320x256 indices, palette).  The picture but the items' rects in
     MENU_PAL0 colours; each item's rect in MENU_PENS of its own after them, so that the game can
-    darken or light an item by its palette entries alone."""
+    darken or light an item by its palette entries alone; then the logo in LOGO_PENS (LOGO_AT,
+    on black: the picture's there)."""
     scr = Image.new("RGB", (320, 256))
     scr.paste(scaled(settings_item(load(res, "PICT_302")), 320, 240), (0, 8))
     rgb = np.asarray(scr).copy()
     rest = rgb.copy()
     for x0, y0, x1, y1 in menu_rects():
         rest[y0:y1, x0:x1] = 0
+    lidx, lpal = logo_pixels()
+    lx, ly = LOGO_AT
+    lh, lw = lidx.shape
+    assert rgb[ly:ly + lh, lx:lx + lw].max() == 0, "the logo is not on black"
     idx, pal = quantise(rest, MENU_PAL0)
     pal = pal[:MENU_PAL0]
     for i, (x0, y0, x1, y1) in enumerate(menu_rects()):
         q, p = quantise(rgb[y0:y1, x0:x1], MENU_PENS)
         idx[y0:y1, x0:x1] = q + MENU_PAL0 + MENU_PENS * i
         pal += p[:MENU_PENS]
+    idx[ly:ly + lh, lx:lx + lw] = lidx + LOGO_PAL0
+    pal += lpal
     return idx, pal
 
 
@@ -805,10 +831,11 @@ def main():
             im.save(os.path.join(a.check, f"screen_{i:02d}.png"))
     defs.append(f"#define SELECT_PIECE {SELECT_PIECE}")
     menu_key = (f"{SCREEN_VERSION} menu {MENU_RECTS} {MENU_PENS} {SETTINGS_ROWS} {SETTINGS_LETTERS} "
-                f"{SETTINGS_TEXT} {SETTINGS_BLUE} {SETTINGS_YELLOW} {SETTINGS_GLOW}").encode() + open(os.path.join(a.res, "PICT_302.jpg"), "rb").read()
+                f"{SETTINGS_TEXT} {SETTINGS_BLUE} {SETTINGS_YELLOW} {SETTINGS_GLOW} {LOGO_AT}").encode() + open(os.path.join(a.res, "PICT_302.jpg"), "rb").read() + open(LOGO, "rb").read()
     data, idx, pal = cached(os.path.join(a.out, "screen_cache"), menu_key, lambda: menu_asset(a.res, lzsa))
     add("SCREEN_MENU", data)
     defs += [f"#define MENU_PAL0 {MENU_PAL0}", f"#define MENU_PENS {MENU_PENS}",
+             f"#define LOGO_PAL0 {LOGO_PAL0}", f"#define LOGO_PENS {LOGO_PENS}",
              f"#define MENU_ITEMS {len(MENU_RECTS)}"]
     if a.check:
         im = Image.fromarray(idx, "P")

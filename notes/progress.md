@@ -1277,3 +1277,17 @@ first: that page is next).  A player's best combo is recorded at a game's end wi
   title song, 99018 samples from the menu's start through the replay's load, 0 differ.
   `music_check.py 1 0` the same (late 0).  After a game left with BREAK, High Scores: the replay
   with no other sprites.  `screen_check.py` 0, `--two` 0, `--level 255` 0.
+
+## 2026-11-12: the bitbymonster logo on the settings page
+
+* `src/img/bitbymonster.png` (88x46, the author's) at the settings page's bottom right (x 224,
+  y 190: 8 from the right, 20 lines from the foot).  It is in the menu's Layer 2 picture
+  (`build_assets.py menu_screen`, `LOGO_AT`), on black there, in palette entries of its own after
+  the items' (`LOGO_PAL0`, `LOGO_PENS`: its 59 colours exactly, as the Next's nearest - pixel
+  art, not dithered), which the menu keeps black and the settings page lights (`menu.c`; the
+  colours read with the items', from the pack).  The rest of the menu's picture has 85 colours,
+  was 144 (its mean error 1.29 against 1.11: hardly seen).
+* (Darkening the held palette goes through a stack buffer: its code is in bank 23, which cannot
+  see the menu's bank.)
+* Checked in JNext: the menu (the logo black), the settings page (the logo), BREAK back to the
+  menu (black again).  `screen_check.py` 0.

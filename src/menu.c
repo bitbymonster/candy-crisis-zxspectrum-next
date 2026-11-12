@@ -40,7 +40,10 @@
 #define SPLAT_STEP 2   /* kIncrementPerFrame */
 #define SPLAT_TYPE 4   /* kSplatType: GetZapStyle's style */
 
-static uint8_t s_pal[MENU_ITEMS * MENU_PENS * 2]; /* the items' colours, lit */
+static uint8_t s_pal[MENU_ITEMS * MENU_PENS * 2 + LOGO_PENS * 2]; /* the items' colours, lit, then
+                                                                  * the logo's (after them) */
+static uint8_t s_dark[LOGO_PENS * 2]; /* (black: the logo's colours but on the settings page;
+                                       * video_l2_palette's, in main memory, can read it) */
 static uint8_t s_glow[MENU_ITEMS], s_shown[MENU_ITEMS];
 static uint8_t s_item, s_bottom;
 static int16_t s_top[SPLATS], s_left[SPLATS];
@@ -350,6 +353,7 @@ static uint8_t s_settings(void)
     s_hidden = 1;
     for (uint8_t i = 0; i < MENU_ITEMS; i++)
         s_item_palette(i);
+    video_l2_palette(LOGO_PAL0, s_pal + MENU_ITEMS * MENU_PENS * 2, LOGO_PENS); /* (the logo) */
     s_c_row_at = 0;
     s_c_col = 0;
     s_c_draw();
@@ -412,6 +416,7 @@ static uint8_t s_settings(void)
     }
     config_save();
     video_clear(0, 0, TILEMAP_COLS, TILEMAP_ROWS);
+    video_l2_palette(LOGO_PAL0, s_dark, LOGO_PENS);
     s_hidden = 0;
     for (uint8_t i = 0; i < MENU_ITEMS; i++)
         s_shown[i] = 0xff; /* (each drawn again) */
@@ -439,6 +444,11 @@ uint8_t TitleMenu(void)
         s_glow[i] = s_shown[i] = s_enabled(i) ? GLOW_OFF : GLOW_DISABLED;
         s_item_palette(i);
     }
+    /* (the logo black: from the stack, as the held palette's code is in another bank) */
+    uint8_t dark[MENU_PENS * 2];
+    memset(dark, 0, sizeof(dark));
+    for (uint8_t i = 0; i < LOGO_PENS; i += MENU_PENS)
+        video_l2_palette_next(LOGO_PAL0 + i, dark, LOGO_PENS - i < MENU_PENS ? LOGO_PENS - i : MENU_PENS);
     s_held = 0;
     video_clear(0, 0, TILEMAP_COLS, TILEMAP_ROWS);
     video_show_screen();

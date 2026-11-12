@@ -20,7 +20,7 @@ assets = custom_target('assets',
   command : [python, meson.current_source_dir() / 'tools/build_assets.py',
              '-o', '@OUTDIR@', '--res', resources],
   depend_files : files('tools/build_assets.py', 'tools/next_image.py', 'tools/mod2s3m.py',
-                       'tools/sfx_ay.py'),
+                       'tools/sfx_ay.py', 'src/img/bitbymonster.png'),
   build_by_default : true,
 )
 
