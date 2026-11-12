@@ -2,7 +2,7 @@
 #define PORT_HISCORE_H
 // hiscore.h
 
-#define kNameLength 40
+#define kNameLength 11 /* (port: 40: here names of 10 characters, as the board shows them) */
 
 typedef struct
 {
@@ -26,7 +26,11 @@ void InitPotentialCombos( void );
 
 extern Combo best, potentialCombo[2];
 extern HighScore scores[10];
-extern char highScoreName[256];
-extern const char *highScoreText, *highScoreRank;
+
+/* (port) high score i (0-9) into *out: nonzero if the table is not the original's default; and
+ * high score i set from *in (the settings file's: src/config.c).  Copies, as the table is in
+ * this file's bank on the Next, the settings' code in another */
+unsigned char PortGetHiscore( unsigned char i, HighScore *out );
+void PortSetHiscore( unsigned char i, const HighScore *in );
 
 #endif

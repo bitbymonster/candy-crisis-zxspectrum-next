@@ -1179,3 +1179,32 @@ A one-player game lost with credits left asks to continue (the original's pause.
   ENTER, NO, the menu; nothing pressed, the menu when the count passes 0.  `screen_check.py
   --frame 3300` (in the dialog, its countdown at 4) 0 pixels differ; the default and `--two` 0.
   `logic_check.sh "1 10" 1 1` the same.
+
+## 2026-11-12: high scores - the name typed, the table kept in candy.ini
+
+At a game's end (`AddHiscore`: the continue dialog's NO or count, the credits run out, the
+game won), a player against the computer whose score is at least the table's 10th types a name.
+
+* `hiscore.c AddHiscore`: the original's check (`score >= scores[n]`, one player against the
+  computer) and insertion (those below moved down, the 10th lost); the dialog, the original's
+  `HandleDialog( kHiScoreDialog )`, is the port's `PortHiscoreName` (`src/menu.c`), the name on
+  `AddHiscore`'s stack (the menu's bank cannot see this one's); then `config_save`.  The best
+  combo's part (its own dialog and name, with `ShowBestCombo`) is not yet.
+* `kNameLength` 11 (was 40): names of 10 characters, as the board shows them; the tables in
+  bank 23 smaller by 580 bytes (bank 23: 546 free).
+* The dialog, on the player's board as the continue dialog's: "HIGH SCORE" (yellow), the score,
+  "YOUR NAME", the name and a blinking dot for the cursor, "PRESS ENTER".  The letters, digits,
+  SPACE and '.' (the Next's key, or SYMB + M) type, in capitals (the font's) - kPlace; DELETE or
+  CAPS + 0 takes one back - kClick; ENTER with a name ends it - kSquishy.  A key held as it opens
+  types nothing.  The host: backspace is DELETE, '.' the Next's '.'.
+* `candy.ini`: `hiscore=SCORE NAME`, ten lines best first, read at the start (`PortSetHiscore`:
+  the names in capitals) and written by `config_save` (`PortGetHiscore`) once the table is not
+  the original's - at each new high score, and with the settings.
+* Main memory: 801 bytes for the stack (the new far calls' stubs).
+* Checked in JNext (`--esxdos-stub-root`, writable, a candy.ini of ten scores 90 to 0; seed
+  0xa4a5, nobody playing, the continue's count run out): the name dialog at frame 3642; A N D Y
+  SPACE 2 M, DELETE (its bit set in `g_key_rows` as the dialog reads the keys: JNext cannot
+  press it), ENTER: the menu, and candy.ini's last line `hiscore=0 ANDY 2` (score 0 takes the
+  10th's place, as the original's `>=`), the others kept (in capitals).  The host's picture of
+  the dialog.  `logic_check.sh "1 10" 1 1` and `z80_check.sh 10 1 ""` the same;
+  `screen_check.py` 0, `--two` 0.

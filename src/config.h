@@ -8,6 +8,8 @@
  *                 (keys.h; written by the settings menu, only those not the default)
  *   force_hz=50, force_hz=60  the Next's refresh rate set at the start (g_force_hz); without
  *                 it (or 0), the machine's left as it is (written by the settings menu if set)
+ *   hiscore=SCORE NAME  the high scores, best first, ten lines (src/game/hiscore.c's table:
+ *                 written once it is not the original's, at each new one and with the settings)
  *
  * On the Next the file is read and written with NextZXOS's esxDOS API (pack_next.c pack_call),
  * from the current directory: the game's own, when it is started from the Browser.  The music
@@ -26,8 +28,8 @@ extern uint8_t g_force_hz;
 
 /* The default settings, then the file's (none if there is no file) */
 void config_load(void);
-/* The settings the menus change into the file, in place of those there (the rest kept as it
- * was): 1 if written */
+/* The settings the menus and the game change (the high scores) into the file, in place of those
+ * there (the rest kept as it was): 1 if written */
 uint8_t config_save(void);
 
 #endif

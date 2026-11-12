@@ -6,6 +6,8 @@
 #include <string.h>
 
 #include "keys.h"
+#include "main.h"    /* (src/game: PortFormatInt) */
+#include "hiscore.h"
 
 #ifdef __Z88DK_ZXNEXT__
 #include "pack.h"
@@ -15,7 +17,8 @@
 
 /* The file's text, read and then written (on the Next above 0x4000, as the calls need: in this
  * bank) */
-#define NEW_TEXT (KEYS_TEXT + 12) /* (and "force_hz=60\n") */
+#define NEW_TEXT (KEYS_TEXT + 12 + 10 * HISCORE_LINE) /* (and "force_hz=60\n", the scores) */
+#define HISCORE_LINE (8 + 11 + 1 + kNameLength) /* ("hiscore=", a score, a space, the name, '\n') */
 static char s_text[CONFIG_MAX + 1 + NEW_TEXT];
 
 #ifdef __Z88DK_ZXNEXT__
@@ -158,8 +161,31 @@ static const char *s_line(const char *p, const char *end, const char **key, uint
 }
 
 /* the keys: those the menus write (config_save) */
-enum { K_KEYS, K_KEYS2, K_JOYSTICK, K_JOYSTICK2, K_FORCE_HZ, K_COUNT };
-static const char *const s_keys[K_COUNT] = {"keys", "keys2", "joystick", "joystick2", "force_hz"};
+enum { K_KEYS, K_KEYS2, K_JOYSTICK, K_JOYSTICK2, K_FORCE_HZ, K_HISCORE, K_COUNT };
+static const char *const s_keys[K_COUNT] = {"keys", "keys2", "joystick", "joystick2", "force_hz", "hiscore"};
+
+static uint8_t s_hiscores; /* (config_load: the hiscore lines read) */
+
+/* a hiscore line's value, "SCORE NAME", as the next high score (the name in capitals, at most
+ * kNameLength - 1 characters; the score's digits at most 9) */
+static void s_hiscore(const char *val, uint8_t vlen)
+{
+    HighScore h;
+    const char *end = val + vlen;
+    uint8_t n = 0;
+    if (s_hiscores >= 10)
+        return;
+    memset(&h, 0, sizeof(h));
+    while (val < end && *val >= '0' && *val <= '9' && n++ < 9)
+        h.score = h.score * 10 + (*val++ - '0');
+    if (!n || val == end || *val != ' ')
+        return;
+    while (val < end && *val == ' ')
+        val++;
+    for (n = 0; val < end && n < kNameLength - 1; n++, val++)
+        h.name[n] = *val >= 'a' && *val <= 'z' ? *val - ('a' - 'A') : *val;
+    PortSetHiscore(s_hiscores++, &h);
+}
 
 /* a line's key: K_*, else K_COUNT */
 static uint8_t s_key(const char *key, uint8_t klen)
@@ -190,6 +216,9 @@ static void s_setting(const char *key, uint8_t klen, const char *val, uint8_t vl
         else if (c == '0')
             g_force_hz = 0;
         break;
+    case K_HISCORE:
+        s_hiscore(val, vlen);
+        break;
     }
 }
 
@@ -197,6 +226,7 @@ void config_load(void)
 {
     keys_init();
     g_force_hz = 0;
+    s_hiscores = 0;
     uint16_t n = s_read(s_text, CONFIG_MAX);
     const char *p = s_text, *end = s_text + n, *key, *val;
     uint8_t klen, vlen;
@@ -233,6 +263,16 @@ uint8_t config_save(void)
         o[10] = '0';
         o[11] = '\n';
         o += 12;
+    }
+    /* (the high scores, once they are not the original's) */
+    HighScore h;
+    for (uint8_t i = 0; i < 10 && PortGetHiscore(i, &h); i++) {
+        memcpy(o, "hiscore=", 8);
+        o = PortFormatInt(o + 8, h.score);
+        *o++ = ' ';
+        for (const char *c = h.name; *c && c < h.name + kNameLength; c++)
+            *o++ = *c;
+        *o++ = '\n';
     }
     return s_write(s_text, (uint16_t)(o - s_text));
 }

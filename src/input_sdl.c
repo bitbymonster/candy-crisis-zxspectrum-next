@@ -1,6 +1,6 @@
 /* The keys read (keys.h input_read), for the host build: the PC's keys as the Next's keys they
  * stand for (from rainbowislands' input.c): the letters, digits, ENTER, SPACE, the shifts; the
- * arrows as the Next's cursor keys, F1 as BREAK.  No joysticks. */
+ * arrows as the Next's cursor keys, F1 as BREAK, backspace as DELETE, '.' as the Next's '.'.  No joysticks. */
 #include <SDL3/SDL.h>
 #include <string.h>
 
@@ -37,4 +37,6 @@ void input_read(void)
     s_key(k, SDL_SCANCODE_DOWN, KEY_CUR_DOWN);
     s_key(k, SDL_SCANCODE_UP, KEY_CUR_UP);
     s_key(k, SDL_SCANCODE_F1, KEY_BREAK);
+    s_key(k, SDL_SCANCODE_BACKSPACE, KEY_DELETE);
+    s_key(k, SDL_SCANCODE_PERIOD, 64 + 4); /* (the Next's own '.') */
 }

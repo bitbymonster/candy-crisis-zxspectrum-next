@@ -104,7 +104,61 @@ void SubmitCombo( Combo *in )
 
 void AddHiscore( long score )
 {
-	/* (port: the original checks for a high score and the best combo, asks for a name with a
-	 * dialog and puts them in the tables: later) */
-	(void)score;
+	short count, item;
+	char name[kNameLength]; /* (port: the original's highScoreName; on the stack, where the dialog,
+	                         * in another bank on the Next, can write it) */
+	int highScoreLevel = -1;
+	
+	// Check for high score
+	// (only do high scores if it's player vs CPU)
+			
+	if( players == 1 &&
+	    control[0] == kPlayerControl &&
+	    control[1] == kAIControl        )
+	{		
+		for( count=0; count<=9; count++ )
+		{
+			if( score >= scores[count].score )
+			{
+				highScoreLevel = count;
+				break;
+			}
+		}
+	}
+	
+	/* (port: the best combo - its own dialog, the name kept with it, and with a high score both
+	 * at once - later, with ShowBestCombo) */
+	
+	// See if high score has been won
+	
+	if( highScoreLevel != -1 )
+	{
+		/* (port: the original's dialog, HandleDialog( kHiScoreDialog ): "Congratulations! You
+		 * got a high score!", the score, the name typed - the port's own, PortHiscoreName) */
+		if( PortHiscoreName( name, score ) )
+		{
+			name[kNameLength-1] = '\0';
+
+			for( item=8; item>=highScoreLevel; item-- )
+			{
+				memmove( &scores[item+1], &scores[item], sizeof( HighScore ) );
+			}
+			
+			scores[highScoreLevel].score = score;
+			strcpy( scores[highScoreLevel].name, name );
+			
+			config_save( ); /* (port: the original keeps the table with its preferences, at the end) */
+		}
+	}
+}
+
+unsigned char PortGetHiscore( unsigned char i, HighScore *out )
+{
+	*out = scores[i];
+	return memcmp( scores, defaultScores, sizeof( scores ) ) != 0;
+}
+
+void PortSetHiscore( unsigned char i, const HighScore *in )
+{
+	scores[i] = *in;
 }

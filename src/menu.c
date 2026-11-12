@@ -16,6 +16,7 @@
 #include "soundfx.h"
 #include "score.h"
 #include "gameticks.h"
+#include "hiscore.h"
 
 #include <string.h>
 
@@ -552,4 +553,86 @@ unsigned char PortContinue(unsigned char credits)
     }
     video_clear(K_COL, K_ROW + 4, 12, 14);
     return yes;
+}
+
+/* ---- the high score's name (port.h PortHiscoreName; the original's pause.c DrawHiScoreContents
+ * and HiScoreSelected): on the player's board, as the continue dialog - "HIGH SCORE", the score,
+ * "YOUR NAME", the name typed and a cursor (a blinking dot), "PRESS ENTER".  The letters, the
+ * digits, SPACE and '.' (the Next's own key, or SYMB + M) type, as the font has them (capitals),
+ * kPlace; DELETE (or CAPS + 0) takes the last back, kClick; ENTER, with a name, ends it, kSquishy
+ * (without one, kClick).  At most kNameLength - 1 characters. ---- */
+
+#define T_ENTER 1
+#define T_DELETE 2
+
+/* the character a key types, T_ENTER, T_DELETE, or 0 */
+static uint8_t s_typed(uint8_t code)
+{
+    char name[8];
+    if (code == KEY_ENTER)
+        return T_ENTER;
+    if (code == KEY_DELETE || (code == 4 * 8 && key_down(KEY_CAPS))) /* (or CAPS + 0) */
+        return T_DELETE;
+    if (code == 7 * 8 + 2 && key_down(KEY_SYMB)) /* (SYMB + M) */
+        return '.';
+    if (code == KEY_SPACE)
+        return ' ';
+    if (key_name(code, name) != 1)
+        return 0;
+    return (uint8_t)name[0];
+}
+
+unsigned char PortHiscoreName(char *name, long score)
+{
+    char line[12];
+    uint8_t len = 0, last = 0xfe, blink = 0, k, c;
+    s_yellow();
+    s_text(K_COL + 1, K_ROW + 2, "HIGH SCORE", 10, 10, PAL_CHOSEN);
+    k = (uint8_t)(PortFormatInt(line, score) - line);
+    s_text(K_COL + (12 - k) / 2, K_ROW + 5, line, k, k, PAL_DIGITS);
+    s_text(K_COL + 1, K_ROW + 9, "YOUR NAME", 9, 9, PAL_DIGITS);
+    s_text(K_COL, K_ROW + 16, "PRESS ENTER", 11, 11, PAL_DIGITS);
+    for (;;) {
+        /* (the name, and the cursor after it: on for 16 frames, off for 16) */
+        s_text(K_COL + 1, K_ROW + 12, name, len, 10, PAL_DIGITS);
+        if (len < kNameLength - 1)
+            s_text(K_COL + 1 + len, K_ROW + 12, ".", blink & 16 ? 0 : 1, 1, PAL_CHOSEN);
+        blink++;
+        if (video_frame())
+            return 0;
+        g_ticks++;
+        g_port_seed++;
+        input_read();
+        /* (the first key down but the shifts and BREAK: a new one types) */
+        for (k = 0; k < KEY_CODES; k++)
+            if (k != KEY_CAPS && k != KEY_SYMB && k != KEY_BREAK && key_down(k))
+                break;
+        if (k == KEY_CODES)
+            k = KEY_NONE;
+        if (last == 0xfe) /* (a key held as it opens - the last dialog's - types nothing) */
+            last = k;
+        if (k == last)
+            continue;
+        last = k;
+        c = k == KEY_NONE ? 0 : s_typed(k);
+        if (c == T_ENTER) {
+            if (len) {
+                PlayMono(kSquishy);
+                break;
+            }
+            PlayMono(kClick);
+        } else if (c == T_DELETE) {
+            if (len) {
+                len--;
+                PlayMono(kClick);
+            }
+        } else if (c && len < kNameLength - 1 && ((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ||
+                                                 c == ' ' || c == '.')) {
+            name[len++] = (char)c;
+            PlayMono(kPlace);
+        }
+    }
+    name[len] = 0;
+    video_clear(K_COL, K_ROW + 2, 12, 16);
+    return 1;
 }

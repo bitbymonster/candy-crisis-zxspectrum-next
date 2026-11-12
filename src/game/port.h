@@ -44,6 +44,11 @@ void PortTotalVictory( void );
 /* (port) the continue dialog's choice (pause.c HandleDialog): nonzero to continue, with credits
  * left (src/menu.c) */
 unsigned char PortContinue( unsigned char credits );
+/* (port) the high score dialog's name typed into name (10 characters at most, terminated), for a
+ * score: nonzero if one was (src/menu.c) */
+unsigned char PortHiscoreName( char *name, long score );
+/* (port) the settings file written, with the high scores (src/config.h) */
+unsigned char config_save( void );
 
 /* (port) n in decimal at s, terminated: the end (the original uses SDL_snprintf) */
 char *PortFormatInt( char *s, long n );

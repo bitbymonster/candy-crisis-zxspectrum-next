@@ -41,6 +41,9 @@
 #define KEY_CUR_DOWN (64 + 2)
 #define KEY_CUR_UP (64 + 3)
 #define KEY_BREAK (72 + 5)
+#define KEY_DELETE (72 + 7)
+#define KEY_CAPS 0
+#define KEY_SYMB (7 * 8 + 1)
 
 extern uint8_t g_keys[PLAYERS][KEY_CONTROLS][2];
 extern uint8_t g_joystick[PLAYERS]; /* 0 none, 1 port 0x1F, 2 port 0x37 */
