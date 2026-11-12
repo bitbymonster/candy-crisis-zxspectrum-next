@@ -112,6 +112,28 @@ void video_opponent(uint8_t frame)
         memcpy(s_l2 + (OPPONENT_X + x) * 256 + OPPONENT_Y, s_opp[frame] + x * OPPONENT_H, OPPONENT_H);
 }
 
+void video_board(uint8_t p, uint32_t asset)
+{
+    static uint8_t own[2][BOARD_W * BOARD_H], piece[0x2000], cols[SELECT_PIECE * BOARD_H];
+    int x0 = p ? BOARD1_X : BOARD0_X;
+    if (!asset) {
+        for (int x = 0; x < BOARD_W; x++)
+            memcpy(s_l2 + (x0 + x) * 256 + BOARD0_Y, own[p] + x * BOARD_H, BOARD_H);
+        return;
+    }
+    for (int x = 0; x < BOARD_W; x++)
+        memcpy(own[p] + x * BOARD_H, s_l2 + (x0 + x) * 256 + BOARD0_Y, BOARD_H);
+    pack_seek(asset);
+    for (int c = 0; c < BOARD_W; c += SELECT_PIECE) {
+        uint8_t len[2];
+        pack_read(len, 2);
+        pack_read(piece, (uint16_t)(len[0] | len[1] << 8));
+        lzsa2_unpack(piece, cols);
+        for (int i = 0; i < SELECT_PIECE; i++)
+            memcpy(s_l2 + (x0 + c + i) * 256 + BOARD0_Y, cols + i * BOARD_H, BOARD_H);
+    }
+}
+
 void video_load_tiles(void)
 {
     static uint8_t pal[512];

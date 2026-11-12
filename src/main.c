@@ -15,6 +15,7 @@
 #include "music_play.h"
 #include "config.h"
 #include "menu.h"
+#include "keys.h"
 
 #ifdef __Z88DK_ZXNEXT__
 #include <arch/zxn.h>
@@ -40,8 +41,9 @@ void PortTotalVictory( void )
 }
 
 /* (tests: set by a JNext script before the game starts, as tools/game_load.py does: the level
- * to start at, straight into a game without the menu, and the computer on both sides) */
-uint8_t g_start_level, g_autoplay;
+ * to start at, straight into a game without the menu, and the computer on both sides; or a game
+ * of two players) */
+uint8_t g_start_level, g_autoplay, g_start_2p;
 
 /* (config.h) the refresh rate asked for: 0 as the machine is, 50, 60.  Here, in main memory, as
  * both the front end's bank (config.c, menu.c) and the music's set-up (music_far.c) use it */
@@ -77,11 +79,12 @@ int main( void )
 	else if( getenv( "CC_SEED" ) )
 		g_start_level = 1;
 	g_autoplay = getenv( "CC_AUTOPLAY" ) != NULL;
+	g_start_2p = getenv( "CC_2P" ) != NULL;
 #endif
 	GameInit( );
 	for( ;; )
 	{
-		uint8_t item = g_start_level ? MENU_1P : TitleMenu( );
+		uint8_t item = g_start_level ? ( g_start_2p ? MENU_2P : MENU_1P ) : TitleMenu( );
 		if( item == MENU_QUIT )
 		{
 #ifdef __Z88DK_ZXNEXT__
@@ -97,6 +100,10 @@ int main( void )
 		{
 			DrawBeginTick( );
 			GameTick( );
+			/* (BREAK: the game left, back to the menu - the original's pause dialog's "End
+			 * Game", without the dialog; the keys as GameTick's CheckKeys read them) */
+			if( key_down( KEY_BREAK ) )
+				showStartMenu = true;
 			DrawSprites( );
 			if( video_frame( ) )
 				return 0;

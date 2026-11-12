@@ -267,7 +267,7 @@ void SurfaceDrawBlob( int player, const MRect *myRect, int blob, int state, int 
 		/* (the cleared tiles then the blob's, at once: s_on_cell) */
 		if( blob >= kFirstBlob && blob <= kLastBlob )
 			video_tile4( col, row, TILE_BLOB + state * 4, draw_blob_pal( blob, charred ) );
-		else
+		else /* (a gray: only level.c InitDifficulty's, drawn by DrawBoardDigit) */
 			video_tile4( col, row, TILE_BLANK, 0 );
 		return;
 	}
@@ -544,5 +544,4 @@ void LoadStageScreen( int type )
 	draw_text_init( ); /* (the texts over the boards: none) */
 }
 
-void DrawBoardPicture( int player, int pictID ) { (void)player; (void)pictID; } /* (not yet: two players' difficulty) */
-void DrawBoardDigit( int player, const MRect *myRect, int digit ) { (void)player; (void)myRect; (void)digit; }
+/* (DrawBoardPicture, DrawBoardDigit: draw_column.c, in a bank) */

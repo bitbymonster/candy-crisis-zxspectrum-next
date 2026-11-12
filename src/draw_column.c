@@ -16,6 +16,7 @@
 #include "draw_local.h"
 
 static const int16_t s_board_x[2] = { BOARD0_X, BOARD1_X };
+#define BOARD_ROW0 ( ( BOARD0_Y - TILE_Y0 ) / 8 ) /* (draw.c's) */
 
 /* (draw.h) the gray monitor: here, in a bank, for main memory's room */
 void DrawGrayMonitor( int player, int unallocated )
@@ -65,6 +66,63 @@ void DrawGrayMonitor( int player, int unallocated )
 	}
 }
 
+/* ---- the boards' pictures (draw.h): the original's are the boards' backgrounds; here Layer 2's
+ * screen has the level's own boards, and the only other picture is the one shown while the
+ * players choose their difficulty (level.c InitDifficulty: picSelectDifficulty + backgroundID),
+ * with the digits drawn on it (DrawBoardDigit) - made with them, a picture for each level
+ * (build_assets.py select_board), and shown by video_board, which keeps the board's own to put
+ * back (ChooseDifficulty: picBoard or picBoardRight + backgroundID) ---- */
+
+static uint8_t s_selecting[2]; /* (a select board shown on board p) */
+
+void DrawBoardPicture( int player, int pictID )
+{
+	static const uint32_t selects[] = {
+		ASSET_SELECT_0, ASSET_SELECT_1, ASSET_SELECT_2, ASSET_SELECT_3, ASSET_SELECT_4,
+		ASSET_SELECT_5, ASSET_SELECT_6, ASSET_SELECT_7, ASSET_SELECT_8, ASSET_SELECT_9,
+		ASSET_SELECT_10, ASSET_SELECT_11, ASSET_SELECT_12 };
+	int type = ( pictID - picSelectDifficulty ) / 100; /* (backgroundID / 100: LoadStageScreen's type) */
+	uint32_t asset;
+	if( pictID % 100 == picSelectDifficulty % 100 )
+	{
+		/* (a level without one, 2300, keeps its board, as the original's picture not found) */
+		asset = selects[type < 12 ? type : 12];
+		if( asset && !s_selecting[player] )
+		{
+			video_board( (uint8_t)player, asset );
+			s_selecting[player] = 1;
+		}
+	}
+	else if( s_selecting[player] )
+	{
+		video_board( (uint8_t)player, 0 );
+		s_selecting[player] = 0;
+	}
+}
+
+/* (the digits are in the select board's picture.  But before the first, the words at either end
+ * of the row, "Easy" and "Hard": InitDifficulty has just drawn them with SurfaceDrawBlob, as kGray
+ * blobs, kEasyGray and kHardGray - which here, in main memory, draws only the blobs of a colour,
+ * as nothing else reaches it) */
+void DrawBoardDigit( int player, const MRect *myRect, int digit )
+{
+	const uint8_t selectionRow = 5; /* (level.c's) */
+	uint8_t x;
+	(void)myRect;
+	if( digit != 1 )
+		return;
+	for( x = 0; x < kGridAcross; x += kGridAcross - 1 )
+		if( grid[player][x][selectionRow] == kGray )
+			video_tile4( (uint8_t)( s_board_x[player] / 8 + x * 2 ), (uint8_t)( BOARD_ROW0 + ( selectionRow - 1 ) * 2 ),
+			             TILE_GRAY + suction[player][x][selectionRow] * 4, PAL_WORDS );
+}
+
+/* (draw_text_init: a new screen, so no select board shown) */
+static void s_boards_init( void )
+{
+	s_selecting[0] = s_selecting[1] = 0;
+}
+
 /* ---- the texts over the boards, as sprites (build_assets.py text_asset: the glyphs at two
  * thirds' size, in the sprites' palette PAL_TEXT; their positions the original's, in its pixels,
  * converted as draw.c's s_x and s_y do) ---- */
@@ -86,6 +144,7 @@ static uint8_t s_scorch_n, s_scorch_any[2], s_scorch_still[2], s_scorch_fade[2];
 
 void draw_text_init( void )
 {
+	s_boards_init( );
 	s_scorch_level = 0xff;
 	draw_zap_shown[0] = draw_zap_shown[1] = draw_win_shown[0] = draw_win_shown[1] = 0;
 	s_zap[0].alpha = s_zap[1].alpha = 0; /* (the colours written again at the next) */
@@ -336,7 +395,6 @@ extern uint16_t dc_gain, dc_entry, dc_tile_blob, dc_tile_gray;
 extern int16_t dc_top;
 extern uint8_t dc_count, dc_blink, dc_frac, dc_row_add, dc_pal_grays, dc_pal_charred, dc_clear_rows, dc_mode;
 extern uint16_t dc_clear;
-#define BOARD_ROW0 ( ( BOARD0_Y - TILE_Y0 ) / 8 ) /* (draw.c's) */
 int16_t draw_column_tiles( void );
 
 extern MRect fg_rect;

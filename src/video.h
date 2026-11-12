@@ -43,6 +43,14 @@ void video_sprite_clip(uint8_t y0, uint8_t y1);
 /* One of the opponent's faces (0 to OPP_FRAMES - 1) into Layer 2, at OPPONENT_X, OPPONENT_Y */
 void video_opponent(uint8_t frame);
 
+/* A board's picture while the players choose their difficulty (level.c InitDifficulty): the
+ * level's select board (assets.h ASSET_SELECT_n: build_assets.py select_asset, BOARD_W x BOARD_H,
+ * in the screen's palette) over player p's board in Layer 2, the board's own kept in the screen
+ * not shown (which only the next video_load_screen writes); or, asset 0, the board's own back */
+#define BOARD_W 96
+#define BOARD_H 192
+void video_board(uint8_t p, uint32_t asset);
+
 /* The tiles, the palettes (the tilemap's and the sprites') and the sprite patterns */
 void video_load_tiles(void);
 

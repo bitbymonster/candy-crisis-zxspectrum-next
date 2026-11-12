@@ -219,6 +219,52 @@ void video_opponent(uint8_t frame)
     ZXN_NEXTREGA(0x51, mmu1);
 }
 
+/* Player p's board's columns (BOARD_W, each BOARD_H bytes from BOARD0_Y) from Layer 2's screen
+ * at page from to the one at page to: the source's pages mapped at 0x0000, the destination's at
+ * 0x2000 (as video_opponent) */
+static void s_board_copy(uint8_t p, uint8_t from, uint8_t to)
+{
+    uint8_t mmu0 = ZXN_READ_REG(0x50), mmu1 = ZXN_READ_REG(0x51);
+    uint16_t x = p ? BOARD1_X : BOARD0_X;
+    for (uint8_t c = 0; c < BOARD_W; c++, x++) {
+        uint16_t at = ((x & 31) << 8) + BOARD0_Y;
+        ZXN_NEXTREGA(0x50, from + (x >> 5));
+        ZXN_NEXTREGA(0x51, to + (x >> 5));
+        memcpy((uint8_t *)0x2000 + at, (const uint8_t *)at, BOARD_H);
+    }
+    ZXN_NEXTREGA(0x50, mmu0);
+    ZXN_NEXTREGA(0x51, mmu1);
+}
+
+void video_board(uint8_t p, uint32_t asset)
+{
+    if (!asset) {
+        s_board_copy(p, L2_PAGE_OF(!s_l2), L2_PAGE_OF(s_l2));
+        return;
+    }
+    s_board_copy(p, L2_PAGE_OF(s_l2), L2_PAGE_OF(!s_l2));
+    /* (each piece read to the scratch pages' start and unpacked after it (under 8K each:
+     * build_assets.py), then its columns into the screen shown, its pages at 0x2000) */
+    pack_seek(asset);
+    s_scratch();
+    uint8_t mmu1 = ZXN_READ_REG(0x51);
+    uint16_t x = p ? BOARD1_X : BOARD0_X;
+    for (uint8_t c = 0; c < BOARD_W; c += SELECT_PIECE) {
+        pack_read(&s_len, 2);
+        pack_read((void *)SCRATCH_ADDR, s_len);
+        s_src = SCRATCH_ADDR;
+        s_dst = SCRATCH_ADDR + 0x2000;
+        s_unpack();
+        const uint8_t *src = (const uint8_t *)(SCRATCH_ADDR + 0x2000);
+        for (uint8_t i = 0; i < SELECT_PIECE; i++, x++, src += BOARD_H) {
+            ZXN_NEXTREGA(0x51, L2_PAGE_OF(s_l2) + (x >> 5));
+            memcpy((uint8_t *)0x2000 + ((x & 31) << 8) + BOARD0_Y, src, BOARD_H);
+        }
+    }
+    ZXN_NEXTREGA(0x51, mmu1);
+    s_unbank5(); /* (MMU2-3 as they were) */
+}
+
 void video_load_tiles(void)
 {
     pack_seek(ASSET_TILES);

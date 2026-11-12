@@ -1100,3 +1100,36 @@ rounds' ends and the placements that pop; and the games played differ with the t
   11, 12, 20,000 frames: 553 decisions, the spread search's all the whole one's.
   `tools/screen_check.py` 0 pixels differ: 60Hz level 10 at frames 2600, 3400; 50Hz level 11
   at 3000 (the search's pages hold `s_clustered` now, past the tiles).
+
+## 2026-11-12: two players' difficulty boards; BREAK leaves a game
+
+* **The difficulty's boards** (`level.c InitDifficulty`, two players): the original draws its
+  `picSelectDifficulty + backgroundID` picture (PICT_x004, "Select Difficulty" in each level's
+  own lettering) as both boards' background, the digits 1-4 on it (score.c's font), and at the
+  row's ends `SurfaceDrawBlob` of kGray with kEasyGray / kHardGray - which are not grays but the
+  words "Easy" and "Hard" (the gray row's last frames, through the blobs' mask; their alpha is
+  empty, so the port's gray tiles there were blank).
+  * `build_assets.py select_board`: the picture with the digits drawn on at the original's place,
+    at the board's size, quantised with the level's screen (below its faces: the same palette),
+    stored as `ASSET_SELECT_n` (three LZSA2 pieces of 32 columns; none for 2300, which has no
+    picture: its board stays, as the original's picture not found).  `SCREEN_VERSION` 4.
+  * `draw_column.c DrawBoardPicture` (bank 23, beside level.c; was a stub in draw.c):
+    `video_board` copies the board's columns into Layer 2's screen not shown (only the next
+    `video_load_screen` writes it), then unpacks the select board over the shown one; at
+    `ChooseDifficulty`'s picBoard / picBoardRight it copies the board's own back.  Host:
+    `video_sdl.c` the same with a copy of its own.
+  * The words: tiles of the gray frames 25-27 from the sheet through the mask, in the tilemap's
+    palette 8 (`PAL_WORDS`: a charred palette, no tile's since the scorch became sprites), drawn
+    by `DrawBoardDigit` before the first digit (in bank 23: the same in main memory's
+    `SurfaceDrawBlob` left the stack under its 768 bytes).
+* **BREAK** in a game (`main.c`, after each tick, the keys as `CheckKeys` read them): back to the
+  menu - the original's pause dialog's "End Game", without the dialog.  There was no way out of a
+  two-player game before.
+* Tests: `main.c g_start_2p` (`$CC_2P` on the host) starts a game of two players with
+  `g_start_level`; `tools/screen_check.py --two`.
+* Main memory: 802 bytes for the stack (was 845).
+* Checked: `tools/screen_check.py --two` 0 pixels differ at frame 800 (both boards choosing) and
+  1150 (both chosen, by the 8 seconds' time-out: the boards' own back, the grays dropped); the
+  default `tools/screen_check.py` 0.  BREAK in JNext (a script setting its bit in `g_key_rows`
+  as `key_down` runs: JNext cannot press the extended keys) during the difficulty choice: the
+  title menu.

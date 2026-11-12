@@ -141,9 +141,37 @@ def opponent_frames(res, lid):
     return frames
 
 
+def select_board(res, lid):
+    """The board's picture while the players choose their difficulty (level.c InitDifficulty:
+    picSelectDifficulty + backgroundID, the same for both boards), with the digits 1-4 the
+    original then draws on it (DrawCharacter, score.c's font PICT_203 through its mask PICT_204,
+    each 16x32 in the rect of cell (count, 5) less 4 at each side and plus 4 above and below: in
+    the picture, row 0 of the grid not on it, 24 * count + 4, 92), at the board's size; None if
+    the level has no such picture (2300)"""
+    pic = load(res, f"PICT_{lid + 4}")
+    if pic is None:
+        return None
+    a = np.asarray(pic).astype(float).copy()
+    digits = np.asarray(load(res, "PICT_203")).astype(float)
+    dm = Image.open(os.path.join(res, "PICT_204.png"))
+    black = 0 if sum(dm.getpalette()[:3]) == 0 else 1
+    mask = (np.asarray(dm) == black)[..., None]
+    for count in range(1, 5):
+        i = SELECT_DIGIT0 + count - 1
+        x, y = 24 * count + 4, 92
+        a[y:y + 32, x:x + 16] = np.where(mask[:, i * 16:i * 16 + 16], digits[:, i * 16:i * 16 + 16], a[y:y + 32, x:x + 16])
+    _, _, w, h = BOARD[0]
+    return np.asarray(scaled(Image.fromarray(a.astype(np.uint8)), w, h)).astype(float)
+
+
+SELECT_DIGIT0 = 28  # (score.c characterList: '1')
+SELECT_PIECE = 32   # (the select board's columns to a compressed piece: 32 x 192 bytes)
+
+
 def compose_screen(res, lid):
     """A level's screen as 320x256 RGB, and below it its opponent's faces over the screen's patch
-    there, 6 to a row (OPP_FRAMES x OPPONENT's size: screen_asset)."""
+    there, 6 to a row (OPP_FRAMES x OPPONENT's size: screen_asset), then its select board
+    (select_board), if any, at the left, so that it has the screen's palette."""
     scr = Image.new("RGB", (320, 256))
     scr.paste(scaled(load(res, f"PICT_{lid + 1}"), 320, 240), (0, 8))
     boards = [load(res, f"PICT_{lid}"), load(res, f"PICT_{lid + 5}") or load(res, f"PICT_{lid}")]
@@ -160,8 +188,11 @@ def compose_screen(res, lid):
     x, y, w, h = OPPONENT
     under = scr[y:y + h, x:x + w].copy()
     rows = (OPP_FRAMES + 5) // 6
-    out = np.zeros((256 + rows * h, 320, 3))
+    sel = select_board(res, lid)
+    out = np.zeros((256 + rows * h + (0 if sel is None else BOARD[0][3]), 320, 3))
     out[:256] = scr
+    if sel is not None:
+        out[256 + rows * h:, :BOARD[0][2]] = sel
     for f, (col, cov) in enumerate(opponent_frames(res, lid)):
         face = col * cov[..., None] + under * (1 - cov[..., None])
         out[256 + f // 6 * h:256 + f // 6 * h + h, f % 6 * w:f % 6 * w + w] = face
@@ -170,7 +201,7 @@ def compose_screen(res, lid):
     return np.clip(out + 0.5, 0, 255).astype(np.uint8)
 
 
-SCREEN_VERSION = 3  # (bump when the screens' conversion changes: the cache below is keyed by it)
+SCREEN_VERSION = 4  # (bump when the screens' conversion changes: the cache below is keyed by it)
 
 
 def cached(cache, key, make):
@@ -191,7 +222,7 @@ def screen_key(res, lid):
     """What a level's screen is made from: its pictures and SCREEN_VERSION"""
     key = f"{SCREEN_VERSION} {lid}".encode()
     opp = (lid - 1000) // 100
-    for n in (lid, lid + 1, lid + 2, lid + 5, 5000 + opp, 5100 + opp):
+    for n in (lid, lid + 1, lid + 2, lid + 4, lid + 5, 5000 + opp, 5100 + opp, 203, 204):
         for ext in (".png", ".jpg"):
             path = os.path.join(res, f"PICT_{n}{ext}")
             if os.path.exists(path):
@@ -218,6 +249,23 @@ def screen_asset(rgb, lzsa):
         piece = lzsa2(b"".join(faces[f:f + OPP_PIECE]), lzsa)
         out += len(piece).to_bytes(2, "little") + piece
     return bytes(out), idx, pal
+
+
+def select_asset(idx, lzsa):
+    """A level's select board (compose_screen: below the faces), by columns (192 bytes each), in
+    pieces of SELECT_PIECE columns, each compressed (a length, 2 bytes, then the LZSA2 data, under
+    8K: src/video_load_next.c unpacks it in the scratch pages); b"" if it has none"""
+    _, _, w, h = OPPONENT
+    top = 256 + (OPP_FRAMES + 5) // 6 * h
+    if idx.shape[0] <= top:
+        return b""
+    cols = idx[top:top + BOARD[0][3], :BOARD[0][2]].T.copy()
+    out = bytearray()
+    for c in range(0, BOARD[0][2], SELECT_PIECE):
+        piece = lzsa2(cols[c:c + SELECT_PIECE].tobytes(), lzsa)
+        assert len(piece) < 0x2000
+        out += len(piece).to_bytes(2, "little") + piece
+    return bytes(out)
 
 
 def scale_blobs(res):
@@ -361,6 +409,7 @@ def blobs_asset(res):
 GRAY_ROW, LIGHT_ROW = 9, 10            # (kGray - 1, kLight - 1: the grays, and their alpha)
 BOMB_TOP_ROW, BOMB_BOTTOM_ROW = 7, 8   # (kBombTop - 1, kBombBottom - 1)
 GRAY_FRAMES = 28
+WORD_FRAMES = (25, 26, 27)             # (kEasyGray, kHardGray, kStageGray: words)
 BOMB_FRAMES = 6                        # (kBombFuse1-3, kBlinkBomb1-3)
 GRAY_BEHIND = np.array([70, 64, 56])   # (what the grays' see-through parts are shown over)
 CHARRED = 0.55                         # (a charred blob's colours, darker by this)
@@ -435,6 +484,12 @@ def extras_asset(res):
     gl = luma(next_image.NEXT_RGB[np.array(gb_pal)].astype(float))
     order = list(np.argsort(gl) + 1)
     mark_pupils(gq, shown, 0, GRAY_FRAMES, order[0], tuple(order[:2]))
+    # (the gray row's last frames are words, not grays: "Easy", "Hard", "Stage" (kEasyGray...),
+    # drawn through the blobs' mask (level.c InitDifficulty's SurfaceDrawBlob at either end of
+    # the difficulty's row), their alpha empty: in a palette of their own, PAL_WORDS)
+    wq, w_pal = quantised([cell(GRAY_ROW, f) for f in WORD_FRAMES])
+    for f, q in zip(WORD_FRAMES, wq):
+        gq[f] = q
 
     dimg = np.asarray(load(res, "PICT_203")).astype(float)
     dm = Image.open(os.path.join(res, "PICT_204.png"))
@@ -449,7 +504,7 @@ def extras_asset(res):
     drgb = half(dimg * dmask[..., None]) / np.maximum(dcov, 1e-6)[..., None]
     digits = [(drgb[:, i * 8:i * 8 + 8], dcov[:, i * 8:i * 8 + 8] >= 0.5) for i in range(DIGITS)]
     dq, d_pal = quantised(digits)
-    return gq, tq, bq, gb_pal, dq, d_pal
+    return gq, tq, bq, gb_pal, dq, d_pal, w_pal
 
 
 # ---- The texts drawn over the boards as sprites (src/draw.c): the chain score (the original's
@@ -698,13 +753,14 @@ def main():
 
     # the tiles: the blobs (4 a frame), the grays (4 a frame), the digits (2 a character, top and
     # bottom); the 16 palettes, for the tilemap and the sprites alike: the 7 colours, the 7
-    # charred, the grays' and bombs', the digits'; the sprite patterns: blobs, grays, bomb tops,
+    # charred (but 8: the words, PAL_WORDS), the grays' and bombs', the digits'; the sprite patterns: blobs, grays, bomb tops,
     # bomb bottoms
     tiles, pals, frames, check = blobs_asset(a.res)
-    gq, tq, bq, gb_pal, dq, d_pal = extras_asset(a.res)
+    gq, tq, bq, gb_pal, dq, d_pal, w_pal = extras_asset(a.res)
     tiles += b"".join(tiles_of(g) for g in gq) + b"".join(tiles_of(d) for d in dq)
     charred = [[0] + [int(next_image.nearest512(np.array([next_image.NEXT_RGB[c] * CHARRED]))[0])
                       for c in pal[1:]] for pal in pals]
+    charred[1] = [0] + w_pal  # (palette 8: the charred colours are no longer the tiles')
     palettes = pals + charred + [[0] + gb_pal, [0] + d_pal]
     text_frames, text_defs = text_asset(a.res)
     scorch_frames, scorch_defs = scorch_asset(a.res, frames[0], pals)
@@ -721,7 +777,7 @@ def main():
              f"#define SPRITE_PATTERNS {len(sprites) // 128}",
              f"#define SPR_TEXT {len(frames) + len(gq) + len(tq) + len(bq)}",
              f"#define SPR_SCORCH {len(frames) + len(gq) + len(tq) + len(bq) + len(text_frames)}"] + text_defs + scorch_defs + [
-             "#define PAL_CHARRED 7", "#define PAL_GRAYS 14", "#define PAL_DIGITS 15"]
+             "#define PAL_CHARRED 7", "#define PAL_WORDS 8", "#define PAL_GRAYS 14", "#define PAL_DIGITS 15"]
     if a.check:  # every extra, as the Next will show them
         sheet = np.full((16 * 3 + 16, max(GRAY_FRAMES, DIGITS) * 16, 3), 255, np.uint8)
         gp = next_image.NEXT_RGB[np.array([0] + gb_pal)].astype(np.uint8)
@@ -738,10 +794,16 @@ def main():
         data, idx, pal = cached(os.path.join(a.out, "screen_cache"), screen_key(a.res, lid),
                                 lambda: screen_asset(compose_screen(a.res, lid), lzsa))
         add(f"SCREEN_{i}", data)
+        sel = select_asset(idx, lzsa)
+        if sel:
+            add(f"SELECT_{i}", sel)
+        else:
+            defs.append(f"#define ASSET_SELECT_{i} 0UL /* (none) */")
         if a.check:
             im = Image.fromarray(idx, "P")
             im.putpalette(next_image.NEXT_RGB[np.array(pal)].astype(np.uint8).reshape(-1).tolist())
             im.save(os.path.join(a.check, f"screen_{i:02d}.png"))
+    defs.append(f"#define SELECT_PIECE {SELECT_PIECE}")
     menu_key = (f"{SCREEN_VERSION} menu {MENU_RECTS} {MENU_PENS} {SETTINGS_ROWS} {SETTINGS_LETTERS} "
                 f"{SETTINGS_TEXT} {SETTINGS_BLUE} {SETTINGS_YELLOW} {SETTINGS_GLOW}").encode() + open(os.path.join(a.res, "PICT_302.jpg"), "rb").read()
     data, idx, pal = cached(os.path.join(a.out, "screen_cache"), menu_key, lambda: menu_asset(a.res, lzsa))
