@@ -658,19 +658,47 @@ MENU_RECTS = [(155, 203, 207, 426), (225, 179, 281, 451), (297, 182, 352, 454), 
 MENU_PENS = 16             # Layer 2's colours for each item, after the rest's
 
 # The port's own logo (src/img: the author's), on the settings page only: in the menu's screen at
-# the bottom right (LOGO_AT: x, y), in Layer 2's colours of its own after the items' - its own
-# colours exactly (pixel art), as the Next's nearest - which the menu keeps black but on that page
+# the bottom right (LOGO_AT: x, y), in Layer 2's colours of its own after the items' - which the
+# menu keeps black but on that page.  Its 59 colours are merged to LOGO_COLOURS (the closest
+# pair at a time, by their pixels: so a small spot of its own colour keeps it), as the menu's
+# picture needs the rest (with 85 left, CANDY's yellow Y was dithered green).
 LOGO = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../src/img/bitbymonster.png")
 LOGO_AT = (224, 190)       # (88x46: 8 from the right, 20 lines from the foot)
+LOGO_COLOURS = 24
 
 
 def logo_pixels():
     """The logo: (its pixels as indices into its colours, its colours as 512-colour indices)"""
     rgb = np.asarray(Image.open(LOGO).convert("RGB"))
-    n = next_image.nearest512(rgb.reshape(-1, 3)).reshape(rgb.shape[:2])
-    cols, idx = np.unique(n, return_inverse=True)
-    assert not any((c >> 1) == TRANSPARENT for c in cols), "the logo has Layer 2's transparent colour"
-    return idx.reshape(n.shape).astype(np.uint8), [int(c) for c in cols]
+    cols, inv, counts = np.unique(rgb.reshape(-1, 3), axis=0, return_inverse=True, return_counts=True)
+    inv = inv.reshape(-1)
+    lab = list(next_image.to_lab(cols.astype(float)))
+    n = [float(c) for c in counts]
+    rgbs = [c.astype(float) for c in cols]
+    group = list(range(len(cols)))  # (each colour's cluster)
+    alive = list(range(len(cols)))
+    while len(alive) > LOGO_COLOURS:
+        # (Ward's: the pair whose merging adds least error)
+        best = None
+        for i in range(len(alive)):
+            for j in range(i + 1, len(alive)):
+                a, b = alive[i], alive[j]
+                cost = ((lab[a] - lab[b]) ** 2).sum() * n[a] * n[b] / (n[a] + n[b])
+                if best is None or cost < best[0]:
+                    best = (cost, a, b)
+        _, a, b = best
+        t = n[a] + n[b]
+        lab[a] = (lab[a] * n[a] + lab[b] * n[b]) / t
+        rgbs[a] = (rgbs[a] * n[a] + rgbs[b] * n[b]) / t
+        n[a] = t
+        alive.remove(b)
+        group = [a if g == b else g for g in group]
+    near = next_image.nearest512(np.array([rgbs[a] for a in alive]))
+    cols512, which = np.unique(near, return_inverse=True)
+    slot = {a: int(which[k]) for k, a in enumerate(alive)}
+    idx = np.array([slot[group[c]] for c in inv], np.uint8).reshape(rgb.shape[:2])
+    assert not any((c >> 1) == TRANSPARENT for c in cols512), "the logo has Layer 2's transparent colour"
+    return idx, [int(c) for c in cols512]
 
 
 LOGO_PENS = len(logo_pixels()[1])
@@ -831,7 +859,7 @@ def main():
             im.save(os.path.join(a.check, f"screen_{i:02d}.png"))
     defs.append(f"#define SELECT_PIECE {SELECT_PIECE}")
     menu_key = (f"{SCREEN_VERSION} menu {MENU_RECTS} {MENU_PENS} {SETTINGS_ROWS} {SETTINGS_LETTERS} "
-                f"{SETTINGS_TEXT} {SETTINGS_BLUE} {SETTINGS_YELLOW} {SETTINGS_GLOW} {LOGO_AT}").encode() + open(os.path.join(a.res, "PICT_302.jpg"), "rb").read() + open(LOGO, "rb").read()
+                f"{SETTINGS_TEXT} {SETTINGS_BLUE} {SETTINGS_YELLOW} {SETTINGS_GLOW} {LOGO_AT} {LOGO_COLOURS}").encode() + open(os.path.join(a.res, "PICT_302.jpg"), "rb").read() + open(LOGO, "rb").read()
     data, idx, pal = cached(os.path.join(a.out, "screen_cache"), menu_key, lambda: menu_asset(a.res, lzsa))
     add("SCREEN_MENU", data)
     defs += [f"#define MENU_PAL0 {MENU_PAL0}", f"#define MENU_PENS {MENU_PENS}",

@@ -1291,3 +1291,8 @@ first: that page is next).  A player's best combo is recorded at a game's end wi
   see the menu's bank.)
 * Checked in JNext: the menu (the logo black), the settings page (the logo), BREAK back to the
   menu (black again).  `screen_check.py` 0.
+
+* (2026-11-13) The logo's colours merged to 24 (`LOGO_COLOURS`: Ward's, the closest pair by their
+  pixels at a time, so its small spots keep their colours), not its 59: with 85 left the menu's
+  picture dithered CANDY's yellow Y green (seen on the machine).  Now 120 for the picture; the Y
+  yellow again (JNext), the logo hardly changed.
