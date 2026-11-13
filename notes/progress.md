@@ -1416,7 +1416,8 @@ music.
 * Level 6: s3mplay's `tools/dac_compare.py` aligned the traces where 300 of the host's samples,
   a second in, first appear in the Next's: song 133 has that stretch earlier too (music repeats
   exactly), so it aligned 716 samples early and everything differed.  It now takes, of all the
-  stretch's matches, the one with the fewest differences (s3mplay 1a8111d), and an
+  stretch's matches, the one with the fewest differences (s3mplay 1a8111d; 99bb412: the stretch
+  one with some variety, as a flat one matched everywhere and took hours), and an
   optional last host sample, for the round's end.
 * Checked: `music_check.py` 0 to 12: 0 differ, levels 6 to 12 to their rounds' ends (8.2 s to
   32.1 s).
