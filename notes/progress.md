@@ -1401,4 +1401,22 @@ unsigned, a byte at a time, through `s_far_copy`'s 256-byte copies: 21 more), `s
   prepared song as for its original (it found the clamp to the file's end cutting a looped last
   sample's length, fixed).  `music_check.py` 0 1 2 3 4 5: 0 differ.  Levels 6 to 12 differ in
   `music_check`, the Next silent from a point (level 6 from the start, its alignment): the same
-  with the build before, at the same samples, so not this change (to look at).
+  with the build before, at the same samples, so not this change (the next entry: the check's).
+
+## 2026-11-13: music_check for every level
+
+Levels 6 to 12 differed in `music_check` with every build: two faults in the check, none in the
+music.
+
+* Levels 7 to 12: the round ended within the 30 seconds (the computer against the computer; level
+  12's at 8.2 s), and `EndRound` stops the song (`ChooseMusic(-1)`) for the win's or loss's
+  sample: the check compared that silence with the song.  `music_check.py` now logs `music_go`
+  and the first `EndRound`, and compares only to 6 frames before it (the song stops a frame or
+  two before that frame), and says so.
+* Level 6: s3mplay's `tools/dac_compare.py` aligned the traces where 300 of the host's samples,
+  a second in, first appear in the Next's: song 133 has that stretch earlier too (music repeats
+  exactly), so it aligned 716 samples early and everything differed.  It now takes, of all the
+  stretch's matches, the one with the fewest differences (s3mplay 1a8111d), and an
+  optional last host sample, for the round's end.
+* Checked: `music_check.py` 0 to 12: 0 differ, levels 6 to 12 to their rounds' ends (8.2 s to
+  32.1 s).

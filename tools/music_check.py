@@ -5,7 +5,9 @@ g_autoplay) in JNext, headless, its DAC writes traced, against s3mplay_host's fo
 song (the original's mod_(128 + n), a MOD converted by tools/mod2s3m.py as the build does), with
 s3mplay's tools/dac_compare.py.  So it checks the music's integration: the interrupt, its pages
 and stack, the ring, the copper's halves while the game runs.  The game's FastMusic (a player
-in a panic) would make them differ: it is reported if it happened.
+in a panic) would make them differ: it is reported if it happened.  A round that ends within
+the time stops the song (victory.c EndRound: ChooseMusic(-1)): the comparison stops 6 frames
+before it, and says so.
 
 Usage: tools/music_check.py [--build builddir60] [--hz 60] [--seconds 30] [-j 4] LEVEL ...
   (--s3mplay DIR: s3mplay's checkout, built, default ../s3mplay)"""
@@ -55,6 +57,8 @@ def run(a, level, tmp):
                     "  set mem[@_g_autoplay] = 1\nend\n")
         f.write(
                 'on execute @_FastMusic once do\n  log "FAST"\nend\n'
+                'on execute @_music_go once do\n  log "GO"\nend\n'
+                'on execute @_EndRound once do\n  log "END"\nend\n'
                 f'on frame when FRAME == {frames} do\n  log "late ${{mem16[@_g_mus_late]}}"\n  exit 0\nend\n')
     trace = os.path.join(tmp, f"level{level}.csv")
     log = subprocess.run(["perl", "-e", f"alarm {a.seconds * 4 + 200}; exec @ARGV", JNEXT, "--headless",
@@ -67,10 +71,19 @@ def run(a, level, tmp):
     subprocess.run([os.path.join(a.s3mplay, "builddir/s3mplay_host"), s3m, "-d", host,
                     "-s", str(a.seconds + 30), "-r", str(rate), "-n", str(half)],
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
-    cmp = subprocess.run([sys.executable, os.path.join(a.s3mplay, "tools/dac_compare.py"), trace, host],
+    # (the round's end, if within the time: the song's samples to it, from its start, less 6 frames: it
+    # stops a frame or two before EndRound's frame, counted from music_go's)
+    go, end = re.search(r"F:(\d+) C:\d+\] GO", log), re.search(r"F:(\d+) C:\d+\] END", log)
+    until = []
+    if go and end:
+        frames_played = int(end.group(1)) - int(go.group(1)) - 6
+        until = [str(frames_played * rate // a.hz)]
+    cmp = subprocess.run([sys.executable, os.path.join(a.s3mplay, "tools/dac_compare.py"), trace, host] + until,
                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     late = re.search(r"late (\d+)", log)
     notes = [f"late {late.group(1) if late else '?'}"] + (["FastMusic happened"] if "FAST" in log else [])
+    if until:
+        notes.append(f"the round ended {frames_played / a.hz:.1f} s in: compared to there")
     return level, song, cmp.returncode == 0, cmp.stdout.strip().replace("\n", "; "), ", ".join(notes)
 
 
