@@ -1328,3 +1328,32 @@ best combo's replay.
   one); A: the replay.  DELETE held (its bit set in `g_key_rows`) as it opens: the default table,
   candy.ini's lines gone; BREAK: the menu, no replay.  `logic_check.sh "1 10" 1 1` the same;
   `screen_check.py` 0, `--level 255` 0.
+
+## 2026-11-13: the one-player layout; a level's screen from its parts
+
+A game with nobody on the right (the best combo's replay; solitaire, later) now has the
+original's one-player layout: the board in the middle, the next window, the opponent and the
+stage to its left, the gray monitor above the board, the score at the left, level with the
+board's foot (notes/design.md, "The layout").
+
+* `build_assets.py`: a level's screen is now its parts (notes/design.md, "A level's screen, from
+  its parts"): the backdrop, the boards' pictures, their strips, the next window, two sets of
+  faces (one for each layout's place), with a table of their offsets.  The palette is chosen
+  from both layouts' screens; the two-player screen's mean error is as before (levels 1, 3, 12:
+  2.29, 1.59, 2.10 before, 2.29, 1.59, 2.11 now).  `LAYOUTS`, and `assets.h LAYOUT_2P`,
+  `LAYOUT_1P` for `src/layout.h`.
+* The high scores' page uses a level's screen's backdrop, its palette halved (`VIDEO_DIM`): the
+  separate dimmed backdrops are gone.  The pack is 5,296,867 bytes, 5.5K smaller than with them,
+  and with the one-player layout's faces.
+* `layout.h`: each layout's places; `draw_column.c SetLayout` (from `level.c InitGame`) chooses one,
+  clearing the tilemap when it changes.  draw.c, draw_column.c, the loader, `video_opponent`,
+  `video_board` and the menu's texts on the boards use it.
+* The replay's texts (`menu.c PortBestCombo`) in the one-player layout's panels, which the
+  replay does not use: "BEST COMBO" in the gray monitor's, the name on the stage's line, its
+  points in the score's.
+* `video_load_next.c`: `s_part` (a part's pieces into a screen; `video_board` uses it too),
+  `s_face`; `music_far.c` moved to bank 22 for the room (bank 23 has 35 bytes left).  Main
+  memory: 953 bytes for the stack (the layout's tables gone from it).
+* Checked: `logic_check.sh "1 10" 1 1` the same; `music_check.py 1 0` 0 differ (the music's code
+  moved bank); `screen_check.py` 0 for a game against the computer, `--two`, and `--level 255` (the
+  replay, in the new layout); JNext: the high scores' page (dimmed) then the replay.

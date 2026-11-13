@@ -29,13 +29,17 @@
 
 void video_init(void);
 
-/* A level's screen (assets.h ASSET_SCREEN_n) into Layer 2, with its palette; and with
- * VIDEO_FACES, its opponent's faces, kept for video_opponent (the screen shows the first).  The
- * menu's screen (ASSET_SCREEN_MENU) has none.  With VIDEO_HOLD it is not shown until
- * video_show_screen (meanwhile video_l2_palette_next writes its palette).  (At the start, the
- * loading screen is shown, until the first is.) */
+/* A level's screen (assets.h ASSET_SCREEN_n) into Layer 2, with its palette.  With VIDEO_FACES,
+ * all of it: the backdrop, then its parts where the layout has them (layout.h: the boards', the
+ * gray monitors' and scores' panels, the next windows), and its opponent's faces, kept for
+ * video_opponent (the screen shows the first).  With VIDEO_DIM, its backdrop alone, the palette's
+ * every colour at half (the high scores' page).  The menu's screen (ASSET_SCREEN_MENU) is
+ * neither: a backdrop alone.  With VIDEO_HOLD it is not shown until video_show_screen (meanwhile
+ * video_l2_palette_next writes its palette).  (At the start, the loading screen is shown, until
+ * the first is.) */
 #define VIDEO_FACES 1
 #define VIDEO_HOLD 2
+#define VIDEO_DIM 4
 void video_load_screen(uint32_t asset, uint8_t how);
 void video_show_screen(void);
 /* As video_l2_palette, into the palette of the screen loaded and held (VIDEO_HOLD) */
@@ -47,7 +51,7 @@ void video_l2_palette(uint8_t first, const uint8_t *src, uint16_t n);
 void video_tile_palette(uint8_t pal, const uint8_t *src);
 /* The sprites shown only on lines y0 to y1 (the screen's: video_init's the boards' rows) */
 void video_sprite_clip(uint8_t y0, uint8_t y1);
-/* One of the opponent's faces (0 to OPP_FRAMES - 1) into Layer 2, at OPPONENT_X, OPPONENT_Y */
+/* One of the opponent's faces (0 to OPP_FRAMES - 1) into Layer 2, at the layout's place */
 void video_opponent(uint8_t frame);
 
 /* A board's picture while the players choose their difficulty (level.c InitDifficulty): the

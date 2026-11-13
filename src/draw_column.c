@@ -14,16 +14,26 @@
 #include "assets.h"
 #include "video.h"
 #include "draw_local.h"
+#include "layout.h"
 
-static const int16_t s_board_x[2] = { BOARD0_X, BOARD1_X };
+#define s_board_x g_lay.board_x
 #define BOARD_ROW0 ( ( BOARD0_Y - TILE_Y0 ) / 8 ) /* (draw.c's) */
+
+/* (draw.h) the screen laid out for one board or two (layout.h); from one to the other, the
+ * tilemap cleared (what is on it is the other's) */
+void SetLayout( int onePlayer )
+{
+	static const Layout lays[2] = { LAYOUT_2P, LAYOUT_1P };
+	if( g_lay.one != ( onePlayer != 0 ) )
+		video_clear( 0, 0, TILEMAP_COLS, TILEMAP_ROWS );
+	g_lay = lays[onePlayer != 0];
+}
 
 /* (draw.h) the gray monitor: here, in a bank, for main memory's room */
 void DrawGrayMonitor( int player, int unallocated )
 {
-	static const int16_t gray_x[2] = { GRAY0_X, GRAY1_X }, gray_y[2] = { GRAY0_Y, GRAY1_Y };
 	static const uint8_t small[] = { 0, kSmallGray1, kSmallGray2, kSmallGray3, kSmallGray4, kSmallGray5 };
-	uint8_t col = (uint8_t)( gray_x[player] / 8 ), row = (uint8_t)( ( gray_y[player] - TILE_Y0 ) / 8 ), c, i;
+	uint8_t col = (uint8_t)( g_lay.gray_x[player] / 8 ), row = (uint8_t)( ( GRAY0_Y - TILE_Y0 ) / 8 ), c, i;
 	uint16_t first;
 	uint8_t pal;
 	for( c=0; c<12; c++ )

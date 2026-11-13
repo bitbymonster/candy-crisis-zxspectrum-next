@@ -14,6 +14,7 @@
 #include <string.h>
 
 #include "assets.h"
+#include "layout.h"
 #include "lzsa2.h"
 #include "pack.h"
 
@@ -77,23 +78,64 @@ void video_l2_palette_next(uint8_t first, const uint8_t *src, uint16_t n)
     video_l2_palette(first, src, n);
 }
 
+/* A part of a screen (video_load_next.c s_part: w columns of h bytes, in compressed pieces of k
+ * columns, from the pack's position) into Layer 2, its top left at x, y */
+static void s_part(int x, int y, int w, int h, int k)
+{
+    static uint8_t piece[0x2000], cols[0x2000];
+    for (int c = 0; c < w; c += k) {
+        uint8_t len[2];
+        pack_read(len, 2);
+        pack_read(piece, (uint16_t)(len[0] | len[1] << 8));
+        lzsa2_unpack(piece, cols);
+        for (int i = 0; i < k; i++)
+            memcpy(s_l2 + (x + c + i) * 256 + y, cols + i * h, h);
+    }
+}
+
 void video_load_screen(uint32_t asset, uint8_t how)
 {
-    uint8_t faces = how & VIDEO_FACES;
     static uint8_t pal[512], piece[0x4000];
+    uint8_t hdr[SCREEN_PARTS * 4];
+    uint32_t parts[SCREEN_PARTS];
     pack_seek(asset);
     pack_read(pal, 512);
+    if (how & (VIDEO_FACES | VIDEO_DIM)) {
+        pack_read(hdr, sizeof(hdr));
+        for (int i = 0; i < SCREEN_PARTS; i++)
+            parts[i] = hdr[i * 4] | hdr[i * 4 + 1] << 8 | hdr[i * 4 + 2] << 16 | (uint32_t)hdr[i * 4 + 3] << 24;
+    }
+    if (how & VIDEO_DIM)
+        for (int i = 0; i < 512; i += 2) {
+            uint8_t hi = pal[i];
+            pal[i] = (hi >> 1) & 0x6d;
+            pal[i + 1] = hi & 1;
+        }
     for (int i = 0; i < 10; i++) {
         uint8_t len[2];
         pack_read(len, 2);
         pack_read(piece, (uint16_t)(len[0] | len[1] << 8));
         lzsa2_unpack(piece, s_l2 + i * 8192);
     }
-    for (int i = 0; faces && i < OPP_FRAMES; i += OPP_PIECE) {
-        uint8_t len[2];
-        pack_read(len, 2);
-        pack_read(piece, (uint16_t)(len[0] | len[1] << 8));
-        lzsa2_unpack(piece, s_opp[i]);
+    if (how & VIDEO_FACES) {
+        for (int p = 0; p < 2 - g_lay.one; p++) {
+            pack_seek(asset + parts[p]);
+            s_part(g_lay.board_x[p], BOARD0_Y, BOARD_W, BOARD_H, BOARD_PIECE);
+            pack_seek(asset + parts[2 + p]);
+            s_part(g_lay.gray_x[p], GRAY0_Y, 96, 16, STRIP_PIECE);
+            pack_seek(asset + parts[2 + p]);
+            s_part(g_lay.score_x[p], g_lay.score_y[p], 96, 16, STRIP_PIECE);
+            pack_seek(asset + parts[4]);
+            s_part(g_lay.next_x[p], NEXT0_Y, 24, 48, NEXT_PIECE);
+        }
+        pack_seek(asset + parts[5 + g_lay.one]);
+        for (int i = 0; i < OPP_FRAMES; i += OPP_PIECE) {
+            uint8_t len[2];
+            pack_read(len, 2);
+            pack_read(piece, (uint16_t)(len[0] | len[1] << 8));
+            lzsa2_unpack(piece, s_opp[i]);
+        }
+        video_opponent(0);
     }
     s_palette(s_l2_pal, s_l2_pal8, 0, pal, 256);
 }
@@ -119,13 +161,13 @@ void video_sprite_clip(uint8_t y0, uint8_t y1)
 void video_opponent(uint8_t frame)
 {
     for (int x = 0; x < OPPONENT_W; x++)
-        memcpy(s_l2 + (OPPONENT_X + x) * 256 + OPPONENT_Y, s_opp[frame] + x * OPPONENT_H, OPPONENT_H);
+        memcpy(s_l2 + (g_lay.opp_x + x) * 256 + OPPONENT_Y, s_opp[frame] + x * OPPONENT_H, OPPONENT_H);
 }
 
 void video_board(uint8_t p, uint32_t asset)
 {
-    static uint8_t own[2][BOARD_W * BOARD_H], piece[0x2000], cols[SELECT_PIECE * BOARD_H];
-    int x0 = p ? BOARD1_X : BOARD0_X;
+    static uint8_t own[2][BOARD_W * BOARD_H];
+    int x0 = g_lay.board_x[p];
     if (!asset) {
         for (int x = 0; x < BOARD_W; x++)
             memcpy(s_l2 + (x0 + x) * 256 + BOARD0_Y, own[p] + x * BOARD_H, BOARD_H);
@@ -134,14 +176,7 @@ void video_board(uint8_t p, uint32_t asset)
     for (int x = 0; x < BOARD_W; x++)
         memcpy(own[p] + x * BOARD_H, s_l2 + (x0 + x) * 256 + BOARD0_Y, BOARD_H);
     pack_seek(asset);
-    for (int c = 0; c < BOARD_W; c += SELECT_PIECE) {
-        uint8_t len[2];
-        pack_read(len, 2);
-        pack_read(piece, (uint16_t)(len[0] | len[1] << 8));
-        lzsa2_unpack(piece, cols);
-        for (int i = 0; i < SELECT_PIECE; i++)
-            memcpy(s_l2 + (x0 + c + i) * 256 + BOARD0_Y, cols + i * BOARD_H, BOARD_H);
-    }
+    s_part(x0, BOARD0_Y, BOARD_W, BOARD_H, SELECT_PIECE);
 }
 
 void video_load_tiles(void)

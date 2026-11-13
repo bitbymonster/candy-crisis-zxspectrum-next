@@ -33,6 +33,7 @@
 #include "assets.h"
 #include "video.h"
 #include "draw_local.h"
+#include "layout.h"
 
 static char s_tokens[8];
 struct SDL_Surface *g_drawSurface;
@@ -41,7 +42,8 @@ SDL_Surface *playerSpriteSurface[2] = { (SDL_Surface *)&s_tokens[2], (SDL_Surfac
 SDL_Surface *blastSurface = (SDL_Surface *)&s_tokens[4];
 SDL_Surface *blastMaskSurface = (SDL_Surface *)&s_tokens[5];
 
-static const int16_t s_board_x[2] = { BOARD0_X, BOARD1_X };
+Layout g_lay = LAYOUT_2P; /* (layout.h: draw_column.c SetLayout chooses) */
+#define s_board_x g_lay.board_x
 #define BOARD_ROW0 ((BOARD0_Y - TILE_Y0) / 8)   /* (the board's top tile row) */
 
 /* ---- the surface drawn into (the original's SDLU_AcquireSurface, SDLU_ReleaseSurface) ---- */
@@ -376,7 +378,6 @@ void HidePairSprites( int player )
 
 void DrawNext( int player, int which, int offset, int blobB, int frameB, int blobA, int frameA )
 {
-	static const int16_t next_x[2] = { NEXT0_X, NEXT1_X }, next_y[2] = { NEXT0_Y, NEXT1_Y };
 	Own *b = &s_next[player][which * 2], *a = b + 1;
 	if( offset == kNextHidden )
 	{
@@ -385,13 +386,13 @@ void DrawNext( int player, int which, int offset, int blobB, int frameB, int blo
 	}
 	if( s_own( b, blobB, frameB ) )
 	{
-		b->x = next_x[player] + 4;
-		b->y = next_y[player] + offset * 2 / 3;
+		b->x = g_lay.next_x[player] + 4;
+		b->y = NEXT0_Y + offset * 2 / 3;
 	}
 	if( s_own( a, blobA, frameA ) )
 	{
-		a->x = next_x[player] + 4;
-		a->y = next_y[player] + ( offset + kBlobVertSize ) * 2 / 3;
+		a->x = g_lay.next_x[player] + 4;
+		a->y = NEXT0_Y + ( offset + kBlobVertSize ) * 2 / 3;
 	}
 }
 
@@ -499,13 +500,12 @@ static void s_panel( uint8_t panel, int16_t x, int16_t y, char label, long n )
 
 void DrawScore( int player, long value )
 {
-	static const int16_t score_x[2] = { SCORE0_X, SCORE1_X }, score_y[2] = { SCORE0_Y, SCORE1_Y };
-	s_panel( (uint8_t)player, score_x[player], score_y[player], kCharacterScore, value );
+	s_panel( (uint8_t)player, g_lay.score_x[player], g_lay.score_y[player], kCharacterScore, value );
 }
 
 void DrawStageNumber( int level )
 {
-	s_panel( 2, STAGE_X - 24, STAGE_Y, kCharacterStage, level );
+	s_panel( 2, g_lay.stage_x, STAGE_Y, kCharacterStage, level );
 }
 
 /* ---- the gray monitor ---- */
@@ -514,7 +514,7 @@ void DrawStageNumber( int level )
 
 /* ---- the level's screen, the rest ---- */
 
-void SetLayout( int onePlayer ) { (void)onePlayer; } /* (the two boards' layout only, for now) */
+/* (SetLayout: draw_column.c, in a bank) */
 
 /* The opponent's face shown (its pictures come with the level's screen: LoadStageScreen) */
 static uint8_t s_opp_frame;

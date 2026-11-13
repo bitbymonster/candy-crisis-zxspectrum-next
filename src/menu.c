@@ -25,6 +25,7 @@
 #include "keys.h"
 #include "pack.h"
 #include "video.h"
+#include "layout.h"
 
 /* The items' lighting, as the original's titleGlow: how dark (0 lit, GLOW_OFF as the original
  * leaves the others), stepping GLOW_STEP a frame; those not yet in the port darker still */
@@ -509,7 +510,7 @@ uint8_t TitleMenu(void)
  * the first; past 0, NO.  The game's clock runs on meanwhile, as the original's did (and the
  * pieces' seed, as main.c moves it each tick). ---- */
 
-#define K_COL (BOARD0_X / 8)                       /* (the board's first column: 12 of them) */
+#define K_COL (g_lay.board_x[0] / 8)               /* (the board's first column: 12 of them) */
 #define K_ROW ((BOARD0_Y - TILE_Y0) / 8)           /* (its first row) */
 
 unsigned char PortContinue(unsigned char credits)
@@ -595,7 +596,7 @@ unsigned char PortHiscoreName(char *name, long score, unsigned char what)
 {
     char line[12];
     uint8_t len = 0, last = 0xfe, blink = 0, k, c;
-    uint8_t col = what & kPortPlayer2 ? BOARD1_X / 8 : K_COL;
+    uint8_t col = g_lay.board_x[what & kPortPlayer2 ? 1 : 0] / 8;
     s_yellow();
     if (what & kPortHiscore)
         s_text(col + 1, K_ROW + (what & kPortCombo ? 1 : 2), "HIGH SCORE", 10, 10, PAL_CHOSEN);
@@ -657,26 +658,28 @@ unsigned char PortHiscoreName(char *name, long score, unsigned char what)
 }
 
 /* ---- the best combo's replay's texts (port.h PortBestCombo; the original's hiscore.c
- * ShowBestCombo writes them on the backdrop): on the right board, empty in the replay - "BEST
- * COMBO", the name (in capitals, as the font has them), its points. ---- */
+ * ShowBestCombo writes them on the backdrop, "BEST COMBO" above the board, the rest below it): in
+ * the one-player layout (layout.h), "BEST COMBO" in the gray monitor's panel, not shown in the
+ * replay, the name (in capitals, as the font has them) on the stage's line, not shown either, its
+ * points in the score's panel, not shown. ---- */
 
 void PortBestCombo(const char *name, long value)
 {
     char line[12];
     uint8_t n;
     s_yellow();
-    s_text(BOARD1_X / 8 + 1, K_ROW + 6, "BEST COMBO", 10, 10, PAL_CHOSEN);
-    for (n = 0; name[n] && n < kNameLength - 1; n++)
+    s_text(g_lay.gray_x[0] / 8 + 1, (GRAY0_Y - TILE_Y0) / 8, "BEST COMBO", 10, 10, PAL_CHOSEN);
+    for (n = 0; name[n] && n < 12; n++)
         line[n] = name[n] >= 'a' && name[n] <= 'z' ? name[n] - ('a' - 'A') : name[n];
-    s_text(BOARD1_X / 8 + (12 - n) / 2, K_ROW + 10, line, n, n, PAL_DIGITS);
+    s_text(g_lay.stage_x / 8 + (12 - n) / 2, (STAGE_Y - TILE_Y0) / 8, line, n, n, PAL_DIGITS);
     n = (uint8_t)(PortFormatInt(line, value) - line);
     memcpy(line + n, " POINTS", 7);
     n += 7;
-    s_text(BOARD1_X / 8 + (12 - n) / 2, K_ROW + 13, line, n, n, PAL_DIGITS);
+    s_text(g_lay.score_x[0] / 8 + (12 - n) / 2, (g_lay.score_y[0] - TILE_Y0) / 8, line, n, n, PAL_DIGITS);
 }
 
 /* ---- the high scores' page (hiscore.h ShowHiscore; the original's hiscore.c ShowHiscore): a
- * level's backdrop at random (dimmed: build_assets.py backdrop_asset), "HIGH SCORES" (yellow),
+ * level's backdrop at random (its screen's, its palette dimmed: video.h VIDEO_DIM), "HIGH SCORES" (yellow),
  * then the ten - rank, name, dots, score - in the score's font, until a key: then the best
  * combo's replay (main.c), or with BREAK the menu (showStartMenu).  DELETE (or CAPS + 0) held as
  * it opens clears both tables, as the original's.  The song plays on (the pack's reads do not
@@ -689,9 +692,9 @@ void PortBestCombo(const char *name, long value)
 void ShowHiscore(void)
 {
     static const uint32_t backdrops[12] = {
-        ASSET_BACKDROP_0, ASSET_BACKDROP_1, ASSET_BACKDROP_2, ASSET_BACKDROP_3,
-        ASSET_BACKDROP_4, ASSET_BACKDROP_5, ASSET_BACKDROP_6, ASSET_BACKDROP_7,
-        ASSET_BACKDROP_8, ASSET_BACKDROP_9, ASSET_BACKDROP_10, ASSET_BACKDROP_11};
+        ASSET_SCREEN_0, ASSET_SCREEN_1, ASSET_SCREEN_2, ASSET_SCREEN_3,
+        ASSET_SCREEN_4, ASSET_SCREEN_5, ASSET_SCREEN_6, ASSET_SCREEN_7,
+        ASSET_SCREEN_8, ASSET_SCREEN_9, ASSET_SCREEN_10, ASSET_SCREEN_11};
     HighScore h;
     char line[H_END + 1], num[12];
     uint8_t i, n, k, row, last = 1, any;
@@ -701,7 +704,7 @@ void ShowHiscore(void)
         config_save();
     }
     video_clear(0, 0, TILEMAP_COLS, TILEMAP_ROWS);
-    video_load_screen(backdrops[RandomBefore(12)], 0);
+    video_load_screen(backdrops[RandomBefore(12)], VIDEO_DIM);
     s_yellow();
     s_text(14, 3, "HIGH SCORES", 11, 11, PAL_CHOSEN);
     for (i = 0; i < 10; i++) {

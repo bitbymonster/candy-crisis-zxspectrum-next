@@ -6,10 +6,12 @@
 
 #include <arch/zxn.h>
 #include <intrinsic.h>
+#include <stddef.h>
 #include <string.h>
 #include <z80.h>
 
 #include "assets.h"
+#include "layout.h"
 #include "music_play.h"
 #include "next_mem.h"
 #include "pack.h"
@@ -161,30 +163,101 @@ void video_init(void)
     z80_outp(0x123b, 0x02);        /* Layer 2 shown */
 }
 
+/* A part of a screen (build_assets.py screen_asset: w columns of h bytes, in compressed pieces of
+ * k columns, from the pack's position) into the Layer 2 screen at page base, its top left at x, y.
+ * Each piece is read to the scratch pages' start and unpacked after it (under 8K each), then its
+ * columns copied, the screen's pages at 0x2000.  (The scratch pages mapped: s_scratch.) */
+static void s_part(uint8_t base, uint16_t x, uint8_t y, uint8_t w, uint8_t h, uint8_t k)
+{
+    uint8_t mmu1 = ZXN_READ_REG(0x51);
+    for (uint8_t c = 0; c < w; c += k) {
+        pack_read(&s_len, 2);
+        pack_read((void *)SCRATCH_ADDR, s_len);
+        s_src = SCRATCH_ADDR;
+        s_dst = SCRATCH_ADDR + 0x2000;
+        s_unpack();
+        const uint8_t *src = (const uint8_t *)(SCRATCH_ADDR + 0x2000);
+        for (uint8_t i = 0; i < k; i++, x++, src += h) {
+            ZXN_NEXTREGA(0x51, base + (x >> 5));
+            memcpy((uint8_t *)0x2000 + ((x & 31) << 8) + y, src, h);
+        }
+    }
+    ZXN_NEXTREGA(0x51, mmu1);
+}
+
+/* One of the opponent's faces into the Layer 2 screen at page base, at the layout's place (the
+ * face's page at 0x0000, Layer 2's at 0x2000, a column at a time; then the game's code back: this
+ * runs at 0xc000) */
+static void s_face(uint8_t frame, uint8_t base)
+{
+    uint8_t piece = frame / OPP_PIECE;
+    const uint8_t *src = (const uint8_t *)((frame - piece * OPP_PIECE) * (OPPONENT_W * OPPONENT_H));
+    uint8_t mmu0 = ZXN_READ_REG(0x50), mmu1 = ZXN_READ_REG(0x51);
+    ZXN_NEXTREGA(0x50, OPP_PAGE + piece);
+    for (uint8_t x = g_lay.opp_x; x < g_lay.opp_x + OPPONENT_W; x++) {
+        ZXN_NEXTREGA(0x51, base + (x >> 5));
+        memcpy((uint8_t *)0x2000 + ((x & 31) << 8) + OPPONENT_Y, src, OPPONENT_H);
+        src += OPPONENT_H;
+    }
+    ZXN_NEXTREGA(0x50, mmu0);
+    ZXN_NEXTREGA(0x51, mmu1);
+}
+
 void video_load_screen(uint32_t asset, uint8_t how)
 {
-    uint8_t faces = how & VIDEO_FACES;
+    uint32_t parts[SCREEN_PARTS];
+    uint8_t base = L2_PAGE_OF(!s_l2);
     pack_seek(asset);
     s_scratch();
     pack_read(S_PAL, 512);
+    if (how & (VIDEO_FACES | VIDEO_DIM))
+        pack_read(parts, sizeof(parts));
+    if (how & VIDEO_DIM) {
+        /* (each colour's components halved: RRRGGGBB, 0000000B - blue's top two bits its
+         * halved value, so its low one the second byte) */
+        for (uint8_t *c = S_PAL; c != S_PAL + 512; c += 2) {
+            uint8_t hi = c[0];
+            c[0] = (hi >> 1) & 0x6d;
+            c[1] = hi & 1;
+        }
+    }
     uint8_t mmu1 = ZXN_READ_REG(0x51);
     for (uint8_t i = 0; i < 10; i++) {
         pack_read(&s_len, 2);
         pack_read((void *)SCRATCH_ADDR, s_len);
-        ZXN_NEXTREGA(0x51, L2_PAGE_OF(!s_l2) + i); /* (MMU1: a page of the screen not shown) */
+        ZXN_NEXTREGA(0x51, base + i); /* (MMU1: a page of the screen not shown) */
         s_src = SCRATCH_ADDR;
         s_dst = 0x2000;
         s_unpack();
         ZXN_NEXTREGA(0x51, mmu1);
     }
-    for (uint8_t i = 0; faces && i < OPP_FRAMES / OPP_PIECE; i++) {
-        pack_read(&s_len, 2);
-        pack_read((void *)SCRATCH_ADDR, s_len);
-        ZXN_NEXTREGA(0x51, OPP_PAGE + i); /* (the faces' pages, then as it was) */
-        s_src = SCRATCH_ADDR;
-        s_dst = 0x2000;
-        s_unpack();
-        ZXN_NEXTREGA(0x51, mmu1);
+    if (how & VIDEO_FACES) {
+        /* the parts, where the layout has them (build_assets.py screen_asset: the boards', the
+         * strips', the next window's; then the faces, the layout's) */
+        static const uint8_t places[4][6] = {
+            /* the part (and + p, but the next window's), its x in the layout, its y (0: the
+             * score's, the layout's), its columns, its rows, its columns to a piece */
+            {0, offsetof(Layout, board_x), BOARD0_Y, BOARD_W, BOARD_H, BOARD_PIECE},
+            {2, offsetof(Layout, gray_x), GRAY0_Y, 96, 16, STRIP_PIECE},
+            {2, offsetof(Layout, score_x), 0, 96, 16, STRIP_PIECE},
+            {4, offsetof(Layout, next_x), NEXT0_Y, 24, 48, NEXT_PIECE}};
+        const uint8_t *lay = (const uint8_t *)&g_lay;
+        for (uint8_t p = 0; p < 2 - g_lay.one; p++)
+            for (const uint8_t *t = places[0]; t != places[4]; t += 6) {
+                pack_seek(asset + parts[t[0] + (t[0] < 4 ? p : 0)]);
+                s_part(base, lay[t[1] + p], t[2] ? t[2] : lay[offsetof(Layout, score_y) + p], t[3], t[4], t[5]);
+            }
+        pack_seek(asset + parts[5 + g_lay.one]);
+        for (uint8_t i = 0; i < OPP_FRAMES / OPP_PIECE; i++) {
+            pack_read(&s_len, 2);
+            pack_read((void *)SCRATCH_ADDR, s_len);
+            ZXN_NEXTREGA(0x51, OPP_PAGE + i); /* (the faces' pages, then as it was) */
+            s_src = SCRATCH_ADDR;
+            s_dst = 0x2000;
+            s_unpack();
+            ZXN_NEXTREGA(0x51, mmu1);
+        }
+        s_face(0, base); /* (the screen shows the first) */
     }
     /* its palette into Layer 2's palette not in use */
     s_palette(s_l2 ? 0x10 : 0x50, 0, S_PAL, 256);
@@ -222,28 +295,16 @@ void video_show_screen(void)
 
 void video_opponent(uint8_t frame)
 {
-    /* (the face's page at 0x0000, Layer 2's at 0x2000, a column at a time; then the game's code
-     * back: this runs at 0xc000) */
-    uint8_t piece = frame / OPP_PIECE;
-    const uint8_t *src = (const uint8_t *)((frame - piece * OPP_PIECE) * (OPPONENT_W * OPPONENT_H));
-    uint8_t mmu0 = ZXN_READ_REG(0x50), mmu1 = ZXN_READ_REG(0x51);
-    ZXN_NEXTREGA(0x50, OPP_PAGE + piece);
-    for (uint8_t x = OPPONENT_X; x < OPPONENT_X + OPPONENT_W; x++) {
-        ZXN_NEXTREGA(0x51, L2_PAGE_OF(s_l2) + (x >> 5));
-        memcpy((uint8_t *)0x2000 + ((x & 31) << 8) + OPPONENT_Y, src, OPPONENT_H);
-        src += OPPONENT_H;
-    }
-    ZXN_NEXTREGA(0x50, mmu0);
-    ZXN_NEXTREGA(0x51, mmu1);
+    s_face(frame, L2_PAGE_OF(s_l2));
 }
 
 /* Player p's board's columns (BOARD_W, each BOARD_H bytes from BOARD0_Y) from Layer 2's screen
  * at page from to the one at page to: the source's pages mapped at 0x0000, the destination's at
- * 0x2000 (as video_opponent) */
+ * 0x2000 (as s_face) */
 static void s_board_copy(uint8_t p, uint8_t from, uint8_t to)
 {
     uint8_t mmu0 = ZXN_READ_REG(0x50), mmu1 = ZXN_READ_REG(0x51);
-    uint16_t x = p ? BOARD1_X : BOARD0_X;
+    uint16_t x = g_lay.board_x[p];
     for (uint8_t c = 0; c < BOARD_W; c++, x++) {
         uint16_t at = ((x & 31) << 8) + BOARD0_Y;
         ZXN_NEXTREGA(0x50, from + (x >> 5));
@@ -261,25 +322,9 @@ void video_board(uint8_t p, uint32_t asset)
         return;
     }
     s_board_copy(p, L2_PAGE_OF(s_l2), L2_PAGE_OF(!s_l2));
-    /* (each piece read to the scratch pages' start and unpacked after it (under 8K each:
-     * build_assets.py), then its columns into the screen shown, its pages at 0x2000) */
     pack_seek(asset);
     s_scratch();
-    uint8_t mmu1 = ZXN_READ_REG(0x51);
-    uint16_t x = p ? BOARD1_X : BOARD0_X;
-    for (uint8_t c = 0; c < BOARD_W; c += SELECT_PIECE) {
-        pack_read(&s_len, 2);
-        pack_read((void *)SCRATCH_ADDR, s_len);
-        s_src = SCRATCH_ADDR;
-        s_dst = SCRATCH_ADDR + 0x2000;
-        s_unpack();
-        const uint8_t *src = (const uint8_t *)(SCRATCH_ADDR + 0x2000);
-        for (uint8_t i = 0; i < SELECT_PIECE; i++, x++, src += BOARD_H) {
-            ZXN_NEXTREGA(0x51, L2_PAGE_OF(s_l2) + (x >> 5));
-            memcpy((uint8_t *)0x2000 + ((x & 31) << 8) + BOARD0_Y, src, BOARD_H);
-        }
-    }
-    ZXN_NEXTREGA(0x51, mmu1);
+    s_part(L2_PAGE_OF(s_l2), g_lay.board_x[p], BOARD0_Y, BOARD_W, BOARD_H, SELECT_PIECE);
     s_unbank5(); /* (MMU2-3 as they were) */
 }
 

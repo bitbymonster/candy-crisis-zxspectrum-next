@@ -48,6 +48,21 @@ SCORE = [(112, 20, 96, 16), (112, 220, 96, 16)]  # in the middle column: the lef
 NEXT = [(128, 44, 24, 48), (168, 44, 24, 48)]     # (level with the boards' tops: the sprites' clip window's)
 OPPONENT = (136, 132, 48, 48)
 STAGE = (136, 196, 48, 16)
+# The one-player layout (the original's level.c InitGame: the board in the middle, its next
+# window, the opponent and the stage to its left): the gray monitor above the board, the score
+# at the left, level with the board's foot
+BOARD_1P = (112, 44, 96, 192)
+GRAY_1P = (112, 20, 96, 16)
+SCORE_1P = (8, 220, 96, 16)
+NEXT_1P = (44, 44, 24, 48)
+OPPONENT_1P = (32, 132, 48, 48)
+STAGE_1P = (32, 196, 48, 16)
+# Each layout's places for (board, strip at the gray monitor, strip at the score, next window)
+# a player, and the opponent's (src/layout.h has the same, for the code)
+LAYOUTS = [
+    {"players": [(BOARD[p], GRAY[p], SCORE[p], NEXT[p]) for p in range(2)], "opp": OPPONENT, "stage": STAGE},
+    {"players": [(BOARD_1P, GRAY_1P, SCORE_1P, NEXT_1P)], "opp": OPPONENT_1P, "stage": STAGE_1P},
+]
 
 # the levels' pictures: backgroundID 1000, 1100 ... (level.c: picBoard + backgroundID)
 SONGS = 15  # (the original's music.c k_songs + 1: ChooseMusic(0-14))
@@ -168,41 +183,60 @@ SELECT_DIGIT0 = 28  # (score.c characterList: '1')
 SELECT_PIECE = 32   # (the select board's columns to a compressed piece: 32 x 192 bytes)
 
 
-def compose_screen(res, lid):
-    """A level's screen as 320x256 RGB, and below it its opponent's faces over the screen's patch
-    there, 6 to a row (OPP_FRAMES x OPPONENT's size: screen_asset), then its select board
-    (select_board), if any, at the left, so that it has the screen's palette."""
-    scr = Image.new("RGB", (320, 256))
-    scr.paste(scaled(load(res, f"PICT_{lid + 1}"), 320, 240), (0, 8))
+def level_parts(res, lid):
+    """A level's pictures at the Next's size, as RGB arrays: the backdrop as a screen (320x256,
+    black bands of 8 lines above and below), each board's picture (the original's: the left one's
+    for the right board where there is no right one), each board's strip (the gray monitor's and
+    the score's panel: the board's top, as the original draws them) and the next window's"""
+    back = Image.new("RGB", (320, 256))
+    back.paste(scaled(load(res, f"PICT_{lid + 1}"), 320, 240), (0, 8))
     boards = [load(res, f"PICT_{lid}"), load(res, f"PICT_{lid + 5}") or load(res, f"PICT_{lid}")]
-    for p in range(2):
-        b = boards[p]
-        x, y, w, h = BOARD[p]
-        scr.paste(scaled(b, w, h), (x, y))
-        strip = scaled(b.crop((0, 0, 144, 24)), 96, 16)  # (the original's monitor and score: the board's top)
-        scr.paste(strip, GRAY[p][:2])
-        scr.paste(strip, SCORE[p][:2])
-        x, y, w, h = NEXT[p]
-        scr.paste(scaled(load(res, f"PICT_{lid + 2}"), w, h), (x, y))
-    scr = np.asarray(scr).astype(float)
-    x, y, w, h = OPPONENT
-    under = scr[y:y + h, x:x + w].copy()
+    _, _, w, h = BOARD[0]
+    board = [np.asarray(scaled(b, w, h)).astype(float) for b in boards]
+    strip = [np.asarray(scaled(b.crop((0, 0, 144, 24)), 96, 16)).astype(float) for b in boards]
+    _, _, w, h = NEXT[0]
+    nxt = np.asarray(scaled(load(res, f"PICT_{lid + 2}"), w, h)).astype(float)
+    return np.asarray(back).astype(float), board, strip, nxt
+
+
+def put(scr, a, rect):
+    x, y = rect[:2]
+    scr[y:y + a.shape[0], x:x + a.shape[1]] = a
+
+
+def compose_screen(res, lid):
+    """A level's screens, both layouts (LAYOUTS), as RGB, one above the other (each 320x256),
+    then below them the opponent's faces over each screen's patch there, 6 to a row (OPP_FRAMES x
+    OPPONENT's size, one layout's then the other's), then its select board (select_board), if any,
+    at the left: all in one, so that they have one palette.  Also returns the backdrop alone."""
+    back, board, strip, nxt = level_parts(res, lid)
+    _, _, w, h = OPPONENT
     rows = (OPP_FRAMES + 5) // 6
     sel = select_board(res, lid)
-    out = np.zeros((256 + rows * h + (0 if sel is None else BOARD[0][3]), 320, 3))
-    out[:256] = scr
+    out = np.zeros((512 + 2 * rows * h + (0 if sel is None else BOARD[0][3]), 320, 3))
+    frames = opponent_frames(res, lid)
+    for one, lay in enumerate(LAYOUTS):
+        scr = back.copy()
+        for p, (b, g, s, n) in enumerate(lay["players"]):
+            put(scr, board[p], b)
+            put(scr, strip[p], g)
+            put(scr, strip[p], s)
+            put(scr, nxt, n)
+        x, y = lay["opp"][:2]
+        under = scr[y:y + h, x:x + w].copy()
+        top = 512 + one * rows * h
+        for f, (col, cov) in enumerate(frames):
+            face = col * cov[..., None] + under * (1 - cov[..., None])
+            out[top + f // 6 * h:top + f // 6 * h + h, f % 6 * w:f % 6 * w + w] = face
+            if f == 0:
+                scr[y:y + h, x:x + w] = face  # (the screen shows the first)
+        out[one * 256:one * 256 + 256] = scr
     if sel is not None:
-        out[256 + rows * h:, :BOARD[0][2]] = sel
-    for f, (col, cov) in enumerate(opponent_frames(res, lid)):
-        face = col * cov[..., None] + under * (1 - cov[..., None])
-        out[256 + f // 6 * h:256 + f // 6 * h + h, f % 6 * w:f % 6 * w + w] = face
-        if f == 0:
-            out[y:y + h, x:x + w] = face  # (the screen shows the first)
-    return np.clip(out + 0.5, 0, 255).astype(np.uint8)
+        out[512 + 2 * rows * h:, :BOARD[0][2]] = sel
+    return np.clip(out + 0.5, 0, 255).astype(np.uint8), np.clip(back + 0.5, 0, 255).astype(np.uint8)
 
 
-SCREEN_VERSION = 4  # (bump when the screens' conversion changes: the cache below is keyed by it)
-
+SCREEN_VERSION = 5  # (bump when the screens' conversion changes: the cache below is keyed by it)
 
 def cached(cache, key, make):
     """make()'s bytes, kept in the directory cache under key (a digest), made again when the key
@@ -230,42 +264,85 @@ def screen_key(res, lid):
     return key
 
 
-def screen_asset(rgb, lzsa):
-    """The palette (512 bytes); Layer 2's ten 8K pages, each compressed (a length, 2 bytes, then
-    the LZSA2 data), by columns (x * 256 + y); then the opponent's faces (one palette with the
-    screen), OPP_PIECE to a compressed piece, each by columns.  Returns (the bytes, the screen's
-    indices, the palette)."""
-    idx, pal = quantise(rgb)
-    cols = idx[:256].T.copy()  # by columns: x * 256 + y
-    out = bytearray(nine_pairs(pal))
-    flat = cols.reshape(-1).tobytes()
-    for page in range(10):
-        piece = lzsa2(flat[page * 8192:(page + 1) * 8192], lzsa)
-        out += len(piece).to_bytes(2, "little") + piece
-    _, _, w, h = OPPONENT
-    faces = [idx[256 + f // 6 * h:256 + f // 6 * h + h, f % 6 * w:f % 6 * w + w].T.tobytes()
-             for f in range(OPP_FRAMES)]
-    for f in range(0, OPP_FRAMES, OPP_PIECE):
-        piece = lzsa2(b"".join(faces[f:f + OPP_PIECE]), lzsa)
-        out += len(piece).to_bytes(2, "little") + piece
-    return bytes(out), idx, pal
+# A level's screen, from its parts (src/video_load_next.c video_load_screen): the palette (512
+# bytes); the parts' offsets from the asset's start (PARTS, 4 bytes each: the boards', the strips',
+# the next window's, then the opponent's faces for each layout); the backdrop, Layer 2's ten 8K
+# pages, each compressed (a length, 2 bytes, then the LZSA2 data), by columns (x * 256 + y); then
+# the parts, each by columns in pieces of so many columns (BOARD_PIECE, STRIP_PIECE, NEXT_PIECE),
+# each compressed (a length, then the LZSA2 data, under 8K); the faces OPP_PIECE to a compressed
+# piece, each by columns.  The palette is chosen for both layouts' screens as shown (with their
+# faces, and the select board), and each part cut from them: the dither is a 4x4 pattern by
+# position, and every part is at a multiple of 4 in both, so it is the same wherever it is.  The
+# backdrop is dithered with that palette (all of it, though some is never seen).
+PARTS = 7  # (board 0, board 1, strip 0, strip 1, next, faces 2P, faces 1P)
+BOARD_PIECE = 32
+STRIP_PIECE = 96
+NEXT_PIECE = 24
 
 
-def select_asset(idx, lzsa):
-    """A level's select board (compose_screen: below the faces), by columns (192 bytes each), in
-    pieces of SELECT_PIECE columns, each compressed (a length, 2 bytes, then the LZSA2 data, under
-    8K: src/video_load_next.c unpacks it in the scratch pages); b"" if it has none"""
-    _, _, w, h = OPPONENT
-    top = 256 + (OPP_FRAMES + 5) // 6 * h
-    if idx.shape[0] <= top:
-        return b""
-    cols = idx[top:top + BOARD[0][3], :BOARD[0][2]].T.copy()
+def part_bytes(a, k, lzsa):
+    cols = a.T.copy()  # by columns
     out = bytearray()
-    for c in range(0, BOARD[0][2], SELECT_PIECE):
-        piece = lzsa2(cols[c:c + SELECT_PIECE].tobytes(), lzsa)
+    for c in range(0, cols.shape[0], k):
+        piece = lzsa2(cols[c:c + k].tobytes(), lzsa)
         assert len(piece) < 0x2000
         out += len(piece).to_bytes(2, "little") + piece
     return bytes(out)
+
+
+def cut(a, rect):
+    x, y, w, h = rect
+    return a[y:y + h, x:x + w]
+
+
+def screen_asset(rgb, back, lzsa):
+    """Returns (the bytes, the select board's bytes (b"" if none), both screens' indices, the
+    palette)"""
+    idx, pal = quantise(rgb)
+    bidx, _ = next_image.dither(next_image.to_lab(back.astype(float)), np.array(pal), 0.25, True)
+    bidx = bidx.astype(np.uint8)
+    two, one = idx[:256], idx[256:512]
+    # (each part the same in each of its places)
+    for p in range(2):
+        assert (cut(two, GRAY[p]) == cut(two, SCORE[p])).all()
+    assert (cut(two, BOARD[0]) == cut(one, BOARD_1P)).all() and (cut(two, GRAY[0]) == cut(one, GRAY_1P)).all()
+    assert (cut(two, NEXT[0]) == cut(two, NEXT[1])).all() and (cut(two, NEXT[0]) == cut(one, NEXT_1P)).all()
+    parts = [part_bytes(cut(two, BOARD[0]), BOARD_PIECE, lzsa)]
+    b1 = cut(two, BOARD[1])
+    parts.append(None if (b1 == cut(two, BOARD[0])).all() else part_bytes(b1, BOARD_PIECE, lzsa))
+    parts.append(part_bytes(cut(two, GRAY[0]), STRIP_PIECE, lzsa))
+    s1 = cut(two, GRAY[1])
+    parts.append(None if (s1 == cut(two, GRAY[0])).all() else part_bytes(s1, STRIP_PIECE, lzsa))
+    parts.append(part_bytes(cut(two, NEXT[0]), NEXT_PIECE, lzsa))
+    _, _, w, h = OPPONENT
+    rows = (OPP_FRAMES + 5) // 6
+    for one_ in range(2):
+        top = 512 + one_ * rows * h
+        faces = [idx[top + f // 6 * h:top + f // 6 * h + h, f % 6 * w:f % 6 * w + w].T.tobytes()
+                 for f in range(OPP_FRAMES)]
+        data = bytearray()
+        for f in range(0, OPP_FRAMES, OPP_PIECE):
+            piece = lzsa2(b"".join(faces[f:f + OPP_PIECE]), lzsa)
+            data += len(piece).to_bytes(2, "little") + piece
+        parts.append(bytes(data))
+    body = bytearray()
+    flat = bidx.T.copy().reshape(-1).tobytes()
+    for page in range(10):
+        piece = lzsa2(flat[page * 8192:(page + 1) * 8192], lzsa)
+        body += len(piece).to_bytes(2, "little") + piece
+    at = 512 + 4 * PARTS
+    offsets = []
+    for i, part in enumerate(parts):
+        if part is None:  # (the same as the one before: board 1 as board 0, strip 1 as strip 0)
+            offsets.append(offsets[-1])
+            continue
+        offsets.append(at + len(body))
+        body += part
+    out = nine_pairs(pal) + b"".join(o.to_bytes(4, "little") for o in offsets) + bytes(body)
+    sel = b""
+    if idx.shape[0] > 512 + 2 * rows * h:
+        sel = part_bytes(idx[512 + 2 * rows * h:512 + 2 * rows * h + BOARD[0][3], :BOARD[0][2]], SELECT_PIECE, lzsa)
+    return out, sel, idx[:512], pal
 
 
 def scale_blobs(res):
@@ -783,27 +860,6 @@ def menu_asset(res, lzsa):
     return bytes(out), idx, pal
 
 
-# The high scores' page (the original's hiscore.c ShowHiscore: a level's backdrop, at random, the
-# table over it): each level's backdrop alone, as a screen (no faces), dimmed to HISCORE_DIM so
-# that the table's text (the tilemap's, in front) reads over it (the original's is white, and
-# outlined)
-HISCORE_DIM = 0.5
-
-
-def backdrop_asset(res, lid, lzsa):
-    """Level lid's backdrop (PICT_lid+1) as the menu's screen is: (bytes, indices, palette)"""
-    scr = Image.new("RGB", (320, 256))
-    scr.paste(scaled(load(res, f"PICT_{lid + 1}"), 320, 240), (0, 8))
-    rgb = (np.asarray(scr).astype(float) * HISCORE_DIM).astype(np.uint8)
-    idx, pal = quantise(rgb)
-    out = bytearray(nine_pairs(pal))
-    flat = idx.T.copy().reshape(-1).tobytes()
-    for page in range(10):
-        piece = lzsa2(flat[page * 8192:(page + 1) * 8192], lzsa)
-        out += len(piece).to_bytes(2, "little") + piece
-    return bytes(out), idx, pal
-
-
 def loading_screen(res):
     scr = Image.new("RGB", (320, 256))
     scr.paste(scaled(load(res, "PICT_300"), 320, 240), (0, 8))
@@ -866,10 +922,9 @@ def main():
         Image.fromarray(sheet).resize((sheet.shape[1] * 3, sheet.shape[0] * 3), Image.NEAREST).save(
             os.path.join(a.check, "extras.png"))
     for i, lid in enumerate(LEVEL_IDS):
-        data, idx, pal = cached(os.path.join(a.out, "screen_cache"), screen_key(a.res, lid),
-                                lambda: screen_asset(compose_screen(a.res, lid), lzsa))
+        data, sel, idx, pal = cached(os.path.join(a.out, "screen_cache"), screen_key(a.res, lid),
+                                     lambda: screen_asset(*compose_screen(a.res, lid), lzsa))
         add(f"SCREEN_{i}", data)
-        sel = select_asset(idx, lzsa)
         if sel:
             add(f"SELECT_{i}", sel)
         else:
@@ -878,13 +933,9 @@ def main():
             im = Image.fromarray(idx, "P")
             im.putpalette(next_image.NEXT_RGB[np.array(pal)].astype(np.uint8).reshape(-1).tolist())
             im.save(os.path.join(a.check, f"screen_{i:02d}.png"))
-    defs.append(f"#define SELECT_PIECE {SELECT_PIECE}")
-    for i, lid in enumerate(LEVEL_IDS[:12]):  # (the original's: RandomBefore( kLevels ))
-        key = f"{SCREEN_VERSION} backdrop {HISCORE_DIM} {lid}".encode() + \
-            open(os.path.join(a.res, f"PICT_{lid + 1}.jpg"), "rb").read()
-        data, idx, pal = cached(os.path.join(a.out, "screen_cache"), key,
-                                lambda: backdrop_asset(a.res, lid, lzsa))
-        add(f"BACKDROP_{i}", data)
+    defs += [f"#define SELECT_PIECE {SELECT_PIECE}", f"#define SCREEN_PARTS {PARTS}",
+             f"#define BOARD_PIECE {BOARD_PIECE}", f"#define STRIP_PIECE {STRIP_PIECE}",
+             f"#define NEXT_PIECE {NEXT_PIECE}"]
     menu_key = (f"{SCREEN_VERSION} menu {MENU_RECTS} {MENU_PENS} {SETTINGS_ROWS} {SETTINGS_LETTERS} "
                 f"{SETTINGS_TEXT} {SETTINGS_BLUE} {SETTINGS_YELLOW} {SETTINGS_GLOW} {LOGO_AT} {LOGO_COLOURS}").encode() + open(os.path.join(a.res, "PICT_302.jpg"), "rb").read() + open(LOGO, "rb").read()
     data, idx, pal = cached(os.path.join(a.out, "screen_cache"), menu_key, lambda: menu_asset(a.res, lzsa))
@@ -948,6 +999,18 @@ def main():
     for name, (x, y, w, h) in (("OPPONENT", OPPONENT), ("STAGE", STAGE)):
         lay.append(f"#define {name}_X {x}\n#define {name}_Y {y}\n#define {name}_W {w}\n#define {name}_H {h}")
     lay.append(f"#define OPP_FRAMES {OPP_FRAMES}\n#define OPP_PIECE {OPP_PIECE}")
+    # (src/layout.h's Layout, each layout's: only the x of what has the same y in both, and the
+    # stage's panel's x, 24 left of the stage; a player the layout has not, placed where the
+    # two-player layout's right board is, which no one sees)
+    for one, lay_ in enumerate(LAYOUTS):
+        ps = lay_["players"] + [(BOARD[1], GRAY[1], (216, 220), NEXT[1])] * (2 - len(lay_["players"]))
+        assert all(b[1] == BOARD[0][1] and g[1] == GRAY[0][1] and n[1] == NEXT[0][1] for b, g, s, n in ps)
+        assert lay_["opp"][1] == OPPONENT[1] and lay_["stage"][1] == STAGE[1]
+        pair = lambda v: "{ %d, %d }" % tuple(v)  # (sdcc wants the arrays' braces)
+        vals = [str(one), pair(b[0] for b, g, s, n in ps), pair(g[0] for b, g, s, n in ps),
+                pair(s[0] for b, g, s, n in ps), pair(s[1] for b, g, s, n in ps),
+                pair(n[0] for b, g, s, n in ps), str(lay_["opp"][0]), str(lay_["stage"][0] - 24)]
+        lay.append(f"#define LAYOUT_{'1P' if one else '2P'} {{ {', '.join(vals)} }}")
     with open(os.path.join(a.out, "assets.h"), "w") as f:
         f.write("/* Made by tools/build_assets.py: offsets in pack.bin */\n#ifndef ASSETS_H\n#define ASSETS_H\n")
         f.write("\n".join(defs + [f"#define LEVEL_SCREENS {len(LEVEL_IDS)}",

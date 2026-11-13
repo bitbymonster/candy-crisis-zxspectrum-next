@@ -93,8 +93,25 @@ those rows.  At least 20 lines from the top and bottom, 8 pixels from the sides.
 * The panels' backgrounds are from the original's own pictures: the board (`PICT_1x00`, the
   right one `1x05` where there is one), the gray monitor's and the scores' a strip of the
   board's top (as the original draws them), the next window (`1x02`).
-* The one-player layout (the original centres the board and puts the next window and the
-  opponent to its left: `level.c` 734-740) gets its own arrangement later.
+* The one-player layout (the original's `level.c InitGame` 734-740: the board in the middle,
+  the next window, the opponent and the stage to its left), when there is nobody on the right
+  (solitaire, the best combo's replay): the board at x 112-207 (tile columns 14-25), its gray
+  monitor above it (112, 20), the next window at (44, 44), the opponent at (32, 132), the stage's
+  panel at (8, 196), the score at (8, 220), level with the board's foot.  `src/layout.h` holds
+  each layout's places (written by `build_assets.py`, `LAYOUTS`), chosen by `SetLayout`.
+
+### A level's screen, from its parts
+
+A level's screen is stored as its parts, as the original draws it: the backdrop (Layer 2's 10
+pages), each board's picture, each board's strip (the gray monitor's and the score's panel), the
+next window, and the opponent's faces over the backdrop where each layout has them (two sets).
+`video_load_screen` draws the backdrop, then each part where the layout puts it.  The palette is
+chosen from both layouts' screens as shown (with the faces and the select board), and each part
+cut from them: the dither is a 4×4 pattern by position, and every part is at a multiple of 4 in
+both layouts, so a part's pixels are the same wherever it is (`screen_asset` checks it).  So the
+two-player screen looks as it did when it was stored whole (its mean error the same), and the
+backdrop, dithered with that palette, serves the high scores' page too (its palette halved:
+`VIDEO_DIM`).
 
 ### The pictures' colours
 

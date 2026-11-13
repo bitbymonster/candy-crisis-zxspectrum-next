@@ -73,7 +73,7 @@ if zcc.found()
     'zap' : 'BANK_21', 'grays' : 'BANK_21', 'next' : 'BANK_21', 'opponent' : 'BANK_21',
     'control' : 'BANK_22', 'chunks' : 'BANK_22', 'pause' : 'BANK_22', 'tweak' : 'BANK_22', 'random' : 'BANK_22', 'score' : 'BANK_22',
     'level' : 'BANK_23', 'victory' : 'BANK_23', 'hiscore' : 'BANK_23',
-    'video_load_next' : 'BANK_23', 'music_far' : 'BANK_23', 'sound_next' : 'BANK_22',
+    'video_load_next' : 'BANK_23', 'music_far' : 'BANK_22', 'sound_next' : 'BANK_22',
     'draw_column' : 'BANK_23',
     'keys' : 'BANK_18', 'config' : 'BANK_18', 'menu' : 'BANK_18', # (the front end's)
   }

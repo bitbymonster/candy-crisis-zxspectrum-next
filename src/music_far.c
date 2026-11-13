@@ -1,5 +1,5 @@
 /* The music on the Next (music_play.h): setting up, and the original's ChooseMusic.  In the
- * switchable bank 23 (meson.build, src/far_call.asm), as they are called seldom; the rest is in
+ * switchable bank 22 (meson.build, src/far_call.asm), as they are called seldom; the rest is in
  * main memory (music_next.c), and the music's own pages (music_engine.c, music_load.c). */
 #include "far.h"
 #include "music_play.h"
