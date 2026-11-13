@@ -61,7 +61,7 @@ int PortKeyName( int which, char *out )
 }
 void BalloonInit( void ) {}
 int BalloonWidth( unsigned char c ) { (void)c; return 0; }
-void BalloonOpen( int width, int height ) { (void)width; (void)height; }
-void BalloonChar( unsigned char c, int x, int y ) { (void)c; (void)x; (void)y; }
+void BalloonOpen( const char *message ) { (void)message; }
+void BalloonChar( unsigned char c, int index ) { (void)c; (void)index; }
 void BalloonErase( void ) {}
 unsigned char config_save( void ) { return 0; }

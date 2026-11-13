@@ -82,13 +82,12 @@ extern unsigned char g_screen_held;
 
 /* The tutorial's balloon (src/balloon.c; tutorial.c's StartBalloon, UpdateBalloon): its font
  * loaded and the screen kept to erase it with; a character's width in the original's pixels (0:
- * not in the font); the balloon width x height of the original's pixels, its right and bottom at
- * its place's, the last erased; a character at x, y of the original's pixels from its top left;
- * the balloon erased */
+ * not in the font); the balloon for message (laid out there: the last erased); the message's
+ * character at index; the balloon erased */
 void BalloonInit( void );
 int BalloonWidth( unsigned char c );
-void BalloonOpen( int width, int height );
-void BalloonChar( unsigned char c, int x, int y );
+void BalloonOpen( const char *message );
+void BalloonChar( unsigned char c, int index );
 void BalloonErase( void );
 void DrawBoardPicture( int player, int pictID );
 void DrawBoardDigit( int player, const MRect *myRect, int digit );

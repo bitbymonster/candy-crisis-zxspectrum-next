@@ -435,12 +435,13 @@ void StartBalloon( const char *message )
 	}
 	
 	// Erase previous balloons
-	/* (port: and the empty balloon drawn: BalloonOpen) */
+	/* (port: and the empty balloon drawn: BalloonOpen, which lays the message out for the Next's
+	 * screen itself; balloonRect, balloonPt the original's, for its logic) */
 	balloonRect.right = kBalloonRight;
 	balloonRect.bottom = kBalloonBottom;
 	balloonRect.left = balloonRect.right - 25 - CalculateBalloonWidth ( balloonMsg );
 	balloonRect.top = balloonRect.bottom - 25 - CalculateBalloonHeight( balloonMsg );
-	BalloonOpen( balloonRect.right - balloonRect.left, balloonRect.bottom - balloonRect.top );
+	BalloonOpen( balloonMsg );
 	
 	balloonPt.h = balloonRect.left + 10;
 	balloonPt.v = balloonRect.top + 10;
@@ -476,7 +477,7 @@ void UpdateBalloon( void )
 				/* (port: balloonFont->width[in] > 0: in the font's letters) */
 				if( IsBalloonLetter( in ) )
 				{
-					BalloonChar( in, balloonPt.h - balloonRect.left, balloonPt.v - balloonRect.top );
+					BalloonChar( in, (int)( balloonChar - balloonMsg ) - 1 ); /* (port: by its place in the message) */
 					balloonPt.h += BalloonWidth( in );
 
 					balloonTime += 2;

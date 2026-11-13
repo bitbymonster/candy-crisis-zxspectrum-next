@@ -283,20 +283,21 @@ NEXT_PIECE = 24
 
 
 # The tutorial's balloon (src/balloon.c, src/game/tutorial.c): the original's balloon font
-# (PICT_253, font.c's letter map) at half size, its ink levels 0-3 (paper to ink: blended with
-# the balloon's white), drawn into the tutorial's screen, whose palette has the four greys exactly
-# (quantised with grey_swatch).  The asset: the four greys' palette indices; each code 0-127's
-# width in the original's pixels (0: not in the font, as the original's); each one's offset in
-# the data after the table; then each glyph by columns of BALLOON_ROWS rows, 2 bits a pixel (the
-# first row the top two bits of a column's first byte), 3 bytes a column.
+# (PICT_253, font.c's letter map) at two thirds (half was hard to read), its ink levels 0-3
+# (paper to ink: blended with the balloon's white), drawn into the tutorial's screen, whose
+# palette has the four greys exactly (quantised with grey_swatch).  The asset: the four greys'
+# palette indices; each code 0-127's width in the original's pixels (0: not in the font, as the
+# original's); each one's offset in the data after the table; then each glyph by columns, (2w +
+# 2) / 3 of them, of BALLOON_ROWS rows, 2 bits a pixel (the first row the top two bits of a
+# column's first byte), 4 bytes a column.
 TUTORIAL_ID = 2300           # (LEVEL_IDS: the tutorial level's, kTutorialLevel's picture)
 BALLOON_GREYS = (7, 5, 2, 0)  # (each component's 3-bit level: paper, then ink by thirds)
-BALLOON_ROWS = 12             # (the original's 24 at half: its 25th, the last, the letters' marks)
-BALLOON_INK = 1.6             # (the strokes thin at half size: darkened)
+BALLOON_ROWS = 16             # (the original's 24 at two thirds: its 25th, the last, the letters' marks)
+BALLOON_INK = 1.6             # (the strokes thin when shrunk: darkened)
 BALLOON_LETTERS = ("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!@#$%^&*()-=_+;:,./<>? "
                    "\x01\x02'\"")
-BALLOON_RIGHT, BALLOON_BOTTOM = 110, 128  # (Layer 2: its right and bottom, left of the board in the
-                                          # one-player layout, above the opponent; the original's 236, 208)
+BALLOON_RIGHT, BALLOON_BOTTOM = 110, 128  # (Layer 2: its right and its tail's bottom, left of the
+                                          # board in the one-player layout, above the opponent)
 
 
 def grey_swatch():
@@ -333,16 +334,14 @@ def balloon_asset(res, pal):
             continue
         x, wd = glyphs[code]
         widths[code] = wd
-        g = ink[:, x:x + wd]
-        if wd % 2:
-            g = np.concatenate([g, np.zeros((g.shape[0], 1))], 1)
-        half = g.reshape(BALLOON_ROWS, 2, -1, 2).mean(axis=(1, 3))
-        q = np.round(np.clip(half * BALLOON_INK, 0, 1) * 3).astype(int)
+        cols = (2 * wd + 2) // 3  # (balloon.c's)
+        g = Image.fromarray(ink[:, x:x + wd].astype(np.float32)).resize((cols, BALLOON_ROWS), Image.BOX)
+        q = np.round(np.clip(np.asarray(g) * BALLOON_INK, 0, 1) * 3).astype(int)
         for col in q.T:
             bits = 0
             for v in col:
                 bits = bits << 2 | int(v)
-            data += bits.to_bytes(3, "big")
+            data += bits.to_bytes(4, "big")
     return bytes(greys) + bytes(widths) + bytes(offsets) + bytes(data)
 
 

@@ -1487,3 +1487,17 @@ music.
   150,000 ticks, before these changes); `screen_check.py` 0 for a game, `--two`, `--level 255`,
   `--solo`, `--tutorial` (ticks 304, 504, 904, 1404, 2404); JNext: the tutorial through to its
   end (frame 9,549), 41 balloons, no music half late, the key names ('T'), the menu's items lit.
+
+## 2026-11-13: the tutorial's text at two thirds
+
+At half size the balloon font was hard to read.  Now two thirds (`build_assets.py`
+`BALLOON_ROWS` 16, 4 bytes a column), and the balloon laid out for the Next's room
+(`balloon.c BalloonOpen`): each message's words wrapped to 92 pixels (the original's line
+breaks as spaces, but a blank line), 13-pixel lines, the box's right at 110 and its tail's
+bottom at 128 (the tallest message, 7 lines, from line 13).  The logic is the original's still
+(`tutorial.c` types the message as it was, tick for tick); only where each character is drawn
+is the port's: `BalloonChar` takes its place in the message.  Bank 19: 4,589 bytes free.
+
+* Checked: `logic_check.sh` the tutorial the same (8,946 ticks); `screen_check.py --tutorial` 0
+  at ticks 502, 2402, 5398, 7995; the host's balloons through the tutorial, the tallest above the
+  opponent.
