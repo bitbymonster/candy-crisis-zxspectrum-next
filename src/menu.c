@@ -674,3 +674,66 @@ void PortBestCombo(const char *name, long value)
     n += 7;
     s_text(BOARD1_X / 8 + (12 - n) / 2, K_ROW + 13, line, n, n, PAL_DIGITS);
 }
+
+/* ---- the high scores' page (hiscore.h ShowHiscore; the original's hiscore.c ShowHiscore): a
+ * level's backdrop at random (dimmed: build_assets.py backdrop_asset), "HIGH SCORES" (yellow),
+ * then the ten - rank, name, dots, score - in the score's font, until a key: then the best
+ * combo's replay (main.c), or with BREAK the menu (showStartMenu).  DELETE (or CAPS + 0) held as
+ * it opens clears both tables, as the original's.  The song plays on (the pack's reads do not
+ * stop it). ---- */
+
+#define H_RANK 4  /* (columns: the rank's "10.", the name's, the score's last) */
+#define H_NAME 8
+#define H_END 35
+
+void ShowHiscore(void)
+{
+    static const uint32_t backdrops[12] = {
+        ASSET_BACKDROP_0, ASSET_BACKDROP_1, ASSET_BACKDROP_2, ASSET_BACKDROP_3,
+        ASSET_BACKDROP_4, ASSET_BACKDROP_5, ASSET_BACKDROP_6, ASSET_BACKDROP_7,
+        ASSET_BACKDROP_8, ASSET_BACKDROP_9, ASSET_BACKDROP_10, ASSET_BACKDROP_11};
+    HighScore h;
+    char line[H_END + 1], num[12];
+    uint8_t i, n, k, row, last = 1, any;
+    input_read();
+    if (key_down(KEY_DELETE) || (key_down(KEY_CAPS) && key_down(4 * 8))) {
+        PortResetHiscores();
+        config_save();
+    }
+    video_clear(0, 0, TILEMAP_COLS, TILEMAP_ROWS);
+    video_load_screen(backdrops[RandomBefore(12)], 0);
+    s_yellow();
+    s_text(14, 3, "HIGH SCORES", 11, 11, PAL_CHOSEN);
+    for (i = 0; i < 10; i++) {
+        PortGetHiscore(i, &h);
+        row = 7 + 2 * i;
+        line[0] = i == 9 ? '1' : ' ';
+        line[1] = (char)('0' + (i + 1) % 10);
+        line[2] = '.';
+        s_text(H_RANK, row, line, 3, 3, PAL_DIGITS);
+        /* the name, the dots to a space before the score, the score */
+        for (n = 0; n < kNameLength - 1 && h.name[n]; n++) /* (in capitals: the font's) */
+            line[n] = h.name[n] >= 'a' && h.name[n] <= 'z' ? h.name[n] - ('a' - 'A') : h.name[n];
+        k = (uint8_t)(PortFormatInt(num, h.score) - num);
+        while (n < H_END + 1 - H_NAME - k - 1)
+            line[n++] = '.';
+        line[n++] = ' ';
+        memcpy(line + n, num, k);
+        n += k;
+        s_text(H_NAME, row, line, n, n, PAL_DIGITS);
+    }
+    /* (a key held as it opens - DELETE - waits to be let go) */
+    for (;;) {
+        if (video_frame())
+            return;
+        g_port_seed++;
+        input_read();
+        any = input_menu() || keys_any() != KEY_NONE;
+        if (any && !last)
+            break;
+        last = any;
+    }
+    if (key_down(KEY_BREAK))
+        showStartMenu = true;
+    video_clear(0, 0, TILEMAP_COLS, TILEMAP_ROWS);
+}

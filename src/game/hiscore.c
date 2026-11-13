@@ -247,3 +247,10 @@ void PortSetCombo( const Combo *in )
 {
 	best = *in;
 }
+
+void PortResetHiscores( void )
+{
+	/* (port: the original's ShowHiscore, DELETE held as it opens) */
+	memcpy( &scores, &defaultScores, sizeof( scores ) );
+	memcpy( &best,   &defaultBest,   sizeof( best   ) );
+}

@@ -1305,3 +1305,26 @@ first: that page is next).  A player's best combo is recorded at a game's end wi
   that a television may not show: "DEFAULTS" (the controls' defaults) dropped, DONE moved up to
   its place.  (The menu's bottom row of items is within that too; the logo, at y 194, ends at 240.)
 * Checked in JNext: the page, down to DONE (yellow), ENTER: `config_save`, the menu.
+
+## 2026-11-13: the high scores' page
+
+"High Scores" in the menu now shows the table first (the original's `ShowHiscore`), then the
+best combo's replay.
+
+* `menu.c ShowHiscore` (hiscore.h's, the port's own): a level's backdrop at random
+  (`RandomBefore( 12 )`, as the original's `RandomBefore( kLevels )`), "HIGH SCORES" in yellow,
+  the ten rows - rank, name (in capitals: the default table's are not), dots, the score to the
+  right - in the score's font on the tilemap (tile rows 3, 7-25: within 16 lines of the foot).
+  Any key goes on to the replay; BREAK to the menu (`showStartMenu`).  The original's colours
+  fading from white down the rows, and its fades, are not done.
+* The backdrops: `build_assets.py backdrop_asset`, each level's PICT_n+1 alone as a screen (no
+  faces), dimmed to half (`HISCORE_DIM`) so the text reads over it; `ASSET_BACKDROP_0-11`
+  (the pack about 450K larger).  The song plays on while it loads.
+* DELETE (or CAPS + 0) held as the page opens clears both tables, as the original's
+  (`PortResetHiscores`, hiscore.c), and `config_save` (its lines go: the tables are the
+  original's).
+* Memory: main memory 852 bytes for the stack; bank 23 has 13 bytes left.
+* Checked in JNext: the menu, down twice, ENTER: the page (a candy.ini's table, and the default
+  one); A: the replay.  DELETE held (its bit set in `g_key_rows`) as it opens: the default table,
+  candy.ini's lines gone; BREAK: the menu, no replay.  `logic_check.sh "1 10" 1 1` the same;
+  `screen_check.py` 0, `--level 255` 0.

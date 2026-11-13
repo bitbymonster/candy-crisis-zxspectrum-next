@@ -783,6 +783,27 @@ def menu_asset(res, lzsa):
     return bytes(out), idx, pal
 
 
+# The high scores' page (the original's hiscore.c ShowHiscore: a level's backdrop, at random, the
+# table over it): each level's backdrop alone, as a screen (no faces), dimmed to HISCORE_DIM so
+# that the table's text (the tilemap's, in front) reads over it (the original's is white, and
+# outlined)
+HISCORE_DIM = 0.5
+
+
+def backdrop_asset(res, lid, lzsa):
+    """Level lid's backdrop (PICT_lid+1) as the menu's screen is: (bytes, indices, palette)"""
+    scr = Image.new("RGB", (320, 256))
+    scr.paste(scaled(load(res, f"PICT_{lid + 1}"), 320, 240), (0, 8))
+    rgb = (np.asarray(scr).astype(float) * HISCORE_DIM).astype(np.uint8)
+    idx, pal = quantise(rgb)
+    out = bytearray(nine_pairs(pal))
+    flat = idx.T.copy().reshape(-1).tobytes()
+    for page in range(10):
+        piece = lzsa2(flat[page * 8192:(page + 1) * 8192], lzsa)
+        out += len(piece).to_bytes(2, "little") + piece
+    return bytes(out), idx, pal
+
+
 def loading_screen(res):
     scr = Image.new("RGB", (320, 256))
     scr.paste(scaled(load(res, "PICT_300"), 320, 240), (0, 8))
@@ -858,6 +879,12 @@ def main():
             im.putpalette(next_image.NEXT_RGB[np.array(pal)].astype(np.uint8).reshape(-1).tolist())
             im.save(os.path.join(a.check, f"screen_{i:02d}.png"))
     defs.append(f"#define SELECT_PIECE {SELECT_PIECE}")
+    for i, lid in enumerate(LEVEL_IDS[:12]):  # (the original's: RandomBefore( kLevels ))
+        key = f"{SCREEN_VERSION} backdrop {HISCORE_DIM} {lid}".encode() + \
+            open(os.path.join(a.res, f"PICT_{lid + 1}.jpg"), "rb").read()
+        data, idx, pal = cached(os.path.join(a.out, "screen_cache"), key,
+                                lambda: backdrop_asset(a.res, lid, lzsa))
+        add(f"BACKDROP_{i}", data)
     menu_key = (f"{SCREEN_VERSION} menu {MENU_RECTS} {MENU_PENS} {SETTINGS_ROWS} {SETTINGS_LETTERS} "
                 f"{SETTINGS_TEXT} {SETTINGS_BLUE} {SETTINGS_YELLOW} {SETTINGS_GLOW} {LOGO_AT} {LOGO_COLOURS}").encode() + open(os.path.join(a.res, "PICT_302.jpg"), "rb").read() + open(LOGO, "rb").read()
     data, idx, pal = cached(os.path.join(a.out, "screen_cache"), menu_key, lambda: menu_asset(a.res, lzsa))

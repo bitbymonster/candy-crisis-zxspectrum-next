@@ -95,7 +95,12 @@ int main( void )
 		}
 		showStartMenu = false;
 		if( item == MENU_HISCORES )
-			ShowBestCombo( ); /* (the original's ShowHiscore first: later) */
+		{
+			if( g_start_level != 255 ) /* (the test hook: the replay alone) */
+				ShowHiscore( ); /* (src/menu.c: BREAK there, the menu) */
+			if( !showStartMenu )
+				ShowBestCombo( );
+		}
 		else
 		{
 			InitGame( g_autoplay ? kAIControl : kPlayerControl, item == MENU_2P ? kPlayerControl : kAIControl );

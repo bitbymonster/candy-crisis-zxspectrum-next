@@ -34,6 +34,8 @@ unsigned char PortGetHiscore( unsigned char i, HighScore *out );
 void PortSetHiscore( unsigned char i, const HighScore *in );
 /* (port) the best combo into *out: nonzero if it is not the original's; and set from *in */
 unsigned char PortGetCombo( Combo *out );
+/* (port) both tables the original's again (ShowHiscore: DELETE held) */
+void PortResetHiscores( void );
 void PortSetCombo( const Combo *in );
 
 #endif
