@@ -189,6 +189,8 @@ static void s_tick_start(void)
 
 int video_frame(void)
 {
+    if (g_l2_held) /* (its board and texts drawn by now) */
+        video_show_screen();
     music_resume(); /* (if the pack's reads stopped it) */
     while (g_vf_hold) {
         if (!g_mus_running)

@@ -42,6 +42,7 @@ SDL_Surface *playerSpriteSurface[2] = { (SDL_Surface *)&s_tokens[2], (SDL_Surfac
 SDL_Surface *blastSurface = (SDL_Surface *)&s_tokens[4];
 SDL_Surface *blastMaskSurface = (SDL_Surface *)&s_tokens[5];
 
+unsigned char g_screen_held; /* (draw.h) */
 Layout g_lay = LAYOUT_2P; /* (layout.h: draw_column.c SetLayout chooses) */
 #define s_board_x g_lay.board_x
 #define BOARD_ROW0 ((BOARD0_Y - TILE_Y0) / 8)   /* (the board's top tile row) */
@@ -538,7 +539,9 @@ void LoadStageScreen( int type )
 		ASSET_SCREEN_0, ASSET_SCREEN_1, ASSET_SCREEN_2, ASSET_SCREEN_3, ASSET_SCREEN_4,
 		ASSET_SCREEN_5, ASSET_SCREEN_6, ASSET_SCREEN_7, ASSET_SCREEN_8, ASSET_SCREEN_9,
 		ASSET_SCREEN_10, ASSET_SCREEN_11, ASSET_SCREEN_12 };
-	video_load_screen( screens[type < 12 ? type : 12], VIDEO_FACES );
+	if( g_screen_held != type + 1 ) /* (else loaded already: shown at the next frame) */
+		video_load_screen( screens[type < 12 ? type : 12], VIDEO_FACES );
+	g_screen_held = 0;
 	s_opp_frame = 0; /* (the screen shows the opponent's first face) */
 	memset( s_shown, 0, sizeof( s_shown ) ); /* (the panels drawn afresh) */
 	/* (and no sprites from the last screen's game: a player not playing - the best combo's

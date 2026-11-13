@@ -42,6 +42,11 @@ void video_init(void);
 #define VIDEO_DIM 4
 void video_load_screen(uint32_t asset, uint8_t how);
 void video_show_screen(void);
+#ifdef __Z88DK_ZXNEXT__
+/* A screen loaded with VIDEO_HOLD and not shown yet: the tilemap hidden till it is, and
+ * video_frame shows it if nothing else has */
+extern uint8_t g_l2_held;
+#endif
 /* As video_l2_palette, into the palette of the screen loaded and held (VIDEO_HOLD) */
 void video_l2_palette_next(uint8_t first, const uint8_t *src, uint16_t n);
 /* n of the shown Layer 2 palette's entries from first, as the Next's NR 0x44 takes them (2 bytes

@@ -1357,3 +1357,24 @@ board's foot (notes/design.md, "The layout").
 * Checked: `logic_check.sh "1 10" 1 1` the same; `music_check.py 1 0` 0 differ (the music's code
   moved bank); `screen_check.py` 0 for a game against the computer, `--two`, and `--level 255` (the
   replay, in the new layout); JNext: the high scores' page (dimmed) then the replay.
+
+## 2026-11-13: from the high scores to the replay without a bare screen
+
+Before, a key on the high scores' page cleared the table at once: its dimmed backdrop stood bare
+while the replay's screen loaded (53 frames), then that showed bare for 7 more (the boards and
+texts drawn after it), then the combo.  Now:
+
+* `menu.c ShowHiscore` sets the one-player layout as it opens and, after the key (not BREAK),
+  loads the best combo's level's screen held (`VIDEO_HOLD`), behind the table, which stays.
+  `draw.h g_screen_held` says which; `draw.c LoadStageScreen` does not load it again.
+* `video_load_next.c`: a held screen hides the tilemap (NR 0x6B) until it is shown, and
+  `g_l2_held` says one is waiting; `video_frame` shows it if nothing else has: the replay's
+  board and texts are drawn by then, so it appears whole.  (The menu's held screen is shown by
+  the menu, as before; a level's screen in a game is still shown as it loads.)
+* Left: between the load and the replay's first frame, the dimmed backdrop alone for 30 frames:
+  the setting up (`RedrawBoardContents` 5 times, about 4 frames each with the music: 10,000
+  cycles a cell, `SurfaceDrawBlob` 7,000 of them, even an empty one).
+* Bank 23 has 11 bytes left; the stack 920.
+* Checked: JNext with the card's `candy.ini` (a best combo at level 6), a picture every 2 frames:
+  the table up during the load, then the backdrop alone, then the replay complete in one frame;
+  `screen_check.py` 0 for a game, `--two`, `--level 255` (frames 579 and 1300).

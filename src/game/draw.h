@@ -76,6 +76,9 @@ void DrawOpponent( int frame, int glows );
  * left's); a digit of the original's on a board (the difficulty choice); the stage window */
 void SetLayout( int onePlayer );
 void LoadStageScreen( int type );
+/* The level (1-12) whose screen was loaded already, held, in the layout set (menu.c ShowHiscore,
+ * for the best combo's replay): LoadStageScreen does not load it again; else 0 */
+extern unsigned char g_screen_held;
 void DrawBoardPicture( int player, int pictID );
 void DrawBoardDigit( int player, const MRect *myRect, int digit );
 void DrawStageNumber( int level );

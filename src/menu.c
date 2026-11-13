@@ -26,6 +26,7 @@
 #include "pack.h"
 #include "video.h"
 #include "layout.h"
+#include "draw.h"
 
 /* The items' lighting, as the original's titleGlow: how dark (0 lit, GLOW_OFF as the original
  * leaves the others), stepping GLOW_STEP a frame; those not yet in the port darker still */
@@ -703,6 +704,7 @@ void ShowHiscore(void)
         PortResetHiscores();
         config_save();
     }
+    SetLayout(1); /* (the replay's, for its screen loaded at the end) */
     video_clear(0, 0, TILEMAP_COLS, TILEMAP_ROWS);
     video_load_screen(backdrops[RandomBefore(12)], VIDEO_DIM);
     s_yellow();
@@ -738,5 +740,16 @@ void ShowHiscore(void)
     }
     if (key_down(KEY_BREAK))
         showStartMenu = true;
+    else {
+        /* the replay's screen loaded now, behind this page (held: shown at the replay's first
+         * frame, its board and texts drawn - draw.c LoadStageScreen); the level's picture is
+         * level.c InitCharacter's, the level - 1 */
+        Combo c;
+        PortGetCombo(&c);
+        if (c.lv >= 1 && c.lv <= 12) {
+            video_load_screen(backdrops[c.lv - 1], VIDEO_FACES | VIDEO_HOLD);
+            g_screen_held = c.lv;
+        }
+    }
     video_clear(0, 0, TILEMAP_COLS, TILEMAP_ROWS);
 }

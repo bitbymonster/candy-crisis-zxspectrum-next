@@ -71,6 +71,7 @@ static void s_unpack(void) __naked
  * the start, 1: the loader (tools/nex_stub.asm) shows the loading screen there, in the second
  * palette, and it stays until the first screen is shown. */
 static uint8_t s_l2;
+uint8_t g_l2_held; /* (video.h) */
 #define L2_PAGE_OF(s) ((s) ? L2_PAGE2 : L2_PAGE)
 
 static void s_palette(uint8_t sel, uint8_t first, const uint8_t *src, uint16_t n)
@@ -262,7 +263,10 @@ void video_load_screen(uint32_t asset, uint8_t how)
     /* its palette into Layer 2's palette not in use */
     s_palette(s_l2 ? 0x10 : 0x50, 0, S_PAL, 256);
     s_unbank5(); /* (MMU2-3 as they were) */
-    if (!(how & VIDEO_HOLD))
+    if (how & VIDEO_HOLD) {
+        g_l2_held = 1;
+        ZXN_NEXTREG(0x6b, 0x02); /* (the tiles hidden till then: they are the next screen's) */
+    } else
         video_show_screen();
 }
 
@@ -284,6 +288,8 @@ void video_show_screen(void)
     while (ZXN_READ_REG(0x1f) != 240)
         ;
     s_l2 = !s_l2;
+    g_l2_held = 0;
+    ZXN_NEXTREG(0x6b, 0x82); /* (the tiles shown) */
     ZXN_NEXTREGA(0x12, s_l2 ? L2_BANK2 : L2_BANK);
     /* (and the sprites off, as they are the last screen's until the game's next set: s_sprites
      * puts them on again) */
