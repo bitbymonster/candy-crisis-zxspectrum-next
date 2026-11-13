@@ -1298,3 +1298,10 @@ first: that page is next).  A player's best combo is recorded at a game's end wi
   yellow again (JNext), the logo hardly changed.
 * (2026-11-13) The logo 16 lines lower, at y 206 (4 lines from the foot, level with DONE): the
   20 lines' margin left it short of the bottom.
+
+## 2026-11-13: the settings page without "Defaults"; DONE within the safe area
+
+* The settings page's rows end at tile row 27 (lines 220-235), within the 16 lines from the foot
+  that a television may not show: "DEFAULTS" (the controls' defaults) dropped, DONE moved up to
+  its place.  (The menu's bottom row of items is within that too; the logo, at y 194, ends at 240.)
+* Checked in JNext: the page, down to DONE (yellow), ENTER: `config_save`, the menu.

@@ -212,24 +212,24 @@ static uint8_t s_frame(void)
 
 /* ---- the settings (keys.h, config.h): a page over the menu's screen, its items hidden.  A row
  * for each control and the joysticks, a column for each player; the refresh rate (the Next's,
- * config.h g_force_hz: unchanged or 60Hz); then the defaults (the controls'), and done.  The text
+ * config.h g_force_hz: unchanged or 60Hz); then done (no "defaults": the rows within the 16 lines
+ * from the foot that a television may not show; a key is set again as easily).  The text
  * in the score's font (score.c characterList, as tiles: draw.c s_char), the chosen in yellow
  * (the tilemap's palette 7, the charred blobs' once: no longer used) ---- */
 
 #define PAL_CHOSEN 7
-#define C_ROWS 8       /* the four controls, the joystick, the refresh rate, the defaults, done */
+#define C_ROWS 7       /* the four controls, the joystick, the refresh rate, done */
 #define C_JOY 4
 #define C_HZ 5         /* (config.h g_force_hz: one cell, in player 1's column) */
-#define C_DEFAULTS 6
-#define C_DONE 7
+#define C_DONE 6
 #define C_LABEL 3      /* (columns: the labels', each player's) */
 #define C_P0 13
 #define C_P1 26
 #define C_WIDTH 12
 
-static const uint8_t s_c_row[C_ROWS] = {13, 15, 17, 19, 21, 24, 27, 29}; /* (tile rows: 2 each) */
+static const uint8_t s_c_row[C_ROWS] = {13, 15, 17, 19, 21, 24, 27}; /* (tile rows: 2 each; 27 at lines 220-235) */
 static const char *const s_c_label[C_ROWS] = {"LEFT", "RIGHT", "ROTATE", "DROP", "JOYSTICK",
-                                              "REFRESH", "DEFAULTS", "DONE"};
+                                              "REFRESH", "DONE"};
 static uint8_t s_c_row_at, s_c_col; /* the cell chosen: its row, column (0, 1: the player) */
 
 /* the text of n characters (at most C_WIDTH: blanks after) at col, row in palette pal */
@@ -288,7 +288,7 @@ static void s_cell(uint8_t r, uint8_t p, uint8_t waiting)
 
 static void s_c_label_at(uint8_t r)
 {
-    uint8_t n = 0, pal = r == s_c_row_at && r >= C_DEFAULTS ? PAL_CHOSEN : PAL_DIGITS;
+    uint8_t n = 0, pal = r == s_c_row_at && r >= C_DONE ? PAL_CHOSEN : PAL_DIGITS;
     while (s_c_label[r][n])
         n++;
     s_text(C_LABEL, s_c_row[r], s_c_label[r], n, 9, pal);
@@ -377,11 +377,7 @@ static uint8_t s_settings(void)
             continue;
         if (r == C_DONE)
             break;
-        if (r == C_DEFAULTS) {
-            keys_init();
-            s_c_draw();
-            PlayMono(kChime);
-        } else if (r == C_JOY) {
+        if (r == C_JOY) {
             g_joystick[c] = (uint8_t)((g_joystick[c] + 1) % 3);
             s_cell(r, c, 0);
         } else if (r == C_HZ) {
