@@ -45,6 +45,9 @@ uint32_t g_song_bytes;
 #define RD32(p) ((uint32_t)RD16(p) | (uint32_t)RD16((p) + 2) << 16)
 
 static uint32_t s_lin; /* the next free far byte */
+/* (candycrisis: a file prepared by tools/s3m_prep.py, "CC" at 0x36: its samples 8-bit unsigned,
+ * cut at their loops' ends, their headers checked; song.used at 0x38) */
+static bool s_prep;
 
 /* n bytes from the file to far memory at s_lin */
 static bool s_read_far(uint32_t n)
@@ -112,8 +115,9 @@ static const char *s_read_sample(s3m_ins_t *ins, uint32_t offs, uint32_t file_si
 {
     bool bits16 = ins->flags & 4;
     uint32_t bytes = (uint32_t)ins->length << (bits16 ? 1 : 0);
-    /* (st3play: clamp a length running past the end of the file) */
-    if (offs + bytes > file_size) {
+    /* (st3play: clamp a length running past the end of the file; candycrisis: a prepared one's
+     * clamped already, and its data cut at the loop's end) */
+    if (!s_prep && offs + bytes > file_size) {
         bytes = offs < file_size ? file_size - offs : 0;
         ins->length = (uint16_t)(bytes >> (bits16 ? 1 : 0));
         if (ins->lbeg > ins->length)
@@ -122,6 +126,14 @@ static const char *s_read_sample(s3m_ins_t *ins, uint32_t offs, uint32_t file_si
             ins->lend = ins->length;
         if (ins->lend <= ins->lbeg)
             ins->flags &= 0xfe;
+    }
+    if (s_prep) { /* (candycrisis: as it is to be kept, but its pad) */
+        if (!io_seek(offs))
+            return "seek failed";
+        ins->lin = s_lin;
+        if (!s_read_far(ins->flags & 1 ? ins->lend : ins->length))
+            return "read failed";
+        goto pad;
     }
     if (!io_seek(offs))
         return "seek failed";
@@ -152,6 +164,7 @@ static const char *s_read_sample(s3m_ins_t *ins, uint32_t offs, uint32_t file_si
     }
 
     /* the pad */
+pad:
     if (ins->flags & 1) { /* the loop, from its end: pad[i] = loop[i % looplen] */
         uint16_t len = ins->lend - ins->lbeg;
         uint32_t at = ins->lin + ins->lend;
@@ -199,6 +212,9 @@ const char *s3m_load(const char *name)
 
     if (io_read(s_buf, 0x60) != 0x60 || memcmp(s_buf + 0x2c, "SCRM", 4) != 0)
         goto fail;
+    s_prep = s_buf[0x36] == 'C' && s_buf[0x37] == 'C'; /* (candycrisis) */
+    if (s_prep)
+        song.used = RD16(s_buf + 0x38); /* (candycrisis: else scanned, below) */
     memcpy(song.name, s_buf, 28);
     song.name[28] = 0;
     song.ordnum = RD16(s_buf + 0x20);
@@ -307,7 +323,7 @@ const char *s3m_load(const char *name)
     }
 
     /* the sample channels with notes */
-    for (uint8_t i = 0; i < song.patnum; i++)
+    for (uint8_t i = 0; i < song.patnum && !s_prep; i++) /* (candycrisis: s3m_prep.py's, if prepared) */
         if (song.patlin[i])
             s_scan_pattern(song.patlin[i]);
 

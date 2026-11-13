@@ -1378,3 +1378,27 @@ texts drawn after it), then the combo.  Now:
 * Checked: JNext with the card's `candy.ini` (a best combo at level 6), a picture every 2 frames:
   the table up during the load, then the backdrop alone, then the replay complete in one frame;
   `screen_check.py` 0 for a game, `--two`, `--level 255` (frames 579 and 1300).
+
+## 2026-11-13: the songs prepared at build time; loading them 10 times faster
+
+A song's load was nearly all the Z80's work, not reading: profiled in JNext (whose esxDOS reads
+cost nothing), the title song's 200 frames were `s_read_sample` 127 (flipping signed samples to
+unsigned, a byte at a time, through `s_far_copy`'s 256-byte copies: 21 more), `s_scan_pattern` 30
+(the channels with notes), `io_read` 0.2.
+
+* `tools/s3m_prep.py` (from `build_assets.py`): each song as the loader keeps it: samples 8-bit
+  (16-bit: the high bytes) unsigned, cut at their loops' ends, their headers as the loader's
+  checks leave them, the data after the rest of the file; "CC" at 0x36 and `song.used` at 0x38
+  (reserved bytes).  The pads (1K a sample) are still made by the loader: stored, they would add
+  300K to read, more than their few frames.
+* `s3m_load.c` (candycrisis: ...): a prepared file's samples read straight into far memory, then
+  padded; no clamp to the file's end (done); no pattern scan.  Other files load as before.
+* Measured (JNext, 60Hz): the title song 200 frames to 16.5; level 1's 118 to about 16.  On a
+  real Next the SD card's reading comes on top (not measured).  The .nex 40K smaller (the data
+  past loops' ends).
+* Checked: `tools/s3m_prep.py --check` on all 15 songs: the loader (compiled for the host,
+  `tools/s3m_load_dump.c`) leaves the same `song_t` and far memory, byte for byte, for each
+  prepared song as for its original (it found the clamp to the file's end cutting a looped last
+  sample's length, fixed).  `music_check.py` 0 1 2 3 4 5: 0 differ.  Levels 6 to 12 differ in
+  `music_check`, the Next silent from a point (level 6 from the start, its alignment): the same
+  with the build before, at the same samples, so not this change (to look at).

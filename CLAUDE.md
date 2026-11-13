@@ -146,6 +146,10 @@ wrappers in hot paths (each costs a frame set-up), and put hot loops in asm.
   frames).
 * The game's clock (`g_mus_halves`) is counted at line 240 only, so ticks come due at the frame's
   start, with a whole frame before the sprites go up.
+* The pack's songs are prepared (`tools/s3m_prep.py`): samples 8-bit unsigned, cut at their
+  loops' ends, `song.used` in the header ("CC" at 0x36), so the loader only copies and pads them
+  (s3mplay reads the original files).  `tools/s3m_prep.py --check SONGS...` after any change to
+  it or to `s3m_load.c`: each prepared song must load to the same memory as its original.
 * `tools/music_check.py 0` needs s3mplay's `MIX_HALF_MAX` 128 (its host build: a half of 127).
 * Compiling the music's files: `next_cc.sh --fast` (speed, as s3mplay) and `--bss=SECTION`
   (their globals in their page: sdcc's `--dataseg` moves only initialised ones).

@@ -35,6 +35,7 @@ from PIL import Image
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import next_image  # noqa: E402
 import mod2s3m  # noqa: E402
+import s3m_prep  # noqa: E402
 import sfx_ay  # noqa: E402
 
 LZSA_CANDIDATES = ["lzsa", os.path.expanduser("~/Developer/specnext/rockfall/dependencies/lzsa/lzsa")]
@@ -960,6 +961,7 @@ def main():
             data = mod2s3m.convert(open(mod, "rb").read())
         else:
             data = open(os.path.join(a.res, f"mod_{128 + n}.s3m"), "rb").read()
+        data = s3m_prep.prepare(data)  # (its samples as the loader keeps them: tools/s3m_prep.py)
         songs.append(f"{{ ASSET_SONG_{n}, {len(data)}UL }}")
         add(f"SONG_{n}", data)
     defs += [f"#define SONGS {SONGS}", "#define SONG_TABLE { " + ", ".join(songs) + " }"]
