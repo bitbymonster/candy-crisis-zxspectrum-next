@@ -192,4 +192,11 @@ if zcc.found()
                '@OUTDIR@/cc_next.map', '@OUTPUT@'],
     build_by_default : true,
   )
+  custom_target('nex_sdcard',
+    output : ['cc_next.sdcard'],
+    input : nex,
+    command : [python, meson.current_source_dir() / 'tools/sdcard_copy.py', '@INPUT@',
+               get_option('sdcard'), get_option('sdcard_dest'), get_option('jnext'), '@OUTPUT@'],
+    build_by_default : true,
+  )
 endif

@@ -4,3 +4,9 @@ option('resources', type : 'string', value : '')
 # The Next's refresh rate, set by the game (50 or 60), for tests: JNext keeps the last run's rate
 # and follows only the program's own write (0: as the machine is)
 option('force_hz', type : 'integer', value : 0)
+# The SD-card image the Next build is copied onto after each link (tools/sdcard_copy.py), for
+# JNext to boot NextZXOS from and the Browser to load: empty for ~/.jnext/jnext.conf's
+# sd_card_path, "none" to not copy.
+option('sdcard', type : 'string', value : '')
+option('sdcard_dest', type : 'string', value : '/developer/CANDY.NEX')
+option('jnext', type : 'string', value : '/Applications/jnext.app/Contents/MacOS/jnext')

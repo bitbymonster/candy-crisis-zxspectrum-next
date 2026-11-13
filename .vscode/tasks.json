@@ -10,7 +10,7 @@
 		{
 			"label": "Build nex",
 			"type": "shell",
-			"command": "meson compile -C builddir cc_next",
+			"command": "meson compile -C builddir nex_sdcard",
 			"group": "build",
 			"dependsOn": [
 				"Configure Build"

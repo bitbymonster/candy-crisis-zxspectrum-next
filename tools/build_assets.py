@@ -663,7 +663,7 @@ MENU_PENS = 16             # Layer 2's colours for each item, after the rest's
 # pair at a time, by their pixels: so a small spot of its own colour keeps it), as the menu's
 # picture needs the rest (with 85 left, CANDY's yellow Y was dithered green).
 LOGO = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../src/img/bitbymonster.png")
-LOGO_AT = (224, 206)       # (88x46: 8 from the right, 4 lines from the foot)
+LOGO_AT = (224, 194)       # (88x46: 8 from the right, 16 lines from the foot)
 LOGO_COLOURS = 24
 
 
