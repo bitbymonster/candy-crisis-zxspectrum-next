@@ -34,8 +34,8 @@
 #define GLOW_OFF 192
 #define GLOW_STEP 6
 #define GLOW_DISABLED GLOW_OFF
-#define ENABLED ((1 << MENU_1P) | (1 << MENU_2P) | (1 << MENU_SOLITAIRE) | (1 << MENU_HISCORES) | (1 << MENU_SETTINGS) | \
-                 (1 << MENU_QUIT))
+#define ENABLED ((1 << MENU_TUTORIAL) | (1 << MENU_1P) | (1 << MENU_2P) | (1 << MENU_SOLITAIRE) | (1 << MENU_HISCORES) | \
+                 (1 << MENU_SETTINGS) | (1 << MENU_QUIT))
 
 /* the original's level.c's falling blobs */
 #define SPLATS 16      /* kNumSplats */

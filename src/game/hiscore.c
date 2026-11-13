@@ -109,6 +109,8 @@ void SubmitCombo( Combo *in )
 	}	
 }
 
+#ifndef PORT_TRACE_NO_HISCORE /* (port: tools/z80_check.sh's tutorial, which never ends a game:
+                              * the rest left out, so that the Z80 simulator's 64K holds it) */
 // Please note: This function may well be the biggest kludge in Candy Crisis.
 // It relies on tons of insider knowledge. But it works.
 void ShowBestCombo( void )
@@ -116,7 +118,7 @@ void ShowBestCombo( void )
 	char name[kNameLength]; /* (port: the name, for PortBestCombo in another bank on the Next) */
 	int levelCap;
 	
-	/* (port: StopBalloon( ): the port has no tutorial's balloon) */
+	/* (port: StopBalloon( ): main.c's, before each game, in this bank's place) */
 	InitGame( kAutoControl, kNobodyControl );
 	scoreWindowVisible[0] = false;
 	grayMonitorVisible[0] = false;
@@ -254,3 +256,6 @@ void PortResetHiscores( void )
 	memcpy( &scores, &defaultScores, sizeof( scores ) );
 	memcpy( &best,   &defaultBest,   sizeof( best   ) );
 }
+#else
+void AddHiscore( long score ) { (void)score; }
+#endif

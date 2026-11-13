@@ -70,13 +70,13 @@ static void s_unpack(void) __naked
  * the other with its palette, and both shown at once when it is ready (video_load_screen).  At
  * the start, 1: the loader (tools/nex_stub.asm) shows the loading screen there, in the second
  * palette, and it stays until the first screen is shown. */
-static uint8_t s_l2;
+uint8_t g_l2; /* (video.h) */
 uint8_t g_l2_held; /* (video.h) */
 #define L2_PAGE_OF(s) ((s) ? L2_PAGE2 : L2_PAGE)
 
 static void s_palette(uint8_t sel, uint8_t first, const uint8_t *src, uint16_t n)
 {
-    ZXN_NEXTREGA(0x43, sel | s_l2 << 2); /* (auto-increment on; Layer 2's palette in use kept) */
+    ZXN_NEXTREGA(0x43, sel | g_l2 << 2); /* (auto-increment on; Layer 2's palette in use kept) */
     ZXN_NEXTREGA(0x40, first);
     while (n--) {
         ZXN_NEXTREGA(0x44, src[0]);
@@ -155,7 +155,7 @@ void video_init(void)
     }
     /* (Layer 2 the loading screen, as the loader left it: the second screen, its palette the
      * second; the first palette black) */
-    s_l2 = 1;
+    g_l2 = 1;
     ZXN_NEXTREGA(0x12, L2_BANK2);
     ZXN_NEXTREG(0x43, 0x14);
     ZXN_NEXTREG(0x40, 0);
@@ -207,7 +207,7 @@ static void s_face(uint8_t frame, uint8_t base)
 void video_load_screen(uint32_t asset, uint8_t how)
 {
     uint32_t parts[SCREEN_PARTS];
-    uint8_t base = L2_PAGE_OF(!s_l2);
+    uint8_t base = L2_PAGE_OF(!g_l2);
     pack_seek(asset);
     s_scratch();
     pack_read(S_PAL, 512);
@@ -261,7 +261,7 @@ void video_load_screen(uint32_t asset, uint8_t how)
         s_face(0, base); /* (the screen shows the first) */
     }
     /* its palette into Layer 2's palette not in use */
-    s_palette(s_l2 ? 0x10 : 0x50, 0, S_PAL, 256);
+    s_palette(g_l2 ? 0x10 : 0x50, 0, S_PAL, 256);
     s_unbank5(); /* (MMU2-3 as they were) */
     if (how & VIDEO_HOLD) {
         g_l2_held = 1;
@@ -272,7 +272,7 @@ void video_load_screen(uint32_t asset, uint8_t how)
 
 void video_l2_palette_next(uint8_t first, const uint8_t *src, uint16_t n)
 {
-    s_palette(s_l2 ? 0x10 : 0x50, first, src, n);
+    s_palette(g_l2 ? 0x10 : 0x50, first, src, n);
 }
 
 void video_show_screen(void)
@@ -287,21 +287,21 @@ void video_show_screen(void)
     intrinsic_di();
     while (ZXN_READ_REG(0x1f) != 240)
         ;
-    s_l2 = !s_l2;
+    g_l2 = !g_l2;
     g_l2_held = 0;
     ZXN_NEXTREG(0x6b, 0x82); /* (the tiles shown) */
-    ZXN_NEXTREGA(0x12, s_l2 ? L2_BANK2 : L2_BANK);
+    ZXN_NEXTREGA(0x12, g_l2 ? L2_BANK2 : L2_BANK);
     /* (and the sprites off, as they are the last screen's until the game's next set: s_sprites
      * puts them on again) */
     ZXN_NEXTREGA(0x15, ZXN_READ_REG(0x15) & ~0x01);
-    ZXN_NEXTREGA(0x43, s_l2 << 2);
+    ZXN_NEXTREGA(0x43, g_l2 << 2);
     if (g_mus_running)
         intrinsic_ei();
 }
 
 void video_opponent(uint8_t frame)
 {
-    s_face(frame, L2_PAGE_OF(s_l2));
+    s_face(frame, L2_PAGE_OF(g_l2));
 }
 
 /* Player p's board's columns (BOARD_W, each BOARD_H bytes from BOARD0_Y) from Layer 2's screen
@@ -324,13 +324,13 @@ static void s_board_copy(uint8_t p, uint8_t from, uint8_t to)
 void video_board(uint8_t p, uint32_t asset)
 {
     if (!asset) {
-        s_board_copy(p, L2_PAGE_OF(!s_l2), L2_PAGE_OF(s_l2));
+        s_board_copy(p, L2_PAGE_OF(!g_l2), L2_PAGE_OF(g_l2));
         return;
     }
-    s_board_copy(p, L2_PAGE_OF(s_l2), L2_PAGE_OF(!s_l2));
+    s_board_copy(p, L2_PAGE_OF(g_l2), L2_PAGE_OF(!g_l2));
     pack_seek(asset);
     s_scratch();
-    s_part(L2_PAGE_OF(s_l2), g_lay.board_x[p], BOARD0_Y, BOARD_W, BOARD_H, SELECT_PIECE);
+    s_part(L2_PAGE_OF(g_l2), g_lay.board_x[p], BOARD0_Y, BOARD_W, BOARD_H, SELECT_PIECE);
     s_unbank5(); /* (MMU2-3 as they were) */
 }
 

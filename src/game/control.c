@@ -112,137 +112,8 @@ MTicks timeAI[2], timeMove[2];
 MBoolean moveQuick[2];
 AutoPatternPtr autoPattern = NULL;
 
-/* (port: from hiscore.c, ShowBestCombo's: here, where AutoControl reads it - on the Next each
- * file's tables are in its bank - and const, so that it is not in main memory) */
-const AutoPattern hiScorePattern[] =
-{
-	{ kIdleTicks,          60, 0,   NULL },	
-	{ kBlockUntilDrop,     0,  0,   NULL },	
-	{ kBlockUntilComplete, 0,  0,   NULL },	
-	{ kIdleTicks,          60, 0,   NULL },	
-	{ kComplete,           0,  0,   NULL }
-};
-
-void AutoControl( int player )
-{
-	if( autoPattern ) 
-	{				
-		switch( autoPattern->command )
-		{
-			case kMessage:
-				StartBalloon( autoPattern->message );
-				autoPattern++;
-				break;
-				
-			case kIdleTicks:
-				if( !tutorialTime )
-				{
-					tutorialTime = GameTickCount() + autoPattern->d1;
-				}
-				else
-				{
-					if( GameTickCount() >= tutorialTime )
-					{
-						tutorialTime = 0;
-						autoPattern++;
-					}
-				}
-				break;
-			
-			case kRetrieve:
-				if( role[player] == kWaitForRetrieval )
-				{
-					nextA[player] = abs( autoPattern->d1 );
-					nextB[player] = abs( autoPattern->d2 );
-					nextM[player] = (autoPattern->d1 < 0);
-					nextG[player] = (autoPattern->d1 == kBombBottom) && (autoPattern->d2 == kBombTop);
-					
-					if( !nextG[player] )
-					{
-						nextA[player] = pieceMap[ nextA[player] ];
-						nextB[player] = pieceMap[ nextB[player] ];
-					}
-										
-					role[player]  = kRetrieveBlobs;
-					autoPattern++;
-				}
-				break;
-			
-			case kPosition:
-				if( (role[player] != kFalling) || (blobX[player] == autoPattern->d1) )
-				{
-					autoPattern++;
-				}
-				else if( GameTickCount() >= timeMove[player] )
-				{
-					timeMove[player] = GameTickCount() + 12;
-					
-					if( blobX[player] > autoPattern->d1 )
-					{
-						if( CanGoLeft( player ) )
-							GoLeft( player );
-					}
-					else
-					{
-						if( CanGoRight( player ) )
-							GoRight( player );
-					}
-				}
-				break;
-			
-			case kSpin:
-				if( role[player] != kFalling )
-				{
-					autoPattern++;
-				}
-				else if( CanRotate( player ) )
-				{
-					DoRotate( player );
-					autoPattern++;
-				}
-				break;
-
-			case kBlockUntilLand:
-				if( role[player] != kFalling ) 
-				{
-					autoPattern++;
-				}			
-				break;
-			
-			case kBlockUntilDrop:
-				if( !dropping[player] ) DoDrop( player );
-
-				if( role[player] != kFalling ) 
-				{
-					autoPattern++;
-				}			
-				break;
-
-			case kPunish:
-				if( role[player] == kWaitForRetrieval )
-				{
-					lockGrays[player] = autoPattern->d1;
-					SetupGrays( player );
-					blobTime[player] = GameTickCount( );
-					role[player] = kDropGrays;
-
-					autoPattern++;
-				}
-				break;
-		
-			case kComplete:
-				EndTutorial( );
-				break;
-			
-			case kBlockUntilComplete:
-				if( role[player] == kWaitForRetrieval ) 
-				{
-					autoPattern++;
-				}			
-				break;
-		}
-	}
-}
+/* (port: hiScorePattern and AutoControl are in tutorial.c, in its bank, with the tutorial's
+ * pattern) */
 
 void PlayerControl( int player )
 {
@@ -298,6 +169,11 @@ void PlayerControl( int player )
 	}
 }
 
+static uint8_t s_clustered_for; /* (s_clusters_of's: the player + 1; 0: none) */
+
+#ifndef PORT_TRACE_NO_AI /* (port: tools/z80_check.sh's tutorial, which has no computer player:
+                         * its decisions left out - not the scoring below, BestColor's, which the
+                         * Crazy Candy uses - so that the Z80 simulator's 64K holds the rest) */
 void AIControl( int player )
 {
 #ifndef PORT_AI_EXACT
@@ -560,7 +436,6 @@ void ChooseAIDestination( int player )
 /* (the board they are of: in s_b's page, past the padded board - main memory is full; s_b is
  * set by then, as s_clustered_for is 0 until s_clusters has run) */
 #define s_clustered ( s_b + PAD_SIZE )
-static uint8_t s_clustered_for; /* (the player + 1; 0: none) */
 static uint8_t s_clusters_of( int player )
 {
 	if( s_clustered_for == player + 1 && !memcmp( s_clustered, grid[player], sizeof( grid[player] ) ) )
@@ -797,6 +672,11 @@ int32_t TestAIDestination( int player, int testX, int testR )
 	
 	return result;
 }
+
+#else /* (and the hints' search: if the tutorial used it, its trace would differ) */
+void AIControl( int player ) { (void)player; }
+void ChooseAIDestination( int player ) { (void)player; }
+#endif
 
 /* (port: ScoreTemporaryGrid and TestTemporaryGrid rewritten for speed, giving the same results:
  * on the Z80 the original's took about a million cycles a placement, and the computer player

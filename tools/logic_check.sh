@@ -7,20 +7,23 @@
 # compares their traces; then for each level and solo seed, solitaire (nobody on the right), the
 # computer playing.  Prints a line a game; exits non-zero if any differs.
 #
-# Usage: tools/logic_check.sh [LEVELS] [SEEDS] [MONKEYS] [SOLOS]
-#   (defaults: 1-12, seeds 1 2 3, monkeys 1 2, solo seeds 1; "" for none)
+# Then the tutorial, to its end, unless TUTORIAL is "".
+#
+# Usage: tools/logic_check.sh [LEVELS] [SEEDS] [MONKEYS] [SOLOS] [TUTORIAL]
+#   (defaults: 1-12, seeds 1 2 3, monkeys 1 2, solo seeds 1, the tutorial; "" for none)
 here=$(cd "$(dirname "$0")/.." && pwd)
 levels=${1:-"1 2 3 4 5 6 7 8 9 10 11 12"}
 seeds=${2-"1 2 3"}
 monkeys=${3-"1 2"}
 solos=${4-"1"}
+tutorial=${5-"1"}
 res=${CC_RES:-$HOME/Developer/opensource/CandyCrisis/CandyCrisisResources}
 checkout=$(dirname "$res")
 out=$here/gen/logic
 mkdir -p "$out"
 py=$here/.venv/bin/python
 "$py" "$here/tools/reference/build.py" "$checkout" "$here/gen/reference" >/dev/null || exit 1
-cc -O1 -std=gnu11 -w -DPORT_AI_EXACT -I"$here/src/game" -I"$here/tools/reference" "$here"/src/game/*.c \
+cc -O1 -std=gnu11 -w -DPORT_AI_EXACT -DPORT_ORIGINAL_TEXT -I"$here/src/game" -I"$here/tools/reference" "$here"/src/game/*.c \
     "$here/tools/reference/trace.c" "$here/tools/reference/port_main.c" -o "$out/port_trace" || exit 1
 failed=0
 # game NAME, then the environment for both
@@ -46,5 +49,6 @@ for level in $levels; do
         game "l${level}_solo${solo}" CC_TRACE_LEVEL=$level CC_TRACE_SEED=$solo CC_TRACE_SOLO=1
     done
 done
+[ -n "$tutorial" ] && game tutorial CC_TRACE_TUTORIAL=1
 [ $failed = 0 ] && echo "all the same" || echo "FAILED"
 exit $failed

@@ -1455,3 +1455,35 @@ music.
   35,000 is compared right).  `screen_check.py --solo --autoplay` (ticks 609, 909) and `--solo`
   (a player's: the stage line) 0.  JNext: the computer's solitaire to level 2 at frame 18,006,
   the level's screen and song, the board kept, no music half late.
+
+## 2026-11-13: the tutorial
+
+* The menu's "Tutorial Mode" on; `main.c` starts it as the original's level.c: `InitGame(
+  kAutoControl, kNobodyControl )`, `kTutorialLevel`, `InitTutorial`.  BREAK leaves it (the
+  original's pause has "Skip Tutorial").
+* `src/game/tutorial.c` (bank 19, new, pages 38-39): the original's tutorialPattern and balloon
+  logic (the text typed a character each 2 ticks, the opponent chattering), with control.c's
+  AutoControl and hiScorePattern (bank 22 had no room for the tables).  Changes: the message
+  "press 'esc.'" says "To leave the game, press 'BREAK'." (`PORT_ORIGINAL_TEXT` for the checks);
+  key names are the Next's (`keys.c PortKeyName`, player 1's keys); the library's string
+  functions written as loops (in main memory otherwise).
+* `src/balloon.c` (bank 19): the balloon drawn into Layer 2 as the original draws into its
+  screen: a white rounded box, the tail the font's characters 1 and 2, the original's balloon
+  font (PICT_253) at half size in 4 inks (`build_assets.py balloon_asset`, `BALLOON` in the
+  pack, loaded into bank 19 by `InitTutorial`), its place the original's halved, right and
+  bottom at (110, 128): left of the board, above the opponent.  The shown screen is copied into
+  Layer 2's other at the start, and each balloon erased from it.  The tutorial's screen (2300)
+  is quantised with a swatch of the four greys, so its palette has them exactly.
+* `main.c`: `StopBalloon` before each game (the original's is in ShowBestCombo, in bank 23,
+  full): a tutorial left with a balloon would otherwise type on in the replay.
+* `tools/far_stubs.py`: `--group PAGE` (a bank's files call each other directly) and
+  `far_local:` comments (no stub): 7 of bank 19's 11 functions have none.  Main memory: 798
+  bytes for the stack; bank 19 7,071 bytes free; bank 22 1,862 (AutoControl gone from it).
+* The checks: the tutorial traced (`CC_TRACE_TUTORIAL`; the reference's EndTutorial fade left
+  out when tracing: it waits for the clock); the trace's output without printf (the Z80's is
+  1.7K); z80_check's binaries split (CLAUDE.md), each checked under 64K.
+* Checked: `logic_check.sh "1 4 8 12" "1 2" 1 1` all the same, the tutorial to its end (8,946
+  ticks); `z80_check.sh 1 1 "" "" 1` the same, the tutorial too (and solitaire from level 1,
+  150,000 ticks, before these changes); `screen_check.py` 0 for a game, `--two`, `--level 255`,
+  `--solo`, `--tutorial` (ticks 304, 504, 904, 1404, 2404); JNext: the tutorial through to its
+  end (frame 9,549), 41 balloons, no music half late, the key names ('T'), the menu's items lit.

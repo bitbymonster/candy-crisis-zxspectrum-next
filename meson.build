@@ -33,12 +33,12 @@ version_h = vcs_tag(
   fallback : '0.0.0',
 )
 
-common = ['main', 'draw', 'draw_column', 'input', 'keys', 'config', 'menu'] # src/NAME.c, in both builds
+common = ['main', 'draw', 'draw_column', 'input', 'keys', 'config', 'menu', 'balloon'] # src/NAME.c, in both builds
 # The game's code (src/game: the original's, notes/progress.md), in both builds; draw_stub.c is
 # the trace checks' display (tools/logic_check.sh), not the game's
 game = ['MTypes', 'control', 'game', 'gameticks', 'graphics', 'graymonitor', 'grays', 'hiscore',
         'level', 'chunks', 'moving', 'next', 'opponent', 'pause', 'players', 'random', 'score', 'stubs',
-        'tweak', 'victory', 'zap']
+        'tweak', 'tutorial', 'victory', 'zap']
 
 # ----------------------------------------------------------------------------
 # Host build (SDL3): a software model of the Next's video, for debugging.  Run it from the
@@ -85,10 +85,11 @@ if zcc.found()
     'video_load_next' : 'BANK_23', 'music_far' : 'BANK_22', 'sound_next' : 'BANK_22',
     'draw_column' : 'BANK_23',
     'keys' : 'BANK_18', 'config' : 'BANK_18', 'menu' : 'BANK_18', # (the front end's)
+    'tutorial' : 'BANK_19', 'balloon' : 'BANK_19', # (the tutorial's, with its tables and font)
   }
   next_platform = ['video_next', 'video_load_next', 'pack_next', 'input_next', 'music_next', 'music_far',
                    'sound_next'] # (in src/)
-  far_page = { 'BANK_18' : '36', 'BANK_22' : '44', 'BANK_23' : '46' }
+  far_page = { 'BANK_18' : '36', 'BANK_19' : '38', 'BANK_22' : '44', 'BANK_23' : '46' }
   far_files = []
   foreach n, b : next_bank
     if b in far_page
@@ -99,11 +100,12 @@ if zcc.found()
   far = custom_target('far_stubs',
     output : ['far_names.h', 'far_stubs.asm'],
     input : files('tools/far_stubs.py'),
-    command : [python, '@INPUT@', '@OUTDIR@'] + far_files,
+    command : [python, '@INPUT@', '@OUTDIR@', '--group', '38'] + far_files, # (bank 19's files call each other directly)
     depend_files : files('src/game/control.c', 'src/game/tweak.c', 'src/game/random.c', 'src/game/pause.c',
                          'src/game/score.c', 'src/game/level.c', 'src/game/victory.c',
                          'src/game/hiscore.c', 'src/video_load_next.c', 'src/music_far.c',
-                         'src/sound_next.c', 'src/draw_column.c', 'src/keys.c', 'src/config.c', 'src/menu.c'),
+                         'src/sound_next.c', 'src/draw_column.c', 'src/keys.c', 'src/config.c', 'src/menu.c',
+                         'src/game/tutorial.c', 'src/balloon.c'),
   )
   next_objs = []
   foreach n : common + next_platform
@@ -115,7 +117,7 @@ if zcc.found()
       depend_files : next_cc_script,
       command : next_cc + ['-I' + meson.current_source_dir() / 'src/game'] +
                 (n in next_bank ? ['--codeseg=' + next_bank[n], '--constseg=' + next_bank[n]] : []) +
-                (next_bank.get(n, '') == 'BANK_18' ? ['--bss=BANK_18'] : []) + # (the front end's own)
+                (next_bank.get(n, '') in ['BANK_18', 'BANK_19'] ? ['--bss=' + next_bank[n]] : []) + # (the front end's own, the tutorial's)
                 (n in next_bank and next_bank[n] in far_page ? ['-DFAR_BANKED', '-DFAR_' + n] : []) +
                 (get_option('force_hz') != 0 ? ['-DCC_FORCE_HZ=' + get_option('force_hz').to_string()] : []),
     )
@@ -152,7 +154,7 @@ if zcc.found()
       command : next_cc + ['-I' + meson.current_source_dir() / 'src/game'] +
                 (n in next_bank ? ['--codeseg=' + next_bank[n]] : []) +
                 (n in next_bank and n != 'score' ? ['--constseg=' + next_bank[n]] : []) +
-                (n in ['hiscore', 'chunks'] ? ['--bss=' + next_bank[n]] : []) + # (their tables: only their code uses them)
+                (n in ['hiscore', 'chunks', 'tutorial'] ? ['--bss=' + next_bank[n]] : []) + # (their tables: only their code uses them)
                 (n in next_bank and next_bank[n] in far_page ? ['-DFAR_BANKED', '-DFAR_' + n] : []),
     )
   endforeach
@@ -168,6 +170,7 @@ if zcc.found()
     '-I' + meson.current_source_dir() / 'src', '-I@OUTDIR@',
     '-pragma-define:CRT_ORG_CODE=0x8000',
     '-pragma-define:CRT_ORG_BANK_18=0xc000', # the front end's (src/next_mem.h)
+    '-pragma-define:CRT_ORG_BANK_19=0xc000', # the tutorial's
     '-pragma-define:CRT_ORG_BANK_20=0x0000',
     '-pragma-define:CRT_ORG_BANK_21=0x4000',
     '-pragma-define:CRT_ORG_BANK_22=0xc000',

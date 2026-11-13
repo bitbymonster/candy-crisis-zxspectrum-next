@@ -9,7 +9,11 @@ functions, so that the file's own definitions and calls get the new name, while 
 file calls F, the stub) and far_stubs.asm (each F: the bank's first page into A, F_far into HL,
 jump to far_call).
 
-Usage: far_stubs.py OUTDIR PAGE:FILE.c ..."""
+With --group PAGE, the files in that page's bank have each other's functions renamed too, so
+their calls to each other are direct (each file's own FAR_<file>); and a function listed in a
+file's comment "far_local: NAME ..." (one only its bank's files call) has no stub.
+
+Usage: far_stubs.py OUTDIR [--group PAGE] PAGE:FILE.c ..."""
 import os
 import re
 import sys
@@ -17,6 +21,14 @@ import sys
 # a definition: a type and a name at the start of a line, its parameters, then "{" (on the line
 # or the next), not "static"
 DEF = re.compile(r"^(?!static\b)(?:[A-Za-z_][\w \t\*]*?[\s\*])([A-Za-z_]\w*)\s*\([^;{]*\)\s*(?:\{|$)", re.M)
+
+
+def local_names(path):
+    """the names a file's "far_local:" comments list"""
+    out = set()
+    for m in re.finditer(r"far_local:([^*]*)\*/", open(path).read()):
+        out.update(re.findall(r"[A-Za-z_]\w*", m.group(1)))
+    return out
 
 
 def functions(path):
@@ -35,13 +47,24 @@ def functions(path):
 
 def main():
     outdir = sys.argv[1]
+    args = sys.argv[2:]
+    groups = set()
+    while args and args[0] == "--group":
+        groups.add(args[1])
+        args = args[2:]
+    files = [(page, path, os.path.splitext(os.path.basename(path))[0], functions(path))
+             for page, path in (a.split(":", 1) for a in args)]
     names, stubs = [], []
-    for arg in sys.argv[2:]:
-        page, path = arg.split(":", 1)
-        base = os.path.splitext(os.path.basename(path))[0]
-        fns = functions(path)
-        names.append(f"#ifdef FAR_{base}\n" + "".join(f"#define {f} {f}_far\n" for f in fns) + "#endif\n")
+    for page, path, base, fns in files:
+        if page in groups:  # (each of the bank's files: all their functions)
+            names.append("#if " + " || ".join(f"defined(FAR_{b})" for p, _, b, _ in files if p == page) + "\n"
+                         + "".join(f"#define {f} {f}_far\n" for f in fns) + "#endif\n")
+        else:
+            names.append(f"#ifdef FAR_{base}\n" + "".join(f"#define {f} {f}_far\n" for f in fns) + "#endif\n")
+        local = local_names(path)
         for f in fns:
+            if f in local:
+                continue
             stubs.append(f"        PUBLIC  _{f}\n        EXTERN  _{f}_far\n_{f}:\n        ld      a, {page}\n"
                          f"        ld      hl, _{f}_far\n        jp      far_call\n")
     open(os.path.join(outdir, "far_names.h"), "w").write(

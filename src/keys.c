@@ -96,6 +96,13 @@ uint8_t key_name(uint8_t code, char *out)
     return len;
 }
 
+int PortKeyName(int which, char *out)
+{
+    /* (the original's order: left, right, drop, rotate) */
+    static const uint8_t control[4] = {KEY_LEFT, KEY_RIGHT, KEY_DROP, KEY_ROTATE};
+    return key_name(g_keys[0][control[which]][0], out);
+}
+
 /* the code named by len characters at p (any case), or KEY_NONE */
 static uint8_t s_code(const char *p, uint8_t len)
 {

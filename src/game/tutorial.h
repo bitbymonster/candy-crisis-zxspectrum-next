@@ -26,7 +26,7 @@ typedef struct
 AutoPattern, *AutoPatternPtr;
 
 extern AutoPatternPtr autoPattern;
-extern const AutoPattern hiScorePattern[]; /* (port: hiscore.c's, in control.c) */
+extern const AutoPattern hiScorePattern[]; /* (port: hiscore.c's, in tutorial.c, with AutoControl) */
 extern MTicks tutorialTime;
 
 void InitTutorial( void );

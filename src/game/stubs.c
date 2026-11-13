@@ -1,5 +1,4 @@
-/* (port: what is not ported yet - the sound, the tutorial's balloon - as
- * functions that do nothing; each to be replaced) */
+/* (port: what is not ported yet - the host build's sound - as functions that do nothing) */
 #include "main.h"
 #include "soundfx.h"
 #include "music.h"
@@ -21,8 +20,6 @@ void FastMusic( void ) {}
 void SlowMusic( void ) {}
 #endif
 
-MTicks tutorialTime;
-void UpdateBalloon( void ) {}
-void StartBalloon( const char *message ) { (void)message; }
-void EndTutorial( void ) { showStartMenu = true; } /* (the original fades out too) */
+MTicks tutorialTime; /* (port: here, in main memory: tutorial.c's code is in a bank, and hiscore.c
+                      * sets it) */
 

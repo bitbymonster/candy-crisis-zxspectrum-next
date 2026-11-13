@@ -254,8 +254,9 @@ def cached(cache, key, make):
 
 
 def screen_key(res, lid):
-    """What a level's screen is made from: its pictures and SCREEN_VERSION"""
-    key = f"{SCREEN_VERSION} {lid}".encode()
+    """What a level's screen is made from: its pictures and SCREEN_VERSION (and the tutorial's,
+    the balloon's greys)"""
+    key = f"{SCREEN_VERSION} {lid}".encode() + (repr(BALLOON_GREYS).encode() if lid == TUTORIAL_ID else b"")
     opp = (lid - 1000) // 100
     for n in (lid, lid + 1, lid + 2, lid + 4, lid + 5, 5000 + opp, 5100 + opp, 203, 204):
         for ext in (".png", ".jpg"):
@@ -281,6 +282,70 @@ STRIP_PIECE = 96
 NEXT_PIECE = 24
 
 
+# The tutorial's balloon (src/balloon.c, src/game/tutorial.c): the original's balloon font
+# (PICT_253, font.c's letter map) at half size, its ink levels 0-3 (paper to ink: blended with
+# the balloon's white), drawn into the tutorial's screen, whose palette has the four greys exactly
+# (quantised with grey_swatch).  The asset: the four greys' palette indices; each code 0-127's
+# width in the original's pixels (0: not in the font, as the original's); each one's offset in
+# the data after the table; then each glyph by columns of BALLOON_ROWS rows, 2 bits a pixel (the
+# first row the top two bits of a column's first byte), 3 bytes a column.
+TUTORIAL_ID = 2300           # (LEVEL_IDS: the tutorial level's, kTutorialLevel's picture)
+BALLOON_GREYS = (7, 5, 2, 0)  # (each component's 3-bit level: paper, then ink by thirds)
+BALLOON_ROWS = 12             # (the original's 24 at half: its 25th, the last, the letters' marks)
+BALLOON_INK = 1.6             # (the strokes thin at half size: darkened)
+BALLOON_LETTERS = ("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!@#$%^&*()-=_+;:,./<>? "
+                   "\x01\x02'\"")
+BALLOON_RIGHT, BALLOON_BOTTOM = 110, 128  # (Layer 2: its right and bottom, left of the board in the
+                                          # one-player layout, above the opponent; the original's 236, 208)
+
+
+def grey_swatch():
+    rgb = next_image.NEXT_RGB[[(v << 6) | (v << 3) | v for v in BALLOON_GREYS]]
+    return np.repeat(np.repeat(rgb[:, None, :], 16, 0), 320, 1).astype(np.uint8)
+
+
+def balloon_asset(res, pal):
+    im = np.asarray(Image.open(os.path.join(res, "PICT_253.png")).convert("L")).astype(int)
+    h, w = im.shape
+    last = im[h - 1]
+    a = 0
+    while last[a] == 255:
+        a += 1
+    skip, glyphs = a, {}
+    for c in BALLOON_LETTERS:  # (font.c LoadFont)
+        while last[a] != 255:
+            a += 1
+        start = a
+        across = a + skip // 2
+        while a < w and last[a] == 255:
+            a += 1
+        glyphs[ord(c)] = (across, a - start - skip)
+    greys = []
+    for v in BALLOON_GREYS:
+        c = (v << 6) | (v << 3) | v
+        assert c in pal, f"the tutorial's palette lacks grey {v}"
+        greys.append(pal.index(c))
+    ink = (255 - im[:2 * BALLOON_ROWS]) / 255.0
+    widths, offsets, data = bytearray(128), bytearray(), bytearray()
+    for code in range(128):
+        offsets += len(data).to_bytes(2, "little")
+        if code not in glyphs:
+            continue
+        x, wd = glyphs[code]
+        widths[code] = wd
+        g = ink[:, x:x + wd]
+        if wd % 2:
+            g = np.concatenate([g, np.zeros((g.shape[0], 1))], 1)
+        half = g.reshape(BALLOON_ROWS, 2, -1, 2).mean(axis=(1, 3))
+        q = np.round(np.clip(half * BALLOON_INK, 0, 1) * 3).astype(int)
+        for col in q.T:
+            bits = 0
+            for v in col:
+                bits = bits << 2 | int(v)
+            data += bits.to_bytes(3, "big")
+    return bytes(greys) + bytes(widths) + bytes(offsets) + bytes(data)
+
+
 def part_bytes(a, k, lzsa):
     cols = a.T.copy()  # by columns
     out = bytearray()
@@ -296,10 +361,15 @@ def cut(a, rect):
     return a[y:y + h, x:x + w]
 
 
-def screen_asset(rgb, back, lzsa):
+def screen_asset(rgb, back, lzsa, extra=None):
     """Returns (the bytes, the select board's bytes (b"" if none), both screens' indices, the
-    palette)"""
-    idx, pal = quantise(rgb)
+    palette).  extra: rows quantised with the screens, for colours the palette must have (the
+    tutorial's balloon's: BALLOON_GREYS), then dropped"""
+    if extra is not None:
+        idx, pal = quantise(np.concatenate([rgb, extra]))
+        idx = idx[:rgb.shape[0]]
+    else:
+        idx, pal = quantise(rgb)
     bidx, _ = next_image.dither(next_image.to_lab(back.astype(float)), np.array(pal), 0.25, True)
     bidx = bidx.astype(np.uint8)
     two, one = idx[:256], idx[256:512]
@@ -924,7 +994,12 @@ def main():
             os.path.join(a.check, "extras.png"))
     for i, lid in enumerate(LEVEL_IDS):
         data, sel, idx, pal = cached(os.path.join(a.out, "screen_cache"), screen_key(a.res, lid),
-                                     lambda: screen_asset(*compose_screen(a.res, lid), lzsa))
+                                     lambda: screen_asset(*compose_screen(a.res, lid), lzsa,
+                                                          grey_swatch() if lid == TUTORIAL_ID else None))
+        if lid == TUTORIAL_ID:
+            balloon = balloon_asset(a.res, pal)
+            add("BALLOON", balloon)
+            defs.append(f"#define BALLOON_SIZE {len(balloon)}")
         add(f"SCREEN_{i}", data)
         if sel:
             add(f"SELECT_{i}", sel)
@@ -934,6 +1009,8 @@ def main():
             im = Image.fromarray(idx, "P")
             im.putpalette(next_image.NEXT_RGB[np.array(pal)].astype(np.uint8).reshape(-1).tolist())
             im.save(os.path.join(a.check, f"screen_{i:02d}.png"))
+    defs += [f"#define BALLOON_ROWS {BALLOON_ROWS}", f"#define BALLOON_RIGHT {BALLOON_RIGHT}",
+             f"#define BALLOON_BOTTOM {BALLOON_BOTTOM}"]
     defs += [f"#define SELECT_PIECE {SELECT_PIECE}", f"#define SCREEN_PARTS {PARTS}",
              f"#define BOARD_PIECE {BOARD_PIECE}", f"#define STRIP_PIECE {STRIP_PIECE}",
              f"#define NEXT_PIECE {NEXT_PIECE}"]

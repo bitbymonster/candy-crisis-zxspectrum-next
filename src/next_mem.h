@@ -22,6 +22,8 @@
  *   pages 30-34    the level's opponent's faces, OPP_PIECE (3) to a page (video_opponent)
  *   pages 36-37    the front end's code and data (bank 18: keys.c, config.c), switchable at
  *                  0xc000 as banks 22 and 23
+ *   pages 38-39    the tutorial's code and data (bank 19: game/tutorial.c, balloon.c: its
+ *                  pattern, its balloon's font), switchable at 0xc000 the same way
  *   page 174       tools/nex_stub.asm's first page: the .nex's handle, the pack's offset
  *   pages 214-223  the loading screen (nex_stub.asm), then Layer 2's second screen
  *

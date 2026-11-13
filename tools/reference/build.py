@@ -8,7 +8,8 @@ the reference for the port: the same game, with hooks for tracing it tick by tic
   * both players' piece seeds are fixed (CC_TRACE_SEED);
   * the title and the menu are skipped: a game with the computer playing both sides starts at
     once, at CC_TRACE_LEVEL (as the pause menu's "warp" with option held makes one); with
-    CC_TRACE_SOLO, nobody on the right (solitaire);
+    CC_TRACE_SOLO, nobody on the right (solitaire); with CC_TRACE_TUTORIAL, the tutorial (its
+    end's fade left out: it waits for the clock);
   * the resources are read from CC_RES;
   * after each pass, trace_tick() writes the state.
 
@@ -38,6 +39,10 @@ EDITS = {
          "unsigned int TraceRandomSeed( void ) { return internalRandomSeed; }\n\n"
          "void InitRandom( int inNumPieces )"),
     ],
+    "tutorial.c": [  # (its fade waits for the clock, which a trace moves only between ticks)
+        ("void EndTutorial( void )\n{\n",
+         "extern int g_trace;\n\nvoid EndTutorial( void )\n{\n\tif (g_trace) { showStartMenu = true; return; }\n"),
+    ],
     "keyselect.c": [
         ("void CheckKeys()\n{\n",
          "extern int g_trace;\nint trace_monkey( void );\nvoid trace_keys( void );\n\n"
@@ -52,13 +57,16 @@ EDITS = {
          "\tSDL_free(basePath);\n#endif\ndataPathFound:\n"),
         ("\tLoadPrefs( );\n\tReserveMonitor( );\n\tShowTitle( );\n",
          "\tLoadPrefs( );\n\tReserveMonitor( );\n\ttrace_open( );\n"
+         "\tif (g_trace && trace_tutorial( )) {\n\t\tRetrieveResources( );\n\t\tInitGame( kAutoControl, kNobodyControl );\n\t\tlevel = kTutorialLevel;\n"
+         "\t\tBeginRound( true );\n\t\tInitTutorial( );\n\t\tshowStartMenu = false;\n\t} else\n"
          "\tif (g_trace) {\n\t\tRetrieveResources( );\n\t\tInitGame( trace_monkey( )? kPlayerControl: kAIControl, trace_solo( )? kNobodyControl: kAIControl );\n\t\tlevel = trace_level( );\n"
          "\t\tBeginRound( true );\n\t\tshowStartMenu = false;\n\t} else\n\tShowTitle( );\n"),
         ("        UpdateSound( );\n        DoFullRepaint = NoPaint;\n",
          "        UpdateSound( );\n        if (g_trace) trace_tick( );\n        DoFullRepaint = NoPaint;\n"),
         ('#include "main.h"\n',
          '#include "main.h"\n\nextern int g_trace;\nvoid trace_open( void );\n'
-         'int trace_level( void );\nvoid trace_tick( void );\nint trace_monkey( void );\nint trace_solo( void );\n'),
+         'int trace_level( void );\nvoid trace_tick( void );\nint trace_monkey( void );\nint trace_solo( void );\n'
+         'int trace_tutorial( void );\nvoid InitTutorial( void );\n'),
     ],
 }
 

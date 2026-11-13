@@ -22,6 +22,7 @@ unsigned int trace_seed(void);
 int trace_level(void);
 int trace_monkey(void);  /* player 0 a player, pressing keys at random */
 int trace_solo(void);    /* nobody on the right: solitaire (player 0 the computer, or the monkey) */
+int trace_tutorial(void); /* the tutorial */
 void trace_keys(void);   /* (in place of CheckKeys, with the monkey) */
 void trace_tick(void);
 /* (uint32_t: the original's unsigned int, which is 32 bits, as uint32_t is, on the host) */

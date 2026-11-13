@@ -7,14 +7,15 @@
  * both sides, unless CC_TRACE_MONKEY=SEED: then player 0 is a player, against the computer
  * (a one-player game), pressing keys at random (trace_keys(), in place of CheckKeys: the
  * random numbers its own).  CC_TRACE_SOLO=1: nobody on the right (solitaire), player 0 the
- * computer or the monkey.  trace_tick() after each pass of the main loop: one line, then the
+ * computer or the monkey.  CC_TRACE_TUTORIAL=1: the tutorial, to its end (the game left).  trace_tick() after each pass of the main loop: one line, then the
  * tick counter moves on; the run ends when a round is won or lost, or after the ticks asked
  * for.  In a line, each player's grids are 13 rows of 6 cells, two hex digits each (a character
  * each would include control characters, which the Z80 simulator's console changes).
  *
  * Built with TRACE_FIXED (tools/z80_check.sh: the port's logic as sdcc compiles it, run by z88dk's
  * Z80 simulator) there is no environment: the trace goes to stdout, and its settings are
- * TRACE_LEVEL, TRACE_SEED, TRACE_MONKEY, TRACE_SOLO and TRACE_TICKS, given when building.  (Numbers are
+ * TRACE_LEVEL, TRACE_SEED, TRACE_MONKEY, TRACE_SOLO, TRACE_TUTORIAL and TRACE_TICKS, given when
+ * building.  (Numbers are
  * printed as long: the Z80's int is 16 bits.) */
 #include <stdio.h>
 #include <stdlib.h>
@@ -37,9 +38,33 @@ static long s_stop;
 static unsigned long s_monkey; /* (0: none) */
 static int s_held[4];          /* the monkey's keys: ticks left to hold each (left, right, drop, rotate) */
 
+/* (the output by characters, not printf: on the Z80 its library is more than the simulator's 64K
+ * has room for) */
+static void s_str(const char *t)
+{
+    while (*t)
+        fputc(*t++, s_out);
+}
+
+static void s_ulong(unsigned long v)
+{
+    char d[11];
+    int n = 0;
+    do
+        d[n++] = (char)('0' + v % 10);
+    while (v /= 10);
+    while (n)
+        fputc(d[--n], s_out);
+}
+
 static void s_val(const char *label, long v)
 {
-    fprintf(s_out, "%s%ld", label, v);
+    s_str(label);
+    if (v < 0) {
+        fputc('-', s_out);
+        s_ulong(0UL - (unsigned long)v);
+    } else
+        s_ulong((unsigned long)v);
 }
 
 static void s_grid(signed char g[kGridAcross][kGridDown], int bias)
@@ -77,6 +102,11 @@ int trace_solo(void)
 {
     return TRACE_SOLO;
 }
+
+int trace_tutorial(void)
+{
+    return TRACE_TUTORIAL;
+}
 #else
 void trace_open(void)
 {
@@ -106,6 +136,11 @@ int trace_level(void)
 int trace_solo(void)
 {
     return getenv("CC_TRACE_SOLO") != NULL;
+}
+
+int trace_tutorial(void)
+{
+    return getenv("CC_TRACE_TUTORIAL") != NULL;
 }
 #endif
 
@@ -144,16 +179,23 @@ void trace_tick(void)
     g_trace_ticks++;
     for (int p = 0; p < 2; p++)
         if (role[p] == kLosing || role[p] == kWinning || (long)g_trace_ticks >= s_stop) {
-            printf("t%lu\n", (unsigned long)g_trace_ticks);
+            s_val("t", (long)g_trace_ticks);
+            fputc('\n', s_out);
             exit(0);
         }
     return;
 #endif
-    fprintf(s_out, "t%lu rnd%lu,%lu,%lu", (unsigned long)g_trace_ticks, (unsigned long)TraceRandomSeed(),
-            (unsigned long)randomSeed[0], (unsigned long)randomSeed[1]);
+    s_str("t");
+    s_ulong((unsigned long)g_trace_ticks);
+    s_str(" rnd");
+    s_ulong((unsigned long)TraceRandomSeed());
+    s_str(",");
+    s_ulong((unsigned long)randomSeed[0]);
+    s_str(",");
+    s_ulong((unsigned long)randomSeed[1]);
     for (int p = 0; p < 2; p++) {
-        /* (a field at a time: the Z80's printf takes few arguments well) */
-        fprintf(s_out, " | p%d", p);
+        /* (a field at a time) */
+        s_val(" | p", p);
         s_val(" role", role[p]);
         s_val(" ctl", control[p]);
         s_val(" xyr", blobX[p]);
@@ -183,7 +225,9 @@ void trace_tick(void)
         s_val(" emo", emotions[p]);
         s_val(" dest", destinationX[p]);
         s_val(",", destinationR[p]);
-        fprintf(s_out, " bt%lu ", (unsigned long)blobTime[p]);
+        s_str(" bt");
+        s_ulong((unsigned long)blobTime[p]);
+        fputc(' ', s_out);
         s_grid(grid[p], -1);
         fputc(' ', s_out);
         s_grid(suction[p], -1);
@@ -199,7 +243,7 @@ void trace_tick(void)
     s_val(" level", level);
     fputc('\n', s_out);
     g_trace_ticks++;
-    int over = 0;
+    int over = showStartMenu; /* (the game left: the tutorial's end) */
     for (int p = 0; p < 2; p++)
         if (role[p] == kLosing || role[p] == kWinning)
             over = 1;

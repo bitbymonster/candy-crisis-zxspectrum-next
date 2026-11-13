@@ -46,6 +46,12 @@ void video_show_screen(void);
 /* A screen loaded with VIDEO_HOLD and not shown yet: the tilemap hidden till it is, and
  * video_frame shows it if nothing else has */
 extern uint8_t g_l2_held;
+/* Which of Layer 2's two screens is shown (0: L2_PAGE's, 1: L2_PAGE2's): the other is free in a
+ * game but for the next screen's load (src/balloon.c keeps a copy of the shown one there) */
+extern uint8_t g_l2;
+#else
+/* (the host's Layer 2, by columns: x * 256 + y) */
+uint8_t *video_l2_pixels(void);
 #endif
 /* As video_l2_palette, into the palette of the screen loaded and held (VIDEO_HOLD) */
 void video_l2_palette_next(uint8_t first, const uint8_t *src, uint16_t n);

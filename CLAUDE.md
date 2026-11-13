@@ -51,9 +51,15 @@ code rather than writing new ones, and keep a note here of anything that differs
   against the whole search; `=all` shows each), with `$CC_LEVEL` and `$CC_AUTOPLAY`.
   On the Next it tries as many placements a tick as there is time for (`g_ai_tries` 0), so
   its decisions' ticks depend on timing: tests that compare with the host set `g_ai_tries` to 3.
+* The checks run solitaire (`CC_TRACE_SOLO`, a fourth argument) and the tutorial to its end
+  (`CC_TRACE_TUTORIAL`, a fifth); the port's side is built with `-DPORT_ORIGINAL_TEXT` (the
+  tutorial's message about BREAK in the original's words, typed in as many ticks).
 * `tools/z80_check.sh` (after logic_check.sh, which leaves the reference traces): the same with
   the port compiled by sdcc and run in z88dk's Z80 simulator: 16-bit int, sdcc's code.  About 2
-  minutes a game.  It is what finds values passing 32767.
+  minutes a game.  It is what finds values passing 32767.  All of it is more than the simulator's
+  64K: the tutorial's binary links control.c without the computer's decisions and hiscore.c
+  without the high scores (`PORT_TRACE_NO_AI`, `PORT_TRACE_NO_HISCORE`), the others tutorial.c
+  without the tutorial (`PORT_TRACE_NO_TUTORIAL`); a binary over 64K is reported.
 * The simulator: `z88dk-ticks -mz80n` (the Z80N library multiplies with `mul`: as a plain Z80 it
   computes garbage), `-counter` large (it stops after 100M cycles, printing that number), and
   the test target's classic library: `fprintf` to stdout and `%02x` do not work, and a printf
@@ -111,6 +117,11 @@ code rather than writing new ones, and keep a note here of anything that differs
 * `int` is 16 bits: watch every intermediate value.  `uint32_t` arithmetic is library calls.
 * A banked file's statics and constants are still in main memory (only code moves with
   `#pragma codeseg`).
+* A library function a banked file calls (`strstr`, `memmove`...) is linked into main memory:
+  write the loop in the file instead when main memory is short.
+* Each function of a switchable bank has an 8-byte stub in main memory (`tools/far_stubs.py`).
+  Bank 19's files call each other directly (`--group 38`), and a file's comment `far_local: NAME
+  ...` lists functions only its bank calls, which get no stub.
 * `-pragma-define:CLIB_MALLOC_HEAP_SIZE=0` when the stack is below the code.
 * zsh does not split `$VAR` into words: `${=VAR}`.
 * sdcc has no `#pragma once` (use guards), refuses a typedef repeated (C11 allows it), and gets

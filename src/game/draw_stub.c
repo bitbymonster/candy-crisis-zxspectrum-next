@@ -50,4 +50,18 @@ void PortTotalVictory( void ) {}
 unsigned char PortContinue( unsigned char credits ) { (void)credits; return 1; }
 unsigned char PortHiscoreName( char *name, long score, unsigned char what ) { (void)name; (void)score; (void)what; return 0; }
 void PortBestCombo( const char *name, long value ) { (void)name; (void)value; }
+/* (the original's names, SDL_GetKeyName's for its playerKeys[1]: so the tutorial's messages are
+ * as long as the original's, and typed in as many ticks) */
+int PortKeyName( int which, char *out )
+{
+	static const char *const name[4] = { "Left", "Right", "Down", "Up" };
+	int n = (int)strlen( name[which] );
+	memcpy( out, name[which], n );
+	return n;
+}
+void BalloonInit( void ) {}
+int BalloonWidth( unsigned char c ) { (void)c; return 0; }
+void BalloonOpen( int width, int height ) { (void)width; (void)height; }
+void BalloonChar( unsigned char c, int x, int y ) { (void)c; (void)x; (void)y; }
+void BalloonErase( void ) {}
 unsigned char config_save( void ) { return 0; }

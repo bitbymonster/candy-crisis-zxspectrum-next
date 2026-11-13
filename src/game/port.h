@@ -54,6 +54,11 @@ void PortBestCombo( const char *name, long value );
 /* (port) the settings file written, with the high scores (src/config.h) */
 unsigned char config_save( void );
 
+/* (port) the name of the key that does control which of player 1's - the original's order:
+ * left, right, drop, rotate - into out (at most 8 characters, no 0 after): its length (the
+ * tutorial's messages: the original names SDL's; src/keys.c) */
+int PortKeyName( int which, char *out );
+
 /* (port) n in decimal at s, terminated: the end (the original uses SDL_snprintf) */
 char *PortFormatInt( char *s, long n );
 

@@ -73,6 +73,11 @@ void video_show_screen(void)
 {
 }
 
+uint8_t *video_l2_pixels(void)
+{
+    return s_l2;
+}
+
 void video_l2_palette_next(uint8_t first, const uint8_t *src, uint16_t n)
 {
     video_l2_palette(first, src, n);

@@ -9,6 +9,7 @@
 #include "game.h"
 #include "gameticks.h"
 #include "hiscore.h"
+#include "tutorial.h"
 
 #include "assets.h"
 #include "pack.h"
@@ -43,9 +44,9 @@ void PortTotalVictory( void )
 
 /* (tests: set by a JNext script before the game starts, as tools/game_load.py does: the level
  * to start at, straight into a game without the menu, and the computer on both sides; or a game
- * of two players, or solitaire (the computer playing it with g_autoplay); level 255, the best
- * combo's replay) */
-uint8_t g_start_level, g_autoplay, g_start_2p, g_start_solo;
+ * of two players, or solitaire (the computer playing it with g_autoplay), or the tutorial; level
+ * 255, the best combo's replay) */
+uint8_t g_start_level, g_autoplay, g_start_2p, g_start_solo, g_start_tutorial;
 
 /* (config.h) the refresh rate asked for: 0 as the machine is, 50, 60.  Here, in main memory, as
  * both the front end's bank (config.c, menu.c) and the music's set-up (music_far.c) use it */
@@ -83,11 +84,12 @@ int main( void )
 	g_autoplay = getenv( "CC_AUTOPLAY" ) != NULL;
 	g_start_2p = getenv( "CC_2P" ) != NULL;
 	g_start_solo = getenv( "CC_SOLO" ) != NULL;
+	g_start_tutorial = getenv( "CC_TUTORIAL" ) != NULL;
 #endif
 	GameInit( );
 	for( ;; )
 	{
-		uint8_t item = !g_start_level ? TitleMenu( ) : g_start_level == 255 ? MENU_HISCORES : g_start_2p ? MENU_2P : g_start_solo ? MENU_SOLITAIRE : MENU_1P;
+		uint8_t item = !g_start_level ? TitleMenu( ) : g_start_level == 255 ? MENU_HISCORES : g_start_2p ? MENU_2P : g_start_solo ? MENU_SOLITAIRE : g_start_tutorial ? MENU_TUTORIAL : MENU_1P;
 		if( item == MENU_QUIT )
 		{
 #ifdef __Z88DK_ZXNEXT__
@@ -96,12 +98,21 @@ int main( void )
 			return 0;
 		}
 		showStartMenu = false;
+		StopBalloon( ); /* (the tutorial's, if it was left with one: hiscore.c's in the original) */
 		if( item == MENU_HISCORES )
 		{
 			if( g_start_level != 255 ) /* (the test hook: the replay alone) */
 				ShowHiscore( ); /* (src/menu.c: BREAK there, the menu) */
 			if( !showStartMenu )
 				ShowBestCombo( );
+		}
+		else if( item == MENU_TUTORIAL )
+		{
+			/* (the original's level.c: the computer playing the tutorial's pattern) */
+			InitGame( kAutoControl, kNobodyControl );
+			level = kTutorialLevel;
+			BeginRound( true );
+			InitTutorial( );
 		}
 		else
 		{
