@@ -1296,3 +1296,5 @@ first: that page is next).  A player's best combo is recorded at a game's end wi
   pixels at a time, so its small spots keep their colours), not its 59: with 85 left the menu's
   picture dithered CANDY's yellow Y green (seen on the machine).  Now 120 for the picture; the Y
   yellow again (JNext), the logo hardly changed.
+* (2026-11-13) The logo 16 lines lower, at y 206 (4 lines from the foot, level with DONE): the
+  20 lines' margin left it short of the bottom.
