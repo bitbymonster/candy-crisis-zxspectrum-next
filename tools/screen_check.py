@@ -11,11 +11,12 @@ logs the tick count and the seed then, and the host build runs from that seed (m
 main.c adds one each tick) to that tick.  (The script's own screenshot, not
 --delayed-screenshot-frames, whose frames are not the script's.)
 
---level N, --autoplay (the computer on both sides), --two (a game of two players) and --seed S (main.c g_port_seed, set at the
+--level N, --autoplay (the computer on both sides), --two (a game of two players), --solo
+(solitaire) and --seed S (main.c g_port_seed, set at the
 start) choose the game, as tools/tick_profile.py's do; the host build is given the same.
 
 Usage: tools/screen_check.py [BUILDDIR] [--frame N] [--keep DIR] [--level N] [--autoplay] [--two]
-                             [--seed S]
+                             [--solo] [--seed S]
 Prints the number of pixels that differ; exits 1 if any do."""
 import argparse
 import os
@@ -36,6 +37,7 @@ ap.add_argument("--keep", help="leave the two pictures in this directory")
 ap.add_argument("--level", type=int)
 ap.add_argument("--autoplay", action="store_true")
 ap.add_argument("--two", action="store_true", help="a game of two players (main.c g_start_2p)")
+ap.add_argument("--solo", action="store_true", help="solitaire (main.c g_start_solo)")
 ap.add_argument("--seed", type=lambda v: int(v, 0))
 a = ap.parse_args()
 build = os.path.abspath(a.builddir)
@@ -61,6 +63,8 @@ with tempfile.TemporaryDirectory() as tmp:
             start += "  set mem[@_g_autoplay] = 1\n"
         if a.two:
             start += "  set mem[@_g_start_2p] = 1\n"
+        if a.solo:
+            start += "  set mem[@_g_start_solo] = 1\n"
         if a.seed is not None:
             start += "".join(f"  set mem[@_g_port_seed+{i}] = {(a.seed >> 8 * i) & 0xff}\n" for i in range(4))
         f.write(f'on execute @_GameInit once do\n{start}end\n')
@@ -90,6 +94,8 @@ with tempfile.TemporaryDirectory() as tmp:
             env["CC_AUTOPLAY"] = "1"
         if a.two:
             env["CC_2P"] = "1"
+        if a.solo:
+            env["CC_SOLO"] = "1"
 
         subprocess.run([os.path.join(build, "candycrisis")], cwd=build, env=env, check=True)
         h = np.asarray(Image.open(host).convert("RGB")).astype(int)

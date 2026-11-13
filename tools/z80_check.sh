@@ -5,11 +5,13 @@
 # (z88dk-ticks, as a Z80N: the library multiplies with its mul), its trace (tools/reference/trace.c, TRACE_FIXED) printed to stdout.  Uses the
 # reference traces tools/logic_check.sh left in gen/logic (run that first).
 #
-# Usage: tools/z80_check.sh [LEVELS] [SEEDS] [MONKEYS]   (defaults as logic_check.sh's)
+# Usage: tools/z80_check.sh [LEVELS] [SEEDS] [MONKEYS] [SOLOS]   (defaults as logic_check.sh's)
+#   ($CC_TRACE_TICKS: the ticks, as logic_check.sh was given)
 here=$(cd "$(dirname "$0")/.." && pwd)
 levels=${1:-"1 2 3 4 5 6 7 8 9 10 11 12"}
 seeds=${2-"1 2 3"}
 monkeys=${3-"1 2"}
+solos=${4-"1"}
 z=/Users/ascii/Developer/specnext/z88dk-2.4
 out=$here/gen/z80
 mkdir -p "$out/obj"
@@ -26,11 +28,11 @@ for f in "$here"/src/game/*.c "$here"/src/game/*.asm "$here/tools/reference/port
     fi
 done
 failed=0
-# game NAME LEVEL SEED MONKEY
+# game NAME LEVEL SEED MONKEY [SOLO]
 game() {
     ref=$here/gen/logic/ref_$1.txt
     [ -f "$ref" ] || { echo "$1: no reference trace (run tools/logic_check.sh)"; failed=1; return; }
-    zcc -DTRACE_FIXED -DTRACE_LEVEL="$2" -DTRACE_SEED="$3" -DTRACE_MONKEY="$4"UL -DTRACE_TICKS=20000L \
+    zcc -DTRACE_FIXED -DTRACE_LEVEL="$2" -DTRACE_SEED="$3" -DTRACE_MONKEY="$4"UL -DTRACE_SOLO="${5:-0}" -DTRACE_TICKS="${CC_TRACE_TICKS:-20000}"L \
         -c "$here/tools/reference/trace.c" -o "$out/trace_$1.o" 2>/dev/null || { failed=1; return; }
     zcc "$out"/obj/*.o "$out/trace_$1.o" -o "$out/game_$1.bin" 2>"$out/link.log" || { cat "$out/link.log"; failed=1; return; }
     "$z/bin/z88dk-ticks" -mz80n -counter 999999999999 "$out/game_$1.bin" 2>&1 | grep "^t[0-9]" >"$out/z80_$1.txt"
@@ -43,6 +45,9 @@ for level in $levels; do
     done
     for monkey in $monkeys; do
         game "l${level}_m${monkey}" "$level" 1 "$monkey"
+    done
+    for solo in $solos; do
+        game "l${level}_solo${solo}" "$level" "$solo" 0 1
     done
 done
 [ $failed = 0 ] && echo "all the same" || echo "FAILED"

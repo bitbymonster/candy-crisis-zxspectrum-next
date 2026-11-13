@@ -1433,3 +1433,25 @@ music.
   (2 seconds); a choice clears it sooner.
 * Checked: JNext (builddir60): "V0.0.67" at the menu's first frames, gone 2 seconds later.
   Bank 18: 13,853 bytes; the stack 920.
+
+## 2026-11-13: solitaire
+
+* The menu's "Solitaire Crisis" on (`menu.c ENABLED`); `main.c` starts it as the original's
+  level.c does: `InitGame( kPlayerControl, kNobodyControl )`, so the one-player layout, the
+  level going up with the score (`players.c RetrieveBlobs`: the screen, the song and the
+  opponent the next level's, mid-game).
+* `players.c`: `levelClear[]` (port: `static const long`): the original's `int` is 32 bits; on
+  the Z80 35,000, 500,000 and 1,000,000 overflowed (level 4 to 5 would have come at once), and
+  a local table was copied onto the stack at each piece.
+* Test hooks: `g_start_solo` (`$CC_SOLO`), `screen_check.py --solo`.  The trace checks:
+  `CC_TRACE_SOLO` (the reference build and the port's trace main: nobody on the right),
+  `logic_check.sh`/`z80_check.sh` a fourth argument, solo seeds (default 1); z80_check takes
+  `$CC_TRACE_TICKS` too.  The trace's tick counter `uint32_t` (16 bits on the Z80 wrapped at
+  65,536).
+* Checked: `logic_check.sh` solitaire, the computer playing: levels 1, 3, 5 and seeds 1, 2 the
+  same for 20,000 ticks, and 150,000 from levels 1 and 5 (from level 1: four level-ups, to level
+  5); `"1 10" 1 1` all the same.  `z80_check.sh` from level 1, 150,000 ticks: the same to the
+  trace counter's wrap at 65,536 (level 4 by then, 13,000 ticks in it without going up: so
+  35,000 is compared right).  `screen_check.py --solo --autoplay` (ticks 609, 909) and `--solo`
+  (a player's: the stage line) 0.  JNext: the computer's solitaire to level 2 at frame 18,006,
+  the level's screen and song, the board kept, no music half late.

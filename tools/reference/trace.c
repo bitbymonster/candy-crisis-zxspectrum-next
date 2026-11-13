@@ -6,14 +6,15 @@
  * (20000) to stop after; CC_TRACE_SEED (1) for both players' piece seeds.  The computer plays
  * both sides, unless CC_TRACE_MONKEY=SEED: then player 0 is a player, against the computer
  * (a one-player game), pressing keys at random (trace_keys(), in place of CheckKeys: the
- * random numbers its own).  trace_tick() after each pass of the main loop: one line, then the
+ * random numbers its own).  CC_TRACE_SOLO=1: nobody on the right (solitaire), player 0 the
+ * computer or the monkey.  trace_tick() after each pass of the main loop: one line, then the
  * tick counter moves on; the run ends when a round is won or lost, or after the ticks asked
  * for.  In a line, each player's grids are 13 rows of 6 cells, two hex digits each (a character
  * each would include control characters, which the Z80 simulator's console changes).
  *
  * Built with TRACE_FIXED (tools/z80_check.sh: the port's logic as sdcc compiles it, run by z88dk's
  * Z80 simulator) there is no environment: the trace goes to stdout, and its settings are
- * TRACE_LEVEL, TRACE_SEED, TRACE_MONKEY and TRACE_TICKS, given when building.  (Numbers are
+ * TRACE_LEVEL, TRACE_SEED, TRACE_MONKEY, TRACE_SOLO and TRACE_TICKS, given when building.  (Numbers are
  * printed as long: the Z80's int is 16 bits.) */
 #include <stdio.h>
 #include <stdlib.h>
@@ -29,7 +30,7 @@
 #define fclose(f) ((void)0)
 #endif
 
-unsigned int g_trace_ticks;
+uint32_t g_trace_ticks;
 int g_trace;
 static FILE *s_out;
 static long s_stop;
@@ -71,6 +72,11 @@ int trace_level(void)
 {
     return TRACE_LEVEL;
 }
+
+int trace_solo(void)
+{
+    return TRACE_SOLO;
+}
 #else
 void trace_open(void)
 {
@@ -95,6 +101,11 @@ unsigned int trace_seed(void)
 int trace_level(void)
 {
     return getenv("CC_TRACE_LEVEL") ? atoi(getenv("CC_TRACE_LEVEL")) : 1;
+}
+
+int trace_solo(void)
+{
+    return getenv("CC_TRACE_SOLO") != NULL;
 }
 #endif
 

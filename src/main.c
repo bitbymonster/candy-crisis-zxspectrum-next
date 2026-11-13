@@ -43,8 +43,9 @@ void PortTotalVictory( void )
 
 /* (tests: set by a JNext script before the game starts, as tools/game_load.py does: the level
  * to start at, straight into a game without the menu, and the computer on both sides; or a game
- * of two players; level 255, the best combo's replay) */
-uint8_t g_start_level, g_autoplay, g_start_2p;
+ * of two players, or solitaire (the computer playing it with g_autoplay); level 255, the best
+ * combo's replay) */
+uint8_t g_start_level, g_autoplay, g_start_2p, g_start_solo;
 
 /* (config.h) the refresh rate asked for: 0 as the machine is, 50, 60.  Here, in main memory, as
  * both the front end's bank (config.c, menu.c) and the music's set-up (music_far.c) use it */
@@ -81,11 +82,12 @@ int main( void )
 		g_start_level = 1;
 	g_autoplay = getenv( "CC_AUTOPLAY" ) != NULL;
 	g_start_2p = getenv( "CC_2P" ) != NULL;
+	g_start_solo = getenv( "CC_SOLO" ) != NULL;
 #endif
 	GameInit( );
 	for( ;; )
 	{
-		uint8_t item = !g_start_level ? TitleMenu( ) : g_start_level == 255 ? MENU_HISCORES : g_start_2p ? MENU_2P : MENU_1P;
+		uint8_t item = !g_start_level ? TitleMenu( ) : g_start_level == 255 ? MENU_HISCORES : g_start_2p ? MENU_2P : g_start_solo ? MENU_SOLITAIRE : MENU_1P;
 		if( item == MENU_QUIT )
 		{
 #ifdef __Z88DK_ZXNEXT__
@@ -103,7 +105,9 @@ int main( void )
 		}
 		else
 		{
-			InitGame( g_autoplay ? kAIControl : kPlayerControl, item == MENU_2P ? kPlayerControl : kAIControl );
+			/* (the original's: the second player a player, the computer, or nobody - solitaire) */
+			InitGame( g_autoplay ? kAIControl : kPlayerControl,
+			          item == MENU_2P ? kPlayerControl : item == MENU_SOLITAIRE ? kNobodyControl : kAIControl );
 			level = g_start_level ? g_start_level : 1;
 			BeginRound( true );
 		}

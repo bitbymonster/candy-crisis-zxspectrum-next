@@ -4,14 +4,16 @@
 # logic (src/game, built here for the host with the same trace, tools/reference/trace.c) play a
 # CPU-vs-CPU game to its end, then for each level and monkey a one-player game against the
 # computer, the player pressing keys at random (trace.c trace_keys), and tools/trace_compare.py
-# compares their traces.  Prints a line a game; exits non-zero if any differs.
+# compares their traces; then for each level and solo seed, solitaire (nobody on the right), the
+# computer playing.  Prints a line a game; exits non-zero if any differs.
 #
-# Usage: tools/logic_check.sh [LEVELS] [SEEDS] [MONKEYS]
-#   (defaults: 1-12, seeds 1 2 3, monkeys 1 2; "" for none)
+# Usage: tools/logic_check.sh [LEVELS] [SEEDS] [MONKEYS] [SOLOS]
+#   (defaults: 1-12, seeds 1 2 3, monkeys 1 2, solo seeds 1; "" for none)
 here=$(cd "$(dirname "$0")/.." && pwd)
 levels=${1:-"1 2 3 4 5 6 7 8 9 10 11 12"}
 seeds=${2-"1 2 3"}
 monkeys=${3-"1 2"}
+solos=${4-"1"}
 res=${CC_RES:-$HOME/Developer/opensource/CandyCrisis/CandyCrisisResources}
 checkout=$(dirname "$res")
 out=$here/gen/logic
@@ -39,6 +41,9 @@ for level in $levels; do
     done
     for monkey in $monkeys; do
         game "l${level}_m${monkey}" CC_TRACE_LEVEL=$level CC_TRACE_MONKEY=$monkey
+    done
+    for solo in $solos; do
+        game "l${level}_solo${solo}" CC_TRACE_LEVEL=$level CC_TRACE_SEED=$solo CC_TRACE_SOLO=1
     done
 done
 [ $failed = 0 ] && echo "all the same" || echo "FAILED"

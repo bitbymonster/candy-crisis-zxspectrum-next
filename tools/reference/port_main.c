@@ -18,7 +18,7 @@ int main(void)
         return 1;
     g_port_seed = trace_seed();
     GameInit();
-    InitGame(trace_monkey() ? kPlayerControl : kAIControl, kAIControl);
+    InitGame(trace_monkey() ? kPlayerControl : kAIControl, trace_solo() ? kNobodyControl : kAIControl);
     level = trace_level();
     BeginRound(true);
     for (;;) {

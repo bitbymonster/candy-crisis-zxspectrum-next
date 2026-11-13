@@ -786,7 +786,9 @@ void RetrieveBlobs( int player )
 	// See if it's time to update levels in Solitaire mode
 	if( control[1] == kNobodyControl )
 	{
-		int levelClear[] = { 0,
+		/* (port: long, as the original's 32-bit int - 1000000 is past sdcc's; and static const,
+		 * not copied onto the stack at each call) */
+		static const long levelClear[] = { 0,
 		                     2500,
 		                     7000,
 		                     14000,
