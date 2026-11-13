@@ -1,0 +1,6 @@
+/* The build's version, X.Y.Z: made by meson's vcs_tag from tools/version.py (CLAUDE.md,
+ * "Versions").  Shown at the foot of the menu the first time it opens (menu.c). */
+#ifndef VERSION_H
+#define VERSION_H
+#define CC_VERSION "@VCS_TAG@"
+#endif

@@ -162,6 +162,18 @@ wrappers in hot paths (each costs a frame set-up), and put hot loops in asm.
   to them (the AY's against a model of the player, `--inject` for the middle chip's, which the
   game seldom plays; `--pcm loss|victory` the samples' bytes).
 
+## Versions (as rainbowislands')
+
+* A build's version is X.Y.Z, from git at build time (`tools/version.py`, through meson's
+  `vcs_tag` into `version.h`, rewritten only when it changes; the menu shows it at its foot, on
+  the left, for 2 seconds the first time it opens, `menu.c`):
+  * on a branch `release_X_Y`: X and Y from its name, Z the commits since the tag `vX.Y.0`;
+  * on `main` (or any other branch): 0.0.Z, Z the commits since the first; 0.0.0 without git.
+* `tools/make_release.sh X Y` begins a release: the annotated tag `vX.Y.0` on main's last
+  commit, and the branch `release_X_Y` from it, checked out (nothing pushed).  A release's
+  fixes are commits on its branch: its Z counts them.
+* Uncommitted changes don't show in the number: rebuild from a clean tree for a release.
+
 ## Next hardware notes
 
 * 320×256 Layer 2 is stored by columns (`x * 256 + y`), 32 columns per 8K page.  Its

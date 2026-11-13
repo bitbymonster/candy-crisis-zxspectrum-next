@@ -1421,3 +1421,15 @@ music.
   optional last host sample, for the round's end.
 * Checked: `music_check.py` 0 to 12: 0 differ, levels 6 to 12 to their rounds' ends (8.2 s to
   32.1 s).
+
+## 2026-11-13: the version, X.Y.Z (rainbowislands' scheme)
+
+* `tools/version.py`, `tools/make_release.sh` (rainbowislands'), `src/version.h.in` through
+  meson's `vcs_tag` (`CC_VERSION`): on `release_X_Y`, X.Y and the commits since `vX.Y.0`; on
+  main, 0.0 and the commits since the first.  CLAUDE.md "Versions".  (rainbowislands' `--dev`
+  header is not used here yet.)
+* The menu shows "V" and it in the score's font at its foot, on the left (tile row 27, lines
+  220-235: the last a television is sure to show), the first time it opens, for 120 ticks
+  (2 seconds); a choice clears it sooner.
+* Checked: JNext (builddir60): "V0.0.67" at the menu's first frames, gone 2 seconds later.
+  Bank 18: 13,853 bytes; the stack 920.

@@ -27,6 +27,7 @@
 #include "video.h"
 #include "layout.h"
 #include "draw.h"
+#include "version.h"
 
 /* The items' lighting, as the original's titleGlow: how dark (0 lit, GLOW_OFF as the original
  * leaves the others), stepping GLOW_STEP a frame; those not yet in the port darker still */
@@ -421,6 +422,10 @@ static uint8_t s_settings(void)
     return 0;
 }
 
+#define V_COL 1   /* (the version's place: the foot's last row a television shows, lines 220-235) */
+#define V_ROW 27
+#define V_TICKS 120
+
 uint8_t TitleMenu(void)
 {
     uint8_t held, last = 0xff; /* (anything held at the start waits to be let go) */
@@ -449,6 +454,14 @@ uint8_t TitleMenu(void)
         video_l2_palette_next(LOGO_PAL0 + i, dark, LOGO_PENS - i < MENU_PENS ? LOGO_PENS - i : MENU_PENS);
     s_held = 0;
     video_clear(0, 0, TILEMAP_COLS, TILEMAP_ROWS);
+    /* (the version, the first time: at the foot, on the left, for 2 seconds - V_TICKS) */
+    static uint8_t version_shown;
+    uint8_t version_ticks = 0;
+    if (!version_shown) {
+        version_shown = 1;
+        version_ticks = V_TICKS;
+        s_text(V_COL, V_ROW, "V" CC_VERSION, sizeof("V" CC_VERSION) - 1, sizeof("V" CC_VERSION) - 1, PAL_DIGITS);
+    }
     video_show_screen();
     video_sprite_clip(0, 255);
     ChooseMusic(13);
@@ -463,6 +476,10 @@ uint8_t TitleMenu(void)
         held = input_menu();
         uint8_t pressed = held & ~last;
         last = held;
+        if (version_ticks && (!--version_ticks || (pressed & M_SELECT))) {
+            version_ticks = 0;
+            video_clear(V_COL, V_ROW, sizeof("V" CC_VERSION) - 1, 2);
+        }
         if (pressed & M_SELECT) {
             if (s_item != MENU_SETTINGS)
                 break;

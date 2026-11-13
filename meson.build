@@ -24,6 +24,15 @@ assets = custom_target('assets',
   build_by_default : true,
 )
 
+# The version, X.Y.Z from git (tools/version.py, CLAUDE.md "Versions"): version.h made each
+# build, rewritten only when it changes (only menu.c includes it)
+version_h = vcs_tag(
+  command : [python, meson.current_source_dir() / 'tools/version.py'],
+  input : 'src/version.h.in',
+  output : 'version.h',
+  fallback : '0.0.0',
+)
+
 common = ['main', 'draw', 'draw_column', 'input', 'keys', 'config', 'menu'] # src/NAME.c, in both builds
 # The game's code (src/game: the original's, notes/progress.md), in both builds; draw_stub.c is
 # the trace checks' display (tools/logic_check.sh), not the game's
@@ -43,7 +52,7 @@ foreach n : game
   host_sources += files('src/game' / n + '.c')
 endforeach
 executable('candycrisis',
-  host_sources, assets[1],
+  host_sources, assets[1], version_h,
   dependencies : [dependency('sdl3', required : true)],
   include_directories : ['src', 'src/game'],
   c_args : ['-Wno-unused-parameter', '-Wno-sign-compare', '-Wno-missing-field-initializers'],
@@ -102,7 +111,7 @@ if zcc.found()
       input : 'src' / n + '.c',
       output : n + '.o',
       depfile : n + '.d',
-      depends : [assets, far], # (assets.h, before the first build has dependencies)
+      depends : [assets, far, version_h], # (assets.h, version.h, before the first build has dependencies)
       depend_files : next_cc_script,
       command : next_cc + ['-I' + meson.current_source_dir() / 'src/game'] +
                 (n in next_bank ? ['--codeseg=' + next_bank[n], '--constseg=' + next_bank[n]] : []) +
