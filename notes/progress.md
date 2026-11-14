@@ -1522,3 +1522,16 @@ LoadStageScreen).  `SurfaceDrawColor` left draw.c: main memory 785 bytes for the
   tick 2,592.
 * Checked: the host's tutorial, the red pair pulsing (frames 2593-2635); `screen_check.py
   --tutorial` 0 at ticks 2601, 2616, 2631 (glowing); a game and `--two` 0.
+
+## 2026-11-14: the game over screen
+
+* `menu.c PortGameOverScreen` (the original's level.c ShowGameOverScreen; the empty one in
+  main.c gone): the picture (PICT_303, `build_assets.py picture_asset`: 320x240 in the middle of
+  the 256 lines, as the menu's; `ASSET_SCREEN_GAMEOVER`, 10 pages and a palette) loaded behind the
+  game's last frame (VIDEO_HOLD), the tiles and sprites cleared, then shown; 180 ticks (3
+  seconds) or a key - one let go first, as the game's keys may be down as it ends.  As the
+  original: after a one-player game's or solitaire's last credit, after the high score's name.
+* Main memory: 777 bytes for the stack (its stub; 9 above the least).
+* Checked: JNext, solitaire left alone: the game lost at frame 4,147, the picture shown at 4,161,
+  the next game (the test hook's) at 4,343; `screen_check.py --solo --frame 4220` (tick 3,613,
+  the picture) 0.

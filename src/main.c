@@ -33,10 +33,7 @@ void DrawBeginTick( void ); /* (draw.c) */
 extern uint8_t far_page;
 #endif
 
-/* (the flow outside play, the port's own, later: src/game/port.h) */
-void PortGameOverScreen( void )
-{
-}
+/* (the flow outside play, the port's own: src/game/port.h; PortGameOverScreen is menu.c's) */
 
 void PortTotalVictory( void )
 {

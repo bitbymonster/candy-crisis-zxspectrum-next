@@ -676,6 +676,33 @@ unsigned char PortHiscoreName(char *name, long score, unsigned char what)
     return 1;
 }
 
+/* ---- the game over screen (port.h PortGameOverScreen; the original's level.c ShowGameOverScreen):
+ * its picture (build_assets.py picture_asset, PICT_303), for 3 seconds or until a key - one let
+ * go first, as the game's own keys may be down as it ends.  Loaded behind the game's last frame
+ * (VIDEO_HOLD), then shown, the boards' tiles and sprites gone.  The song stopped already
+ * (pause.c, victory.c: ChooseMusic(-1)). ---- */
+
+void PortGameOverScreen(void)
+{
+    uint8_t any, last = 1;
+    video_load_screen(ASSET_SCREEN_GAMEOVER, VIDEO_HOLD);
+    video_clear(0, 0, TILEMAP_COLS, TILEMAP_ROWS);
+    video_sprites_begin();
+    video_sprites_end(0);
+    video_show_screen();
+    for (uint8_t t = 0; t < 180; t++) { /* (the original's 60 * 3 ticks) */
+        if (video_frame())
+            return;
+        g_ticks++;
+        g_port_seed++; /* (as the game's own ticks: main.c) */
+        input_read();
+        any = input_menu() || keys_any() != KEY_NONE;
+        if (any && !last)
+            break;
+        last = any;
+    }
+}
+
 /* ---- the best combo's replay's texts (port.h PortBestCombo; the original's hiscore.c
  * ShowBestCombo writes them on the backdrop, "BEST COMBO" above the board, the rest below it): in
  * the one-player layout (layout.h), "BEST COMBO" in the gray monitor's panel, not shown in the

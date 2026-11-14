@@ -930,6 +930,20 @@ def menu_asset(res, lzsa):
     return bytes(out), idx, pal
 
 
+def picture_asset(res, name, lzsa):
+    """A picture of the original's (640x480) as a screen, a level's without its parts (the
+    game over's): at 320x240 in the middle of the 256 lines, as the menu's"""
+    scr = Image.new("RGB", (320, 256))
+    scr.paste(scaled(load(res, name), 320, 240), (0, 8))
+    idx, pal = quantise(np.asarray(scr))
+    out = bytearray(nine_pairs(pal))
+    flat = idx.T.copy().reshape(-1).tobytes()
+    for page in range(10):
+        piece = lzsa2(flat[page * 8192:(page + 1) * 8192], lzsa)
+        out += len(piece).to_bytes(2, "little") + piece
+    return bytes(out)
+
+
 def loading_screen(res):
     scr = Image.new("RGB", (320, 256))
     scr.paste(scaled(load(res, "PICT_300"), 320, 240), (0, 8))
@@ -1017,6 +1031,9 @@ def main():
                 f"{SETTINGS_TEXT} {SETTINGS_BLUE} {SETTINGS_YELLOW} {SETTINGS_GLOW} {LOGO_AT} {LOGO_COLOURS}").encode() + open(os.path.join(a.res, "PICT_302.jpg"), "rb").read() + open(LOGO, "rb").read()
     data, idx, pal = cached(os.path.join(a.out, "screen_cache"), menu_key, lambda: menu_asset(a.res, lzsa))
     add("SCREEN_MENU", data)
+    add("SCREEN_GAMEOVER", cached(os.path.join(a.out, "screen_cache"),
+                                  f"{SCREEN_VERSION} picture".encode() + open(os.path.join(a.res, "PICT_303.jpg"), "rb").read(),
+                                  lambda: picture_asset(a.res, "PICT_303", lzsa)))
     defs += [f"#define MENU_PAL0 {MENU_PAL0}", f"#define MENU_PENS {MENU_PENS}",
              f"#define LOGO_PAL0 {LOGO_PAL0}", f"#define LOGO_PENS {LOGO_PENS}",
              f"#define MENU_ITEMS {len(MENU_RECTS)}"]
