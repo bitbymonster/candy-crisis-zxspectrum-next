@@ -1501,3 +1501,24 @@ is the port's: `BalloonChar` takes its place in the message.  Bank 19: 4,589 byt
 * Checked: `logic_check.sh` the tutorial the same (8,946 ticks); `screen_check.py --tutorial` 0
   at ticks 502, 2402, 5398, 7995; the host's balloons through the tutorial, the tallest above the
   opponent.
+
+## 2026-11-14: the hints' glow
+
+`src/glow.c` (bank 19): the original's SurfaceDrawColor, from players.c GlowBlobs (each 3 ticks,
+the blobs that would pop with the falling pair, tinted towards their colour's glowColors by
+glowArray's weight, out of 256, up to half).  Here the blob's tiles are put in a palette of
+their own, its colour's pens so blended (in the Next's 3-bit components): the tilemap's palettes
+7 and 9-13, free since the charring is drawn by sprites, each given to a colour while it glows
+and taken back after 9 ticks unused (at most four colours glow at once: each player's pair's
+two).  When the pair lands, PlaceBlobs draws the blobs again in their own palettes, as the
+original redraws them.  The colours' own pens are read from the pack once (`GlowInit`, from
+LoadStageScreen).  `SurfaceDrawColor` left draw.c: main memory 785 bytes for the stack; bank 19
+3,222 free.
+
+* The hints are the original's: levels 1 and 2 (and the tutorial, and a two-player game's easy
+  and medium); a blob glows only when the pair, put down beside it at a column's top, makes four
+  (`ChooseGlowingBlobs`), which in a computer's game was never (in 1,500 ticks, chains of 3 at
+  most) - the traces have the glow grid, the same as the original's.  The tutorial's glow from
+  tick 2,592.
+* Checked: the host's tutorial, the red pair pulsing (frames 2593-2635); `screen_check.py
+  --tutorial` 0 at ticks 2601, 2616, 2631 (glowing); a game and `--two` 0.

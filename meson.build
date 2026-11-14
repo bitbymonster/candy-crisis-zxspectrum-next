@@ -33,7 +33,7 @@ version_h = vcs_tag(
   fallback : '0.0.0',
 )
 
-common = ['main', 'draw', 'draw_column', 'input', 'keys', 'config', 'menu', 'balloon'] # src/NAME.c, in both builds
+common = ['main', 'draw', 'draw_column', 'input', 'keys', 'config', 'menu', 'balloon', 'glow'] # src/NAME.c, in both builds
 # The game's code (src/game: the original's, notes/progress.md), in both builds; draw_stub.c is
 # the trace checks' display (tools/logic_check.sh), not the game's
 game = ['MTypes', 'control', 'game', 'gameticks', 'graphics', 'graymonitor', 'grays', 'hiscore',
@@ -85,7 +85,7 @@ if zcc.found()
     'video_load_next' : 'BANK_23', 'music_far' : 'BANK_22', 'sound_next' : 'BANK_22',
     'draw_column' : 'BANK_23',
     'keys' : 'BANK_18', 'config' : 'BANK_18', 'menu' : 'BANK_18', # (the front end's)
-    'tutorial' : 'BANK_19', 'balloon' : 'BANK_19', # (the tutorial's, with its tables and font)
+    'tutorial' : 'BANK_19', 'balloon' : 'BANK_19', 'glow' : 'BANK_19', # (the tutorial's, with its tables and font; the hints' glow)
   }
   next_platform = ['video_next', 'video_load_next', 'pack_next', 'input_next', 'music_next', 'music_far',
                    'sound_next'] # (in src/)
@@ -105,7 +105,7 @@ if zcc.found()
                          'src/game/score.c', 'src/game/level.c', 'src/game/victory.c',
                          'src/game/hiscore.c', 'src/video_load_next.c', 'src/music_far.c',
                          'src/sound_next.c', 'src/draw_column.c', 'src/keys.c', 'src/config.c', 'src/menu.c',
-                         'src/game/tutorial.c', 'src/balloon.c'),
+                         'src/game/tutorial.c', 'src/balloon.c', 'src/glow.c'),
   )
   next_objs = []
   foreach n : common + next_platform

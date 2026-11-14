@@ -60,6 +60,7 @@ int PortKeyName( int which, char *out )
 	return n;
 }
 void BalloonInit( void ) {}
+void GlowInit( void ) {}
 int BalloonWidth( unsigned char c ) { (void)c; return 0; }
 void BalloonOpen( const char *message ) { (void)message; }
 void BalloonChar( unsigned char c, int index ) { (void)c; (void)index; }

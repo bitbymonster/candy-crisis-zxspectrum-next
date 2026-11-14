@@ -19,8 +19,8 @@
  *   the score, the stage                        the original's digits, as tiles
  *   the gray monitor                            tiles
  *
- * Not yet (each "(not yet)"): the hint glow, the shadows, the bomb's blast, the floating chain
- * scores, the opponent, the texts of a round won. */
+ * Not yet (each "(not yet)"): the shadows, the bomb's blast, the opponent's glows.  The hints'
+ * glow is glow.c's. */
 #include <string.h>
 
 #include "main.h"
@@ -322,10 +322,7 @@ void SurfaceDrawSprite( const MRect *myRect, int blob, int state )
 }
 
 void SurfaceDrawShadow( const MRect *myRect, int blob, int state ) { (void)myRect; (void)blob; (void)state; } /* (not yet) */
-void SurfaceDrawColor( const MRect *myRect, int blob, int state, int r, int g, int b, int w ) /* (not yet: the hint glow) */
-{
-	(void)myRect; (void)blob; (void)state; (void)r; (void)g; (void)b; (void)w;
-}
+/* (SurfaceDrawColor, the hints' glow: glow.c, in a bank) */
 void SurfaceBlitAlpha( SDL_Surface* back, SDL_Surface* source, SDL_Surface* alpha, SDL_Surface* dest, const MRect* backRect,
                        const MRect* sourceRect, const MRect* alphaRect, const MRect* destRect ) /* (not yet: the blast) */
 {
@@ -541,6 +538,7 @@ void LoadStageScreen( int type )
 		ASSET_SCREEN_10, ASSET_SCREEN_11, ASSET_SCREEN_12 };
 	if( g_screen_held != type + 1 ) /* (else loaded already: shown at the next frame) */
 		video_load_screen( screens[type < 12 ? type : 12], VIDEO_FACES );
+	GlowInit( ); /* (the hints' glow's colours, the first time) */
 	g_screen_held = 0;
 	s_opp_frame = 0; /* (the screen shows the opponent's first face) */
 	memset( s_shown, 0, sizeof( s_shown ) ); /* (the panels drawn afresh) */

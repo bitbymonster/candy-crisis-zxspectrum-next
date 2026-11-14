@@ -85,6 +85,8 @@ extern unsigned char g_screen_held;
  * not in the font); the balloon for message (laid out there: the last erased); the message's
  * character at index; the balloon erased */
 void BalloonInit( void );
+/* The hints' glow's colours loaded, the first time (src/glow.c, which has SurfaceDrawColor) */
+void GlowInit( void );
 int BalloonWidth( unsigned char c );
 void BalloonOpen( const char *message );
 void BalloonChar( unsigned char c, int index );
