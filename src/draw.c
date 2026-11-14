@@ -19,8 +19,8 @@
  *   the score, the stage                        the original's digits, as tiles
  *   the gray monitor                            tiles
  *
- * Not yet (each "(not yet)"): the shadows, the bomb's blast, the opponent's glows.  The hints'
- * glow is glow.c's. */
+ * Not yet (each "(not yet)"): the shadows, the opponent's glows.  The hints' glow and the
+ * bomb's blast are glow.c's. */
 #include <string.h>
 
 #include "main.h"
@@ -161,6 +161,7 @@ void DrawBeginTick( void )
 {
 	s_sprite_count[0] = s_sprite_count[1] = 0;
 	draw_zap_shown[0] = draw_zap_shown[1] = 0; /* (the chain scores: drawn again each tick) */
+	draw_blast_on[0] = draw_blast_on[1] = 0;   /* (the blast: a frame each tick, as drawn) */
 }
 
 int DrawSpriteCount( int player )
@@ -323,11 +324,9 @@ void SurfaceDrawSprite( const MRect *myRect, int blob, int state )
 
 void SurfaceDrawShadow( const MRect *myRect, int blob, int state ) { (void)myRect; (void)blob; (void)state; } /* (not yet) */
 /* (SurfaceDrawColor, the hints' glow: glow.c, in a bank) */
-void SurfaceBlitAlpha( SDL_Surface* back, SDL_Surface* source, SDL_Surface* alpha, SDL_Surface* dest, const MRect* backRect,
-                       const MRect* sourceRect, const MRect* alphaRect, const MRect* destRect ) /* (not yet: the blast) */
-{
-	(void)back; (void)source; (void)alpha; (void)dest; (void)backRect; (void)sourceRect; (void)alphaRect; (void)destRect;
-}
+/* (SurfaceBlitAlpha, the bomb's blast: glow.c, in a bank; it sets draw_blast_*, shown here) */
+int16_t draw_blast_x[2], draw_blast_y[2];
+uint8_t draw_blast_on[2];
 void SurfaceBlitWeightedCharacter( SkittlesFontPtr font, unsigned char text, MPoint *dPoint, int r, int g, int b, int alpha ) /* (not yet) */
 {
 	(void)font; (void)text; (void)dPoint; (void)r; (void)g; (void)b; (void)alpha;
@@ -414,6 +413,11 @@ void DrawSprites( void )
 			const Sprite *s = &s_sprites[p][i];
 			video_sprite( n++, s_x( p, s->r.left ), s_y( s->r.top ), s->pattern, s->pal );
 		}
+		/* (the blast, in front: four sprites at twice the size) */
+		if( draw_blast_on[p] && n <= SPRITES_MAX - 4 )
+			for( i=0; i<4; i++ )
+				video_sprite( n++, draw_blast_x[p] + ( ( i & 1 ) << 5 ), draw_blast_y[p] + ( ( i & 2 ) << 4 ),
+				              (uint8_t)( SPR_BLAST + i ), BLAST_PAL | VIDEO_X2 );
 	}
 	video_sprites_end( n );
 	s_redrawing[0] = s_redrawing[1] = 0; /* (for the frame: SurfaceDrawBoard) */

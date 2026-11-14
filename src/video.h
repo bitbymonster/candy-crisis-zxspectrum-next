@@ -88,6 +88,11 @@ void video_clear(uint8_t col, uint8_t row, uint8_t cols, uint8_t rows);
  * offset.  The sprites not given are hidden; they appear together, at video_frame. */
 void video_sprites_begin(void);    /* (before the first) */
 void video_sprite(uint8_t n, int16_t x, int16_t y, uint8_t pattern, uint8_t pal);
+/* (with the palette offset: the sprite shown at twice the size, 32x32) */
+#define VIDEO_X2 0x10
+/* n of the sprites' 4-bit patterns from first (even), 128 bytes each, from src (at once: one
+ * shown changes mid-frame) */
+void video_sprite_patterns(uint8_t first, const uint8_t *src, uint8_t n);
 void video_sprites_end(uint8_t n); /* (n given this frame) */
 /* The sprites' palette's entry index (a palette's 16 pens: 16 x the palette + the pen), the
  * colour r, g, b (0-255 each, to the Next's 3 bits a component) */

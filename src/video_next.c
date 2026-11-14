@@ -52,8 +52,11 @@ void video_sprite(uint8_t n, int16_t x, int16_t y, uint8_t pattern, uint8_t pal)
     a[1] = (uint8_t)y;
     a[2] = (uint8_t)(pal << 4 | ((x >> 8) & 1));
     a[3] = 0xc0 | (pattern >> 1);  /* (visible, a fifth byte) */
-    a[4] = 0x80 | (uint8_t)((pattern & 1) << 6) | ((y >> 8) & 1); /* (4 bits a pixel) */
+    a[4] = 0x80 | (uint8_t)((pattern & 1) << 6) | ((y >> 8) & 1) | /* (4 bits a pixel) */
+           (pal & VIDEO_X2 ? 0x0a : 0); /* (X and Y at twice the size) */
 }
+
+/* (video_sprite_patterns: glow.c's, in a bank, as only it uses it) */
 
 void video_sprites_begin(void)
 {

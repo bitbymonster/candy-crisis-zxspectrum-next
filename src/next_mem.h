@@ -61,6 +61,7 @@
 #define SCRATCH_PAGE 28
 #define SCRATCH_ADDR 0x4000
 #define OPP_PAGE 30
+#define BLAST_PAGE 35 /* (the bomb's blast's frames, 7K: src/glow.c) */
 #define STUB_PAGE 174
 #define AI_PAGES 0x7d00  /* (in bank 5, past the tile patterns: control.c, the search's pages) */
 #define IM2_TABLE ((uint16_t *)0xbfe0)

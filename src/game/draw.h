@@ -85,8 +85,12 @@ extern unsigned char g_screen_held;
  * not in the font); the balloon for message (laid out there: the last erased); the message's
  * character at index; the balloon erased */
 void BalloonInit( void );
-/* The hints' glow's colours loaded, the first time (src/glow.c, which has SurfaceDrawColor) */
+/* The hints' glow's colours and the bomb's blast's frames loaded, the first time (src/glow.c,
+ * which has SurfaceDrawColor and SurfaceBlitAlpha); the blast shown this tick on each board, its
+ * top left (Layer 2's: draw.c DrawSprites) */
 void GlowInit( void );
+extern int16_t draw_blast_x[2], draw_blast_y[2];
+extern unsigned char draw_blast_on[2];
 int BalloonWidth( unsigned char c );
 void BalloonOpen( const char *message );
 void BalloonChar( unsigned char c, int index );

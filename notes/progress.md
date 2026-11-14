@@ -1545,3 +1545,21 @@ and the game's loop.  Main memory: 1,025 bytes for the stack (777 before); bank 
 
 * Checked: `screen_check.py` a game and `--tutorial` 0; JNext: the menu (and the version) as
   before; `music_check.py 0 1` 0 differ, none late.
+
+## 2026-11-14: the bomb's blast
+
+* The original draws a frame of PICT_205 (14 of 72x72) through its mask, PICT_206, on the board's
+  sprite surface each tick (zap.c, SurfaceBlitAlpha).  The sprites have 4 patterns free (124 of
+  128 used) and no free palette, so (`build_assets.py blast_asset`, `src/glow.c`):
+  * each frame at a third, 24x24, in a 32x32 square of 4 patterns, shown at twice the size
+    (`video_sprite`'s `VIDEO_X2`: the Next's X2/Y2 attribute, and the host's model): 48x48, the
+    board's two thirds, in front of the board's sprites (draw.c DrawSprites);
+  * no alpha: shown where the mask is over 0.45 (a dither, tried, was noisy at twice the size);
+    in blob colour 4's palette, the nearest of the sprites' palettes to its yellows and whites;
+  * the frame's 4 patterns copied into SPR_BLAST's each tick (`video_sprite_patterns`, the
+    interrupts off: the music's interrupt puts the sprites up through the same port), from
+    BLAST_PAGE (page 35), loaded at the first level's screen.  Both players' blasts at once
+    share them.
+* Main memory: 857 bytes for the stack (DrawSprites' blast, 136 bytes); bank 19 2,299 free.
+* Checked: the host's tutorial, its bomb at tick 8,488: the flash, the fire, the smoke; 
+  `screen_check.py --tutorial` 0 at ticks 8,485 and 8,489 (the blast).

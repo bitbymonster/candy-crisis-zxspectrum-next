@@ -214,6 +214,11 @@ void video_sprite(uint8_t n, int16_t x, int16_t y, uint8_t pattern, uint8_t pal)
     s_spr_next[n].pal = pal;
 }
 
+void video_sprite_patterns(uint8_t first, const uint8_t *src, uint8_t n)
+{
+    memcpy(s_sprite_pat[first], src, (size_t)n * 128);
+}
+
 void video_sprites_begin(void)
 {
 }
@@ -268,18 +273,19 @@ static void s_render(void)
      * boards' rows (video_next.c), or as video_sprite_clip sets */
     for (int i = 0; i < s_spr_n; i++) {
         const uint8_t *p = s_sprite_pat[s_spr[i].pattern];
-        for (int sy = 0; sy < 16; sy++) {
+        int k = s_spr[i].pal & VIDEO_X2 ? 2 : 1; /* (each pixel k x k) */
+        for (int sy = 0; sy < 16 * k; sy++) {
             int y = (s_spr[i].y + sy) & 511; /* (9-bit coordinates, as the hardware's) */
             if (y < s_clip0 || y > s_clip1)
                 continue;
-            for (int sx = 0; sx < 16; sx++) {
+            for (int sx = 0; sx < 16 * k; sx++) {
                 int x = (s_spr[i].x + sx) & 511;
                 if (x >= W)
                     continue;
-                uint8_t b = p[sy * 8 + sx / 2];
-                uint8_t pen = (sx & 1) ? (b & 15) : (b >> 4);
+                uint8_t b = p[sy / k * 8 + sx / k / 2];
+                uint8_t pen = (sx / k & 1) ? (b & 15) : (b >> 4);
                 if (pen)
-                    s_pixels[y * W + x] = s_spr_pal[s_spr[i].pal << 4 | pen];
+                    s_pixels[y * W + x] = s_spr_pal[(s_spr[i].pal & 15) << 4 | pen];
             }
         }
     }

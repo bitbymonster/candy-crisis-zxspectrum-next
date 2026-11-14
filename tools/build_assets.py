@@ -796,6 +796,36 @@ def scorch_asset(res, frame0, pals):
     return frames, defs
 
 
+# ---- The bomb's blast (the original's zap.c: PICT_205, its 14 frames of 72x72, and its mask,
+# PICT_206, drawn on the board's sprite surface with alpha): as sprites, in the 4 sprite patterns
+# left (SPR_BLAST), the frame's 4 copied there as it plays (src/blast.c, from BLAST: 14 frames of 4
+# patterns).  Each frame at a third, 24x24, in a 32x32 square (4 patterns), shown at twice the
+# size: 48x48 as the board's two thirds.  No alpha: each pixel shown where the mask is over
+# BLAST_CUT (dithering looked noisy at twice the size), in blob colour BLAST_PAL's palette (the
+# nearest to the blast's yellows and whites of the sprites' palettes; none is free).
+BLAST_FRAMES = 14
+BLAST_PAL = 4
+BLAST_CUT = 0.45
+
+
+def blast_asset(res, pals):
+    img = np.asarray(load(res, "PICT_205").convert("RGB")).astype(float)
+    alpha = 1 - np.asarray(Image.open(os.path.join(res, "PICT_206.jpg")).convert("L")).astype(float) / 255
+    cols = next_image.NEXT_RGB.astype(float)[np.array(pals[BLAST_PAL][1:])]
+    out = bytearray()
+    for f in range(BLAST_FRAMES):
+        fr, a = img[f * 72:(f + 1) * 72], alpha[f * 72:(f + 1) * 72]
+        a24 = np.asarray(Image.fromarray(a.astype(np.float32)).resize((24, 24), Image.BOX))
+        col = np.stack([np.asarray(Image.fromarray((fr[..., k] * a).astype(np.float32)).resize((24, 24), Image.BOX))
+                        for k in range(3)], 2) / np.maximum(a24, 1e-6)[..., None]
+        q = ((col[:, :, None, :] - cols[None, None]) ** 2).sum(3).argmin(2) + 1
+        sq = np.zeros((32, 32), np.uint8)
+        sq[4:28, 4:28] = np.where(a24 > BLAST_CUT, q, 0)
+        for y, x in ((0, 0), (0, 16), (16, 0), (16, 16)):  # (top left, top right, bottom left, bottom right)
+            out += sprite_of(sq[y:y + 16, x:x + 16])
+    return bytes(out)
+
+
 # The title menu (the original's level.c GameStartMenu, its first title): PICT_302, the items'
 # names in it, each in a rect (k_titleItemDefs: top, left, bottom, right, of 640x480) that the
 # original darkens unless chosen.  The port's items, in the order of src/menu.h's MENU_*: the
@@ -983,6 +1013,11 @@ def main():
     add("TILES", tiles)
     add("PALETTES", b"".join(nine_pairs(p) for p in palettes))
     add("SPRITES", sprites)
+    assert len(sprites) // 128 + 4 <= 128, "no room for the blast's 4 patterns"
+    blast = blast_asset(a.res, pals)
+    add("BLAST", blast)
+    defs += [f"#define SPR_BLAST {len(sprites) // 128}", f"#define BLAST_PAL {BLAST_PAL}",
+             f"#define BLAST_FRAMES {BLAST_FRAMES}", f"#define BLAST_SIZE {len(blast)}"]
     defs += [f"#define TILES_SIZE {len(tiles)}", f"#define SPRITES_SIZE {len(sprites)}",
              f"#define TILE_GRAY (TILE_BLOB + {BLOB_FRAMES * 4})",
              f"#define TILE_DIGIT (TILE_GRAY + {GRAY_FRAMES * 4})",
