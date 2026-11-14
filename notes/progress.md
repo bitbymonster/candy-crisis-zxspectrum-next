@@ -1535,3 +1535,13 @@ LoadStageScreen).  `SurfaceDrawColor` left draw.c: main memory 785 bytes for the
 * Checked: JNext, solitaire left alone: the game lost at frame 4,147, the picture shown at 4,161,
   the next game (the test hook's) at 4,343; `screen_check.py --solo --frame 4220` (tick 3,613,
   the picture) 0.
+
+## 2026-11-14: the start and each game's start out of main memory
+
+`main()`'s start-up (the video, the pack, the settings, the music, the test hooks' environment)
+and each game's start (the menu's item, or the test hooks', and InitGame/BeginRound...) are
+`menu.c PortStartup` and `PortMenu`, in the front end's bank 18; main() keeps the banks' mapping
+and the game's loop.  Main memory: 1,025 bytes for the stack (777 before); bank 18 2,049 free.
+
+* Checked: `screen_check.py` a game and `--tutorial` 0; JNext: the menu (and the version) as
+  before; `music_check.py 0 1` 0 differ, none late.

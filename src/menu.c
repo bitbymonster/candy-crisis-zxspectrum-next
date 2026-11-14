@@ -28,6 +28,14 @@
 #include "layout.h"
 #include "draw.h"
 #include "version.h"
+#include "level.h"
+#include "tutorial.h"
+#ifdef __Z88DK_ZXNEXT__
+#include <arch/zxn.h>
+#else
+#include <stdlib.h>
+#include <time.h>
+#endif
 
 /* The items' lighting, as the original's titleGlow: how dark (0 lit, GLOW_OFF as the original
  * leaves the others), stepping GLOW_STEP a frame; those not yet in the port darker still */
@@ -797,4 +805,65 @@ void ShowHiscore(void)
         }
     }
     video_clear(0, 0, TILEMAP_COLS, TILEMAP_ROWS);
+}
+
+/* ---- the start and each game's (main.c: here, in the front end's bank, out of main memory) ---- */
+
+extern uint8_t g_start_level, g_autoplay, g_start_2p, g_start_solo, g_start_tutorial; /* (main.c) */
+
+uint8_t PortStartup(void)
+{
+    video_init();
+    if (pack_init())
+        return 1;
+    video_load_tiles();
+    config_load();
+#ifdef __Z88DK_ZXNEXT__
+    music_init();
+    g_port_seed = ZXN_READ_REG(0x1f) * 257UL + 1; /* (the raster line, as things have taken) */
+#else
+    /* ($CC_SEED: the seed the Next took, for tools/screen_check.py) */
+    g_port_seed = getenv("CC_SEED") ? (uint32_t)strtoul(getenv("CC_SEED"), NULL, 0) : (uint32_t)time(NULL);
+    /* ($CC_LEVEL, $CC_AUTOPLAY...: as a JNext script sets them on the Next; $CC_SEED alone is
+     * level 1, without the menu) */
+    if (getenv("CC_LEVEL"))
+        g_start_level = (uint8_t)atoi(getenv("CC_LEVEL"));
+    else if (getenv("CC_SEED"))
+        g_start_level = 1;
+    g_autoplay = getenv("CC_AUTOPLAY") != NULL;
+    g_start_2p = getenv("CC_2P") != NULL;
+    g_start_solo = getenv("CC_SOLO") != NULL;
+    g_start_tutorial = getenv("CC_TUTORIAL") != NULL;
+#endif
+    GameInit();
+    return 0;
+}
+
+uint8_t PortMenu(void)
+{
+    uint8_t item = !g_start_level ? TitleMenu() : g_start_level == 255 ? MENU_HISCORES : g_start_2p ? MENU_2P :
+                   g_start_solo ? MENU_SOLITAIRE : g_start_tutorial ? MENU_TUTORIAL : MENU_1P;
+    if (item == MENU_QUIT)
+        return 1;
+    showStartMenu = false;
+    StopBalloon(); /* (the tutorial's, if it was left with one: hiscore.c's in the original) */
+    if (item == MENU_HISCORES) {
+        if (g_start_level != 255) /* (the test hook: the replay alone) */
+            ShowHiscore();        /* (BREAK there: the menu) */
+        if (!showStartMenu)
+            ShowBestCombo();
+    } else if (item == MENU_TUTORIAL) {
+        /* (the original's level.c: the computer playing the tutorial's pattern) */
+        InitGame(kAutoControl, kNobodyControl);
+        level = kTutorialLevel;
+        BeginRound(true);
+        InitTutorial();
+    } else {
+        /* (the original's: the second player a player, the computer, or nobody - solitaire) */
+        InitGame(g_autoplay ? kAIControl : kPlayerControl,
+                 item == MENU_2P ? kPlayerControl : item == MENU_SOLITAIRE ? kNobodyControl : kAIControl);
+        level = g_start_level ? g_start_level : 1;
+        BeginRound(true);
+    }
+    return 0;
 }

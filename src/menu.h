@@ -24,4 +24,10 @@
 /* The menu shown until an item is chosen: that item */
 uint8_t TitleMenu(void);
 
+/* (menu.c) the start: the video, the pack, the settings, the music, the game's: nonzero if the
+ * pack is not there; each game's start: the menu's item (or the test hooks', main.c g_start_level
+ * ...) begun - nonzero for Quit */
+uint8_t PortStartup(void);
+uint8_t PortMenu(void);
+
 #endif
