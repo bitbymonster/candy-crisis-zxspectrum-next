@@ -136,16 +136,51 @@ def quantise(rgb, colours=256):
     return out.astype(np.uint8), list(cand) + [0] * (256 - len(cand))
 
 
+def quantise_classes(rgb, cls, sizes):
+    """As quantise, each class k of pixels (cls == k) in a palette range of its own, sizes[k]
+    colours, the ranges one after another: (indices, palette of sum(sizes))"""
+    lab = next_image.to_lab(rgb.astype(float))
+    idx = np.zeros(cls.shape, np.int64)
+    pal, base = [], 0
+    for k, n in enumerate(sizes):
+        if not n:
+            continue
+        sel = cls == k
+        if not sel.any():
+            pal += [0] * n
+            base += n
+            continue
+        n512 = np.unique(next_image.nearest512(rgb[sel].reshape(-1, 3)))
+        cand = sorted({(r + dr) << 6 | (g + dg) << 3 | (b + db)
+                       for c in n512 for r, g, b in [(c >> 6, (c >> 3) & 7, c & 7)]
+                       for dr in (-1, 0, 1) for dg in (-1, 0, 1) for db in (-1, 0, 1)
+                       if 0 <= r + dr < 8 and 0 <= g + dg < 8 and 0 <= b + db < 8})
+        cand = np.array([c for c in cand if (c >> 1) != TRANSPARENT])
+        out, _ = next_image.dither(lab, cand, 0.25, True)
+        if len(cand) > n:
+            u, cnt = np.unique(out[sel], return_counts=True)
+            cand = np.sort(cand[u[np.argsort(-cnt)[:n]]])
+            out, _ = next_image.dither(lab, cand, 0.25, True)
+        idx[sel] = out[sel] + base
+        pal += list(cand) + [0] * (n - len(cand))
+        base += n
+    return idx.astype(np.uint8), pal
+
+
 def opponent_frames(res, lid):
     """The level's opponent (PICT_5000 + its type: opponent.c LoadOpponent), each of its faces
     cut out by its outline (PICT_5100's first row: the original draws them as a square of its
-    own backdrop) and shrunk to OPPONENT's size, over the screen's patch: a list of
-    OPP_FRAMES pairs (colour, coverage).  (The glows, PICT_5100's other rows, later.)"""
+    own backdrop) and shrunk to OPPONENT's size, over the screen's patch: a list of OPP_FRAMES
+    (colour, coverage, glows: each glow's area, PICT_5100's next rows, as booleans).  And how
+    many glows it has (each row with an area in any face)."""
     n = (lid - 1000) // 100
     face, mask = load(res, f"PICT_{5000 + n}"), Image.open(os.path.join(res, f"PICT_{5100 + n}.png"))
     _, _, w, h = OPPONENT
     rgb = np.asarray(face).astype(float)
-    a = (np.asarray(mask)[:64] == 1).astype(float)
+    m = np.asarray(mask)
+    a = (m[:64] == 1).astype(float)
+    glows = [(m[64 * (g + 1):64 * (g + 2)] == 1).astype(float) for g in range(2)]
+    nglows = sum(1 for g in glows if g.any())
     frames = []
     for f in range(OPP_FRAMES):
         fa = a[:, f * 64:f * 64 + 64]
@@ -153,8 +188,10 @@ def opponent_frames(res, lid):
         cov = np.asarray(Image.fromarray(fa.astype(np.float32)).resize((w, h), Image.BOX)).astype(float)
         col = np.stack([np.asarray(Image.fromarray(fc[..., k].astype(np.float32)).resize((w, h), Image.LANCZOS))
                         for k in range(3)], 2)
-        frames.append((np.clip(col / np.maximum(cov, 1e-6)[..., None], 0, 255), np.clip(cov, 0, 1)))
-    return frames
+        areas = [np.asarray(Image.fromarray(g[:, f * 64:f * 64 + 64].astype(np.float32)).resize((w, h), Image.BOX)) > 0.5
+                 for g in glows[:nglows]]
+        frames.append((np.clip(col / np.maximum(cov, 1e-6)[..., None], 0, 255), np.clip(cov, 0, 1), areas))
+    return frames, nglows
 
 
 def select_board(res, lid):
@@ -215,7 +252,8 @@ def compose_screen(res, lid):
     rows = (OPP_FRAMES + 5) // 6
     sel = select_board(res, lid)
     out = np.zeros((512 + 2 * rows * h + (0 if sel is None else BOARD[0][3]), 320, 3))
-    frames = opponent_frames(res, lid)
+    cls = np.zeros(out.shape[:2], np.uint8)  # (FACE_CLASSES: 0 the rest, 1 the face, 2 + g glow g)
+    frames, nglows = opponent_frames(res, lid)
     for one, lay in enumerate(LAYOUTS):
         scr = back.copy()
         for p, (b, g, s, n) in enumerate(lay["players"]):
@@ -226,18 +264,33 @@ def compose_screen(res, lid):
         x, y = lay["opp"][:2]
         under = scr[y:y + h, x:x + w].copy()
         top = 512 + one * rows * h
-        for f, (col, cov) in enumerate(frames):
+        for f, (col, cov, areas) in enumerate(frames):
             face = col * cov[..., None] + under * (1 - cov[..., None])
+            c = np.where(cov > FACE_COVER, 1, 0).astype(np.uint8)
+            for g, area in enumerate(areas):
+                c[area & (c == 1)] = 2 + g
             out[top + f // 6 * h:top + f // 6 * h + h, f % 6 * w:f % 6 * w + w] = face
+            cls[top + f // 6 * h:top + f // 6 * h + h, f % 6 * w:f % 6 * w + w] = c
             if f == 0:
                 scr[y:y + h, x:x + w] = face  # (the screen shows the first)
+                cls[one * 256 + y:one * 256 + y + h, x:x + w] = c
         out[one * 256:one * 256 + 256] = scr
     if sel is not None:
         out[512 + 2 * rows * h:, :BOARD[0][2]] = sel
-    return np.clip(out + 0.5, 0, 255).astype(np.uint8), np.clip(back + 0.5, 0, 255).astype(np.uint8)
+    return (np.clip(out + 0.5, 0, 255).astype(np.uint8), np.clip(back + 0.5, 0, 255).astype(np.uint8),
+            cls, nglows)
 
 
-SCREEN_VERSION = 5  # (bump when the screens' conversion changes: the cache below is keyed by it)
+# The opponent's glows and its panic (the original's opponent.c UpdateOpponent: areas of the face
+# tinted towards a colour, pulsing; the whole face towards yellow): the face's pixels in palette
+# entries of their own, from FACE_PAL0 (src/glow.c recolours them), in ranges: the face, then each
+# glow's area - FACE_SIZES[the glows].  The rest of the screen has the entries before.
+FACE_PAL0 = 192
+FACE_SIZES = {0: (64,), 1: (44, 20), 2: (36, 14, 14)}
+FACE_COVER = 0.25  # (a face's pixel: more of it the face's than this)
+
+
+SCREEN_VERSION = 6  # (bump when the screens' conversion changes: the cache below is keyed by it)
 
 def cached(cache, key, make):
     """make()'s bytes, kept in the directory cache under key (a digest), made again when the key
@@ -360,16 +413,20 @@ def cut(a, rect):
     return a[y:y + h, x:x + w]
 
 
-def screen_asset(rgb, back, lzsa, extra=None):
+def screen_asset(rgb, back, cls, nglows, lzsa, extra=None):
     """Returns (the bytes, the select board's bytes (b"" if none), both screens' indices, the
-    palette).  extra: rows quantised with the screens, for colours the palette must have (the
-    tutorial's balloon's: BALLOON_GREYS), then dropped"""
+    palette, the face's ranges' sizes).  extra: rows quantised with the screens, for colours
+    the palette must have (the tutorial's balloon's: BALLOON_GREYS), then dropped"""
+    sizes = (FACE_PAL0,) + FACE_SIZES[nglows]
     if extra is not None:
-        idx, pal = quantise(np.concatenate([rgb, extra]))
-        idx = idx[:rgb.shape[0]]
+        rgb2, cls2 = np.concatenate([rgb, extra]), np.concatenate([cls, np.zeros(extra.shape[:2], np.uint8)])
     else:
-        idx, pal = quantise(rgb)
-    bidx, _ = next_image.dither(next_image.to_lab(back.astype(float)), np.array(pal), 0.25, True)
+        rgb2, cls2 = rgb, cls
+    idx, pal = quantise_classes(rgb2, cls2, sizes)
+    idx = idx[:rgb.shape[0]]
+    pal = pal + [0] * (256 - len(pal))
+    # (the backdrop alone: in the rest's entries only, none of the face's)
+    bidx, _ = next_image.dither(next_image.to_lab(back.astype(float)), np.array(pal[:FACE_PAL0]), 0.25, True)
     bidx = bidx.astype(np.uint8)
     two, one = idx[:256], idx[256:512]
     # (each part the same in each of its places)
@@ -412,7 +469,7 @@ def screen_asset(rgb, back, lzsa, extra=None):
     sel = b""
     if idx.shape[0] > 512 + 2 * rows * h:
         sel = part_bytes(idx[512 + 2 * rows * h:512 + 2 * rows * h + BOARD[0][3], :BOARD[0][2]], SELECT_PIECE, lzsa)
-    return out, sel, idx[:512], pal
+    return out, sel, idx[:512], pal, FACE_SIZES[nglows]
 
 
 def scale_blobs(res):
@@ -1040,10 +1097,12 @@ def main():
             sheet[32:48, i * 8:i * 8 + 8] = np.where(d[..., None] > 0, dp[d], 255)
         Image.fromarray(sheet).resize((sheet.shape[1] * 3, sheet.shape[0] * 3), Image.NEAREST).save(
             os.path.join(a.check, "extras.png"))
+    faces = []
     for i, lid in enumerate(LEVEL_IDS):
-        data, sel, idx, pal = cached(os.path.join(a.out, "screen_cache"), screen_key(a.res, lid),
-                                     lambda: screen_asset(*compose_screen(a.res, lid), lzsa,
-                                                          grey_swatch() if lid == TUTORIAL_ID else None))
+        data, sel, idx, pal, face = cached(os.path.join(a.out, "screen_cache"), screen_key(a.res, lid),
+                                           lambda: screen_asset(*compose_screen(a.res, lid), lzsa,
+                                                                grey_swatch() if lid == TUTORIAL_ID else None))
+        faces.append("{ " + ", ".join(str(n) for n in (tuple(face) + (0, 0))[:3]) + " }")
         if lid == TUTORIAL_ID:
             balloon = balloon_asset(a.res, pal)
             add("BALLOON", balloon)
@@ -1057,6 +1116,8 @@ def main():
             im = Image.fromarray(idx, "P")
             im.putpalette(next_image.NEXT_RGB[np.array(pal)].astype(np.uint8).reshape(-1).tolist())
             im.save(os.path.join(a.check, f"screen_{i:02d}.png"))
+    defs += [f"#define FACE_PAL0 {FACE_PAL0}",
+             "#define FACE_RANGES { " + ", ".join(faces) + " } /* (each level's screen: the face's, each glow's) */"]
     defs += [f"#define BALLOON_ROWS {BALLOON_ROWS}", f"#define BALLOON_RIGHT {BALLOON_RIGHT}",
              f"#define BALLOON_BOTTOM {BALLOON_BOTTOM}"]
     defs += [f"#define SELECT_PIECE {SELECT_PIECE}", f"#define SCREEN_PARTS {PARTS}",

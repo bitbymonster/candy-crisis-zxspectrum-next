@@ -1563,3 +1563,27 @@ and the game's loop.  Main memory: 1,025 bytes for the stack (777 before); bank 
 * Main memory: 857 bytes for the stack (DrawSprites' blast, 136 bytes); bank 19 2,299 free.
 * Checked: the host's tutorial, its bomb at tick 8,488: the flash, the fire, the smoke; 
   `screen_check.py --tutorial` 0 at ticks 8,485 and 8,489 (the blast).
+
+## 2026-11-14: the opponent's glows and panic; the shadows left out
+
+* The opponent's glows (the original's opponent.c UpdateOpponent: areas of the face, from
+  PICT_51xx's second and third rows, tinted towards the character's glow colours by its glow
+  arrays; and its panic, the whole face towards yellow by glowArray while the computer's board
+  is nearly full): by palette.  `build_assets.py`: each level's screen quantised by classes
+  (`quantise_classes`): the face's pixels (its outline's coverage over 0.25) in entries 192-255,
+  split between the face and each glow's area (64; 44 + 20; 36 + 14 + 14, by the glows the mask
+  has); the rest in 0-191; the backdrop alone dithered with 0-191 only.  `assets.h FACE_RANGES`.
+  `glow.c OpponentGlow`, from draw.c DrawOpponent (each time the original would draw the face
+  again): the 64 entries from the screen's own (read at its load, `GlowInit`), tinted, written
+  to the shown palette.  SCREEN_VERSION 6.
+* The cost, mean colour error (Lab) of the two-player screen: level 1 (no glows) the rest 8.34
+  as before, its face 7.76 to 7.94; level 4 (two glows) the rest 8.60 as before, the face 2.14
+  to 2.24.  (The backdrops need no more than 192 colours.)
+* The blast's sprites moved into bank 19 too (`BlastSprites`, from DrawSprites): main memory
+  907 bytes for the stack; bank 19 910 free.
+* The shadows (the falling pair's and the next window's, a soft dark halo): left out, as decided
+  with the user: no sprite pattern left, the sprites have no alpha, and darkening Layer 2 each
+  tick costs too much.
+* Checked: the host: level 2's lizard's glow, level 8's star; JNext, the panic forced (a script
+  setting emotions[1]): the face pulsing yellow, the backdrop not; `screen_check.py` 0 for level 2
+  (ticks 162, 257) and 8 (tick 99), a game, `--two`, `--level 255`, `--tutorial`.

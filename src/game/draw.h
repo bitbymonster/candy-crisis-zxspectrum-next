@@ -88,9 +88,13 @@ void BalloonInit( void );
 /* The hints' glow's colours and the bomb's blast's frames loaded, the first time (src/glow.c,
  * which has SurfaceDrawColor and SurfaceBlitAlpha); the blast shown this tick on each board, its
  * top left (Layer 2's: draw.c DrawSprites) */
-void GlowInit( void );
-extern int16_t draw_blast_x[2], draw_blast_y[2];
-extern unsigned char draw_blast_on[2];
+void GlowInit( unsigned long screen, unsigned char index );
+/* Player p's blast this tick, if any, as sprites from n (draw.c DrawSprites): the next free */
+unsigned char BlastSprites( unsigned char p, unsigned char n );
+/* The opponent's face's colours for its glows (if glows) and its panic, as they are now
+ * (src/glow.c: draw.c DrawOpponent) */
+void OpponentGlow( int glows );
+
 int BalloonWidth( unsigned char c );
 void BalloonOpen( const char *message );
 void BalloonChar( unsigned char c, int index );

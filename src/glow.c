@@ -1,4 +1,4 @@
-/* The hints' glow and the bomb's blast.
+/* The hints' glow, the bomb's blast and the opponent's glows.
  *
  * The hints' glow (the original's gworld.c SurfaceDrawColor, from players.c GlowBlobs: a blob
  * that would pop with the falling pair, drawn every 3 ticks tinted towards its colour's glow by
@@ -17,6 +17,13 @@
  * the patterns: the later frame shows in both.  The frames are kept in BLAST_PAGE (on the host,
  * an array), loaded with the glow's colours.
  *
+ * The opponent's glows and panic (the original's opponent.c UpdateOpponent: areas of the face
+ * tinted towards the character's glow colours by its glow arrays, pulsing; all of it towards
+ * yellow, by glowArray, when the computer's board is nearly full): the face's pixels have palette
+ * entries of their own (build_assets.py FACE_PAL0, FACE_RANGES: the face's, then each glow's),
+ * recoloured here - from the screen's own, read at its load - each time the original would draw
+ * the face again (DrawOpponent).
+ *
  * On the Next in bank 19 with its data. */
 #include "far.h" /* (first: the switchable banks) */
 /* (only this bank calls these: tools/far_stubs.py, no stubs - far_local: video_sprite_patterns */
@@ -32,6 +39,8 @@
 #include "assets.h"
 #include "pack.h"
 #include "video.h"
+#include "level.h"
+#include "opponent.h"
 #ifdef __Z88DK_ZXNEXT__
 #include <arch/zxn.h>
 #include "next_mem.h"
@@ -65,8 +74,20 @@ static uint8_t s_loaded;
 static uint8_t s_colour[SLOTS], s_weight[SLOTS]; /* (each palette's colour, 0 none; its weight) */
 static MTicks s_used[SLOTS];
 
-void GlowInit(void)
+static int16_t s_blast_x[2], s_blast_y[2]; /* (the blast to show this tick: its top left) */
+static uint8_t s_blast_on[2];
+
+static const uint8_t s_face_ranges[][3] = FACE_RANGES;
+static uint8_t s_face_pal[128];       /* (the face's 64 entries, the screen's own) */
+static const uint8_t *s_face_n;        /* (its ranges' sizes) */
+static uint8_t s_face_tinted;          /* (not as the screen's own) */
+
+void GlowInit(unsigned long screen, unsigned char index)
 {
+    pack_seek(screen + FACE_PAL0 * 2); /* (the screen's palette: the face's entries) */
+    pack_read(s_face_pal, sizeof(s_face_pal));
+    s_face_n = s_face_ranges[index];
+    s_face_tinted = 0;
     if (s_loaded)
         return;
     pack_seek(ASSET_PALETTES);
@@ -111,9 +132,20 @@ void SurfaceBlitAlpha(SDL_Surface *back, SDL_Surface *source, SDL_Surface *alpha
     ZXN_NEXTREGA(0x51, mmu1);
 #endif
     /* (the 48x48 at two thirds, in the middle of the 64x64 the sprites cover) */
-    draw_blast_x[p] = g_lay.board_x[p] + destRect->left * 2 / 3 - 8;
-    draw_blast_y[p] = BOARD0_Y + (destRect->top - kBlobVertSize) * 2 / 3 - 8;
-    draw_blast_on[p] = 1;
+    s_blast_x[p] = g_lay.board_x[p] + destRect->left * 2 / 3 - 8;
+    s_blast_y[p] = BOARD0_Y + (destRect->top - kBlobVertSize) * 2 / 3 - 8;
+    s_blast_on[p] = 1;
+}
+
+unsigned char BlastSprites(unsigned char p, unsigned char n)
+{
+    /* (four sprites at twice the size; then gone, till SurfaceBlitAlpha's next frame) */
+    if (s_blast_on[p] && n <= SPRITES_MAX - 4)
+        for (uint8_t i = 0; i < 4; i++)
+            video_sprite(n++, s_blast_x[p] + ((i & 1) << 5), s_blast_y[p] + ((i & 2) << 4),
+                         (uint8_t)(SPR_BLAST + i), BLAST_PAL | VIDEO_X2);
+    s_blast_on[p] = 0;
+    return n;
 }
 
 /* a 3-bit component blended towards an 8-bit one by w of 256 */
@@ -174,4 +206,67 @@ void SurfaceDrawColor(const MRect *myRect, int blob, int state, int r, int g, in
     video_tile4((uint8_t)((g_lay.board_x[p] + myRect->left * 2 / 3) >> 3),
                 (uint8_t)((BOARD0_Y + (myRect->top - kBlobVertSize) * 2 / 3 - TILE_Y0) >> 3),
                 TILE_BLOB + state * 4, s_slot_pal[slot]);
+}
+
+/* an 8-bit component blended towards another by w of 256 */
+static uint8_t s_mix8(uint8_t c, uint8_t to, uint16_t w)
+{
+    return (uint8_t)(((uint16_t)c * (256 - w) + (uint16_t)to * w) >> 8);
+}
+
+void OpponentGlow(int glows)
+{
+    uint8_t k, i, at = 0, any = panicFrame != 0;
+    uint16_t wp = panicFrame ? (uint16_t)glowArray[panicFrame] : 0, wg = 0;
+    const Glow *g = 0;
+    if (!s_face_n)
+        return;
+    for (k = 0; k < kGlows; k++)
+        if (glows && glowFrame[k])
+            any = 1;
+    if (!any && !s_face_tinted)
+        return;
+#ifdef __Z88DK_ZXNEXT__
+    ZXN_NEXTREGA(0x43, (g_l2 ? 0x50 : 0x10) | g_l2 << 2); /* (the palette shown, auto-increment) */
+    ZXN_NEXTREG(0x40, FACE_PAL0);
+#else
+    static uint8_t out[128];
+#endif
+    for (k = 0; k < 3; k++) {
+        if (k) { /* (glow k - 1's: its colour, by its arrays, if it pulses) */
+            g = &character[1].glow[k - 1];
+            wg = 0;
+            if (glows && glowFrame[k - 1] && (g->colorR || g->colorG || g->colorB))
+                wg = (uint16_t)(g->isHeavy ? heavyGlowArray : lightGlowArray)[glowFrame[k - 1]];
+        }
+        for (i = s_face_n[k]; i; i--, at += 2) {
+            uint8_t hi = s_face_pal[at], lo = s_face_pal[at + 1];
+            uint8_t r = (uint8_t)((hi >> 5) * 255 / 7), gr = (uint8_t)(((hi >> 2) & 7) * 255 / 7);
+            uint8_t b = (uint8_t)(((hi & 3) << 1 | (lo & 1)) * 255 / 7);
+            if (wg) {
+                r = s_mix8(r, g->colorR, wg);
+                gr = s_mix8(gr, g->colorG, wg);
+                b = s_mix8(b, g->colorB, wg);
+            }
+            if (wp) { /* (the panic's yellow: _5TO8(31), _5TO8(31), _5TO8(22)) */
+                r = s_mix8(r, 255, wp);
+                gr = s_mix8(gr, 255, wp);
+                b = s_mix8(b, 181, wp);
+            }
+            r = (uint8_t)((r * 7 + 127) / 255);
+            gr = (uint8_t)((gr * 7 + 127) / 255);
+            b = (uint8_t)((b * 7 + 127) / 255);
+#ifdef __Z88DK_ZXNEXT__
+            ZXN_NEXTREGA(0x44, (uint8_t)(r << 5 | gr << 2 | b >> 1));
+            ZXN_NEXTREGA(0x44, b & 1);
+#else
+            out[at] = (uint8_t)(r << 5 | gr << 2 | b >> 1);
+            out[at + 1] = b & 1;
+#endif
+        }
+    }
+#ifndef __Z88DK_ZXNEXT__
+    video_l2_palette(FACE_PAL0, out, at / 2);
+#endif
+    s_face_tinted = any;
 }
