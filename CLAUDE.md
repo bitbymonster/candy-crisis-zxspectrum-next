@@ -184,6 +184,11 @@ wrappers in hot paths (each costs a frame set-up), and put hot loops in asm.
   commit, and the branch `release_X_Y` from it, checked out (nothing pushed).  A release's
   fixes are commits on its branch: its Z counts them.
 * Uncommitted changes don't show in the number: rebuild from a clean tree for a release.
+* `CC_DEV` (`dev.h`, the same way: `version.py --dev`) is 1 in a 0.0 build and 0 on a release
+  branch, from the branch name alone.  Test settings left out of releases go under `#if CC_DEV`
+  (`config.c`: `level=N` starts the one-player games at level N; `ending=1` shows the end of
+  the game's pictures at the start, before the menu).  They are not in `config.c`'s table, so
+  `config_save` keeps their lines.  Include `dev.h` only where needed.
 
 ## Next hardware notes
 

@@ -3,7 +3,7 @@
 Y from its name and Z the commits since the tag vX.Y.0 it began at (tools/make_release.sh); on
 main (or any other branch) 0.0 and the commits since the first.  0.0.0 without git.  Printed
 for meson's vcs_tag (src/version.h.in).  With --dev: 1 for a 0.0 build (a development one), 0
-for a release's (as rainbowislands' RI_DEV: not used here yet)."""
+for a release's (src/dev.h.in: CC_DEV)."""
 import os
 import re
 import subprocess

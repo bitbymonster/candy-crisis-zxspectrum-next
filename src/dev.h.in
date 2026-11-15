@@ -1,0 +1,8 @@
+/* CC_DEV: 1 in a development build (version 0.0.Z: main, or any branch not a release's), 0 in a
+ * release's - made by meson's vcs_tag from tools/version.py --dev (CLAUDE.md, "Versions").
+ * Test settings left out of releases are kept under #if CC_DEV (config.c: level=, ending=).
+ * Include it only where needed: switching branches recompiles what does. */
+#ifndef DEV_H
+#define DEV_H
+#define CC_DEV @VCS_TAG@
+#endif

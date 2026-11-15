@@ -845,16 +845,18 @@ uint8_t PortStartup(void)
 
 uint8_t PortMenu(void)
 {
+    if (g_start_level == 254 || g_dev_ending) { /* (the test hook, or config.h ending=, once: the
+                                                 * end of the game's pictures alone, then the menu) */
+        g_dev_ending = 0;
+        PortTotalVictory();
+        showStartMenu = true;
+        return 0;
+    }
     uint8_t item = !g_start_level ? TitleMenu() : g_start_level == 255 ? MENU_HISCORES : g_start_2p ? MENU_2P :
                    g_start_solo ? MENU_SOLITAIRE : g_start_tutorial ? MENU_TUTORIAL : MENU_1P;
     if (item == MENU_QUIT)
         return 1;
     showStartMenu = false;
-    if (g_start_level == 254) { /* (the test hook: the end of the game alone) */
-        PortTotalVictory();
-        showStartMenu = true;
-        return 0;
-    }
     StopBalloon(); /* (the tutorial's, if it was left with one: hiscore.c's in the original) */
     if (item == MENU_HISCORES) {
         if (g_start_level != 255) /* (the test hook: the replay alone) */
@@ -871,7 +873,7 @@ uint8_t PortMenu(void)
         /* (the original's: the second player a player, the computer, or nobody - solitaire) */
         InitGame(g_autoplay ? kAIControl : kPlayerControl,
                  item == MENU_2P ? kPlayerControl : item == MENU_SOLITAIRE ? kNobodyControl : kAIControl);
-        level = g_start_level ? g_start_level : 1;
+        level = g_start_level ? g_start_level : g_dev_level ? g_dev_level : 1; /* (config.h: level=) */
         BeginRound(true);
     }
     return 0;

@@ -8,6 +8,7 @@
 #include "keys.h"
 #include "main.h"    /* (src/game: PortFormatInt) */
 #include "hiscore.h"
+#include "dev.h"
 
 #ifdef __Z88DK_ZXNEXT__
 #include "pack.h"
@@ -268,6 +269,28 @@ static void s_setting(const char *key, uint8_t klen, const char *val, uint8_t vl
     }
 }
 
+uint8_t g_dev_level, g_dev_ending;
+
+#if CC_DEV
+/* a development build's test setting: nonzero if key is one.  (Not in s_keys: config_save keeps
+ * their lines as they are) */
+static uint8_t s_dev(const char *key, uint8_t klen, const char *val, uint8_t vlen)
+{
+    uint8_t n = 0;
+    for (uint8_t i = 0; i < vlen && val[i] >= '0' && val[i] <= '9'; i++)
+        n = (uint8_t)(n * 10 + (val[i] - '0'));
+    if (klen == 5 && s_is(key, 5, "level")) {
+        g_dev_level = n >= 1 && n <= 12 ? n : 0;
+        return 1;
+    }
+    if (klen == 6 && s_is(key, 6, "ending")) {
+        g_dev_ending = n != 0;
+        return 1;
+    }
+    return 0;
+}
+#endif
+
 void config_load(void)
 {
     keys_init();
@@ -278,6 +301,10 @@ void config_load(void)
     uint8_t klen, vlen;
     while (p < end) {
         p = s_line(p, end, &key, &klen, &val, &vlen);
+#if CC_DEV
+        if (klen && s_dev(key, klen, val, vlen))
+            continue;
+#endif
         if (klen)
             s_setting(key, klen, val, vlen);
     }

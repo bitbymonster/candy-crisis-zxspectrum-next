@@ -30,6 +30,10 @@ extern uint8_t g_force_hz;
 
 /* The default settings, then the file's (none if there is no file) */
 void config_load(void);
+/* (config.c) development builds' test settings (dev.h CC_DEV; 0 in a release's): the level the
+ * one-player games start at (level=1-12; 0 the first), the end of the game's pictures at the
+ * start (ending=1), before the menu */
+extern uint8_t g_dev_level, g_dev_ending;
 /* The settings the menus and the game change (the high scores) into the file, in place of those
  * there (the rest kept as it was): 1 if written */
 uint8_t config_save(void);

@@ -1614,3 +1614,14 @@ and the game's loop.  Main memory: 1,025 bytes for the stack (777 before); bank 
   as before), no music half late; `screen_check.py --level 254` 0 (tick 380), and a game,
   `--two`, `--level 255`, `--tutorial` 0; JNext from level 12 (the computer made to lose by a gray
   at its top): the win, the name entry clean, then the ending.
+
+## 2026-11-15: development builds' test settings
+
+* `src/dev.h.in` through meson's `vcs_tag` (`tools/version.py --dev`): `CC_DEV` 1 on main (0.0.Z)
+  and any branch not a release's, 0 on `release_X_Y` (rainbowislands' RI_DEV).
+* `candy.ini`, only `#if CC_DEV` (`config.c s_dev`): `level=N` (1-12): the one-player games and
+  solitaire start at level N (the menu's; a two-player game chooses its own); `ending=1`: the end
+  of the game's pictures at the start, once, then the menu.  Not in config.c's keys, so
+  config_save keeps their lines.
+* Checked: JNext with `level=7`, `ending=1`: the ending at the start, the menu after it, ENTER: a
+  game at level 7.

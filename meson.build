@@ -33,6 +33,15 @@ version_h = vcs_tag(
   fallback : '0.0.0',
 )
 
+# CC_DEV: 1 in a development build (0.0.Z: main, or any branch not a release's), 0 in a
+# release's - for test settings left out of releases (dev.h; rewritten only when it changes)
+dev_h = vcs_tag(
+  command : [python, meson.current_source_dir() / 'tools/version.py', '--dev'],
+  input : 'src/dev.h.in',
+  output : 'dev.h',
+  fallback : '1',
+)
+
 common = ['main', 'draw', 'draw_column', 'input', 'keys', 'config', 'menu', 'balloon', 'glow', 'ending'] # src/NAME.c, in both builds
 # The game's code (src/game: the original's, notes/progress.md), in both builds; draw_stub.c is
 # the trace checks' display (tools/logic_check.sh), not the game's
@@ -52,7 +61,7 @@ foreach n : game
   host_sources += files('src/game' / n + '.c')
 endforeach
 executable('candycrisis',
-  host_sources, assets[1], version_h,
+  host_sources, assets[1], version_h, dev_h,
   dependencies : [dependency('sdl3', required : true)],
   include_directories : ['src', 'src/game'],
   c_args : ['-Wno-unused-parameter', '-Wno-sign-compare', '-Wno-missing-field-initializers'],
@@ -114,7 +123,7 @@ if zcc.found()
       input : 'src' / n + '.c',
       output : n + '.o',
       depfile : n + '.d',
-      depends : [assets, far, version_h], # (assets.h, version.h, before the first build has dependencies)
+      depends : [assets, far, version_h, dev_h], # (assets.h, version.h, dev.h, before the first build has dependencies)
       depend_files : next_cc_script,
       command : next_cc + ['-I' + meson.current_source_dir() / 'src/game'] +
                 (n in next_bank ? ['--codeseg=' + next_bank[n], '--constseg=' + next_bank[n]] : []) +
