@@ -1699,3 +1699,13 @@ and quantised with sdcc's 16-bit divisions (`* 255 / 7`, `/ 255`) and multiplies
   random numbers are untouched), and `main.c` leaves the tick's loop before `DrawSprites` then.
 * Checked: on the Next (JNext build), the game over screen shows neither the face nor the blobs.
   Not re-run: `logic_check.sh` (no change to `src/game`), `screen_check.py`.
+
+## 2026-11-15: the ending's text
+
+* The credits' small text 1.4 times larger (`build_assets.py TINY_SCALE`; a line wider than the bubble's
+  inside, `TINY_FIT`, is shrunk to fit, the titles too), their spacing 22 at least.
+* The last Music panel (Chromatic Dragon) was clipped by the screen's foot: its bubble's v 340 -> 250
+  (and the Source Port's, to match).
+* The Source Port picture has a second bubble, top left: Spectrum Next Port / Bit By Monster /
+  https://github.com/bitbymonster (`ENDING_CREDITS2`).
+* Checked: host pictures 0, 3, 4, 5 by eye; `screen_check.py --level 254` 0 (tick 713).

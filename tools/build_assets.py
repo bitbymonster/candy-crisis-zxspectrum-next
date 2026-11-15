@@ -1057,8 +1057,12 @@ ENDING_CREDITS = [["Programming", "John Stiles", "", "", "", ""],
 ENDING_MESSAGES = [["Congratulations!", ""], ["You've managed to vaporize all", "of the rampaging candies!"],
                    ["Your quick thinking and sharp", "reflexes have saved the day."], ["", ""], ["", ""], ["", ""],
                    ["Thanks for playing Candy Crisis!", ""]]
-ENDING_AT = [(230, 340), (230, 30), (230, 30), (30, 30), (30, 340), (230, 340), (230, 30)]  # (h, v)
+ENDING_AT = [(230, 340), (230, 30), (230, 30), (30, 30), (30, 250), (230, 250), (230, 30)]  # (h, v)
 ENDING_SPACING = [40, 19, 19, 19, 23, 19, 23]
+# (port: a picture's second bubble; picture 4's higher, as the original's cut off its last lines)
+ENDING_CREDITS2 = {5: (["Spectrum Next Port", "Bit By Monster", "github.com/bitbymonster", "", "", ""], (30, 30))}
+TINY_SCALE = 1.4     # (port: the small text is larger, as the halved one is hard to read)
+TINY_FIT = 236       # (widest a line, in the original's pixels: the bubble's 292 less its margins)
 TITLE_LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!@#$%^&*().,/-=_+<>?|'\":; "
 TINY_LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789,.!`-=[];'/~_+{}:\"\\ "
 
@@ -1115,17 +1119,43 @@ def ending_overlay(res, n, title, tiny):
     bub, txt, msg, sha = (np.zeros((H, 640)) for _ in range(4))
     ink, g = font_of(res, 257, "*")  # (the bubble: the original's bubble font's one letter)
     shape = ink[:, g["*"][0]:g["*"][0] + g["*"][1]]
-    h, v = ENDING_AT[n]
-    n_rows = min(shape.shape[0], H - 16 - v)  # (clipped at the screen's foot, as the original's)
-    bub[16 + v:16 + v + n_rows, h:h + shape.shape[1]] = shape[:n_rows]
-    lines = []
-    for line in range(6):
-        f, t = (title if line == 0 else tiny), ENDING_CREDITS[n][line]
-        lines.append((f, t, (shape.shape[1] - width(f, t)) // 2, 45 if line == 0 else 65 + ENDING_SPACING[n] * line))
-    left = min(x for _, t, x, _ in lines[1:] if t) if any(t for _, t, _, _ in lines[1:]) else 0
-    for line, (f, t, x, y) in enumerate(lines):  # (the names at the leftmost's left, as the original)
-        if t:
-            draw(txt, f, t, h + (x if line == 0 else left), 16 + v + y)
+    def scaled(f, t, k):  # (a line of the small font at k times: its ink, its width)
+        w = width(f, t)
+        canvas = np.zeros((f[0].shape[0], w))
+        draw(canvas, f, t, 0, 0)
+        im = Image.fromarray(canvas.astype(np.float32)).resize((max(1, round(w * k)), round(canvas.shape[0] * k)), Image.LANCZOS)
+        return np.clip(np.asarray(im), 0, 1)
+
+    def put(canvas, a, x, y):
+        hh = min(a.shape[0], canvas.shape[0] - y)
+        if hh > 0:
+            canvas[y:y + hh, x:x + a.shape[1]] = np.maximum(canvas[y:y + hh, x:x + a.shape[1]], a[:hh])
+    panels = [(ENDING_CREDITS[n], ENDING_AT[n])]
+    if n in ENDING_CREDITS2:
+        panels.append(ENDING_CREDITS2[n])
+    for credits, (h, v) in panels:
+        n_rows = min(shape.shape[0], H - 16 - v)  # (clipped at the screen's foot, as the original's)
+        bub[16 + v:16 + v + n_rows, h:h + shape.shape[1]] = shape[:n_rows]
+        lines = []
+        for line in range(6):
+            t = credits[line]
+            if line == 0:
+                k = min(1.0, TINY_FIT / width(title, t)) if t else 1
+                a = scaled(title, t, k) if t else None
+                lines.append((a, t, 0 if a is None else (shape.shape[1] - a.shape[1]) // 2, 45))
+                continue
+            k = min(TINY_SCALE, TINY_FIT / width(tiny, t)) if t else 1
+            a = scaled(tiny, t, k) if t else None
+            sp = max(ENDING_SPACING[n], 22) if n not in ENDING_CREDITS2 else 22
+            lines.append((a, t, 0 if a is None else a.shape[1], 65 + sp * line))
+        left = min((shape.shape[1] - w) // 2 for _, t, w, _ in lines[1:] if t) if any(t for _, t, _, _ in lines[1:]) else 0
+        for line, (a, t, x, y) in enumerate(lines):  # (the names at the leftmost's left, as the original)
+            if not t:
+                continue
+            if line == 0:
+                put(txt, a, h + x, 16 + v + y)
+            else:
+                put(txt, a, h + left, 16 + v + y)
     for line in range(2):
         t = ENDING_MESSAGES[n][line]
         if t:
