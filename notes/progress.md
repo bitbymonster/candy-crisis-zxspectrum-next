@@ -1587,3 +1587,30 @@ and the game's loop.  Main memory: 1,025 bytes for the stack (777 before); bank 
 * Checked: the host: level 2's lizard's glow, level 8's star; JNext, the panic forced (a script
   setting emotions[1]): the face pulsing yellow, the backdrop not; `screen_check.py` 0 for level 2
   (ticks 162, 257) and 8 (tick 99), a game, `--two`, `--level 255`, `--tutorial`.
+
+## 2026-11-15: the end of the game
+
+* `src/ending.c` (bank 3, new: pages 6-7, as the user asked rather than loading code at run
+  time - banks 0, 1, 3, 4, 6 were free), port.h PortTotalVictory (main.c's empty one gone): the
+  original's RegisteredVictory.  Its 7 pictures (PICT_304-310) halved, 320x365, each in its own
+  palette (`build_assets.py ending_picture`), scrolled through 256 lines over 250 steps of 4
+  ticks (NR 0x17, Layer 2's rows a ring: a row copied in as it comes in), faded in and out by the
+  palette; song 14.  All read before the song starts (the pack's reads stop it) into pages 136-
+  (233K compressed), each unpacked into the pages after as it comes.
+* Its overlay (`ending_overlay`): the credits' bubble (the original's bubble font's letter), the
+  credits (its hiscore and tiny fonts) and the message (here outlined: its white is fainter) as
+  tiles over the game's (put back after: video_load_tiles), in the Next's layer mixing (NR 0x15
+  layers 111, with NR 0x68 bits 6-5 the tilemap as the colour mixed: Layer 2 + the tilemap - 5,
+  each 3-bit component): pen 5 leaves the picture, above lightens, below darkens, so the bubble
+  lightens and its text darkens as the original's half-white bubble and black text; each faded
+  by its palette.  The message fades in whole, not a letter at a time.  The host's model:
+  `video_mix`, `video_l2_scroll`, `video_tile_patterns`.
+* `video_next.c s_sprites` keeps NR 0x15's layer order (it wrote 0x2b, undoing the mixing).
+* A key skips a picture (the original's mouse button); BREAK leaves.  Test hook: g_start_level 254.
+* The level-12 overlap (deferred earlier): the round's bonus texts, sprites, were over the high
+  score's name.  `menu.c PortHiscoreName` takes the sprites down while it is up.
+* Main memory 884 bytes for the stack; bank 3 13,476 free.
+* Checked: host and JNext through the pictures, skipping, back to the menu (its tiles and sprites
+  as before), no music half late; `screen_check.py --level 254` 0 (tick 380), and a game,
+  `--two`, `--level 255`, `--tutorial` 0; JNext from level 12 (the computer made to lose by a gray
+  at its top): the win, the name entry clean, then the ending.

@@ -52,6 +52,13 @@ extern uint8_t g_l2;
 #else
 /* (the host's Layer 2, by columns: x * 256 + y) */
 uint8_t *video_l2_pixels(void);
+/* (the host's model of what src/ending.c sets on the Next directly: Layer 2 scrolled up by y
+ * lines (NR 0x17); the tilemap mixed with Layer 2, each 3-bit component Layer 2's + the
+ * tilemap's - 5, clamped, where the tilemap is not transparent (NR 0x15's layers 111), or not;
+ * n tile patterns (32 bytes each) from tile first) */
+void video_l2_scroll(uint8_t y);
+void video_mix(uint8_t on);
+void video_tile_patterns(uint16_t first, const uint8_t *src, uint16_t n);
 #endif
 /* As video_l2_palette, into the palette of the screen loaded and held (VIDEO_HOLD) */
 void video_l2_palette_next(uint8_t first, const uint8_t *src, uint16_t n);

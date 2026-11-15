@@ -32,14 +32,12 @@ extern uint8_t far_page;
 
 /* (the flow outside play, the port's own: src/game/port.h; PortGameOverScreen is menu.c's) */
 
-void PortTotalVictory( void )
-{
-}
+/* (PortTotalVictory: ending.c, in its bank) */
 
 /* (tests: set by a JNext script before the game starts, as tools/game_load.py does: the level
  * to start at, straight into a game without the menu, and the computer on both sides; or a game
  * of two players, or solitaire (the computer playing it with g_autoplay), or the tutorial; level
- * 255, the best combo's replay) */
+ * 255, the best combo's replay; 254, the end of the game's pictures) */
 uint8_t g_start_level, g_autoplay, g_start_2p, g_start_solo, g_start_tutorial;
 
 /* (config.h) the refresh rate asked for: 0 as the machine is, 50, 60.  Here, in main memory, as

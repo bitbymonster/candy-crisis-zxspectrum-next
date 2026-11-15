@@ -20,6 +20,12 @@
  *                  (video_load_next.c)
  *   pages 28-29    the scratch pages: compressed data read from the pack
  *   pages 30-34    the level's opponent's faces, OPP_PIECE (3) to a page (video_opponent)
+ *   pages 6-7      the end of the game's code and data (bank 3: ending.c), switchable at 0xc000
+ *                  as the others.  (Banks 0, 1, 4 and 6 - pages 0-3, 8-9, 12-13 - are free too;
+ *                  7 and 8 left alone, NextZXOS's)
+ *   page 35        the bomb's blast's frames (glow.c)
+ *   pages 136-     the end of the game's pictures, compressed, then the one shown unpacked
+ *                  (ending.c: above the largest song; only during the ending)
  *   pages 36-37    the front end's code and data (bank 18: keys.c, config.c), switchable at
  *                  0xc000 as banks 22 and 23
  *   pages 38-39    the tutorial's code and data (bank 19: game/tutorial.c, balloon.c: its
@@ -62,6 +68,7 @@
 #define SCRATCH_ADDR 0x4000
 #define OPP_PAGE 30
 #define BLAST_PAGE 35 /* (the bomb's blast's frames, 7K: src/glow.c) */
+#define ENDING_PAGE 136 /* (the end of the game's pictures, above the largest song's: src/ending.c) */
 #define STUB_PAGE 174
 #define AI_PAGES 0x7d00  /* (in bank 5, past the tile patterns: control.c, the search's pages) */
 #define IM2_TABLE ((uint16_t *)0xbfe0)

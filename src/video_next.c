@@ -85,7 +85,9 @@ static void s_sprites(void)
     }
     s_shown = s_next;
     s_fresh = 0;
-    ZXN_NEXTREG(0x15, 0x2b); /* (on: video_load_screen turns them off; video_load_next.c) */
+    /* (on: video_load_screen turns them off; video_load_next.c.  The layers' order kept: ending.c
+     * mixes them) */
+    ZXN_NEXTREGA(0x15, (ZXN_READ_REG(0x15) & 0x1c) | 0x23);
 }
 
 /* (the music's interrupt at line 240, below the picture: music_isr.asm) the sprites, if the game

@@ -23,6 +23,7 @@ Assets so far:
 Usage: build_assets.py -o OUTDIR --res CandyCrisisResources [--lzsa PATH]
 """
 import argparse
+import glob
 import os
 import shutil
 import subprocess
@@ -1031,6 +1032,139 @@ def picture_asset(res, name, lzsa):
     return bytes(out)
 
 
+# ---- The end of the game (the original's level.c RegisteredVictory; src/ending.c): 7 pictures
+# (PICT_304-310, 640x730), each scrolled 250 of its rows through the screen, a credits' bubble
+# and two lines of message over it.  Here each picture at half, 320x365 (ENDING_ROWS), by rows,
+# in its own palette, compressed in 8K pieces (the Next unpacks it into pages and copies its
+# rows into Layer 2 as it scrolls); and each one's overlay - the bubble (PICT_257, white at up to
+# half), the credits in it (the original's hiscore and tiny fonts, black), the message (white,
+# with a shadow, here an outline) - as 8x8 tiles over it, shown in the Next's mixing of the tilemap with Layer 2
+# (NR 0x15: Layer 2 + the tilemap - 5, each 3-bit component): a pen of 5 leaves the picture as
+# it is, above it lightens it, below darkens it; so the bubble lightens, the text darkens, and
+# each fades by its palette.  Tiles at their screen places (the original's halved, the picture's
+# 480 rows in the middle of the 256 lines), duplicates shared.
+ENDING_PICTURES = 7
+ENDING_ROWS = 365
+ENDING_TILE0 = 1     # (the overlay's tiles from here: the game's, put back after)
+ENDING_TILES = 391   # (at most: below control.c's pages in bank 5, AI_PAGES)
+ENDING_CREDITS = [["Programming", "John Stiles", "", "", "", ""],
+                  ["Artwork", "Kate Davis", "Leanne Stiles", "Arnauld de la Grandiere", "Bob Frasure", "Ryan Bliss"],
+                  ["Music", "Leanne Stiles", "Lizardking", "Armadon, Explizit", "Leviathan, Nemesis", ""],
+                  ["Music", "Jester, Pygmy", "Siren", "Sirrus", "Skaven, FC", "Spring"],
+                  ["Music", "Timewalker", "Jason, Silents", "Chromatic Dragon", "Ng Pei Sin", ""],
+                  ["Source Port", "Iliyas Jorio", "github.com/jorio/candycrisis", "", "", ""],
+                  ["Special Thanks", "Sam Lantinga", "Carey Lening", "modarchive.com", "digitalblasphemy.com", ""]]
+ENDING_MESSAGES = [["Congratulations!", ""], ["You've managed to vaporize all", "of the rampaging candies!"],
+                   ["Your quick thinking and sharp", "reflexes have saved the day."], ["", ""], ["", ""], ["", ""],
+                   ["Thanks for playing Candy Crisis!", ""]]
+ENDING_AT = [(230, 340), (230, 30), (230, 30), (30, 30), (30, 340), (230, 340), (230, 30)]  # (h, v)
+ENDING_SPACING = [40, 19, 19, 19, 23, 19, 23]
+TITLE_LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!@#$%^&*().,/-=_+<>?|'\":; "
+TINY_LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789,.!`-=[];'/~_+{}:\"\\ "
+
+
+def font_of(res, n, letters):
+    """A font of the original's (font.c LoadFont): its ink (0-1) and each letter's (start, width)"""
+    im = np.asarray(Image.open(os.path.join(res, f"PICT_{n}.png")).convert("L")).astype(float)
+    h, w = im.shape
+    last = im[h - 1]
+    a = 0
+    while last[a] == 255:
+        a += 1
+    skip, g = a, {}
+    for c in letters:
+        while last[a] != 255:
+            a += 1
+        start = a
+        across = a + skip // 2
+        while a < w and last[a] == 255:
+            a += 1
+        g[c] = (across, a - start - skip)
+    return (255 - im[:h - 1]) / 255.0, g
+
+
+def ending_picture(res, n, lzsa):
+    """A picture: its palette, then its rows' bytes in 8K pieces, each a length (2 bytes) and its
+    LZSA2 data"""
+    idx, pal = quantise(np.asarray(load(res, f"PICT_{304 + n}").resize((320, ENDING_ROWS), Image.LANCZOS)))
+    flat = idx.tobytes()
+    out = bytearray(nine_pairs(pal))
+    for at in range(0, len(flat), 8192):
+        piece = lzsa2(flat[at:at + 8192], lzsa)
+        out += len(piece).to_bytes(2, "little") + piece
+    return bytes(out)
+
+
+def ending_overlay(res, n, title, tiny):
+    """A picture's overlay: the tiles' count (2 bytes), the tiles (32 bytes each); then the
+    tilemap's: each block a column, a row (tile rows: TILE_Y0), columns, rows (a byte each), its
+    palette (0 the bubble's, 1 the message's), then each tile (2 bytes, by rows; 0 none); a
+    column of 0xff ends them"""
+    def width(f, t):
+        return sum(f[1][c][1] for c in t)
+
+    def draw(canvas, f, t, x, y):
+        ink, g = f
+        hh = min(ink.shape[0], canvas.shape[0] - y)  # (clipped at the foot, as the original's)
+        for c in t:
+            ax, wd = g[c]
+            if hh > 0:
+                canvas[y:y + hh, x:x + wd] = np.maximum(canvas[y:y + hh, x:x + wd], ink[:hh, ax:ax + wd])
+            x += wd
+    H = 480 + 2 * 16  # (the original's screen, and 16 of its rows above and below: the Next's 256 lines)
+    bub, txt, msg, sha = (np.zeros((H, 640)) for _ in range(4))
+    ink, g = font_of(res, 257, "*")  # (the bubble: the original's bubble font's one letter)
+    shape = ink[:, g["*"][0]:g["*"][0] + g["*"][1]]
+    h, v = ENDING_AT[n]
+    n_rows = min(shape.shape[0], H - 16 - v)  # (clipped at the screen's foot, as the original's)
+    bub[16 + v:16 + v + n_rows, h:h + shape.shape[1]] = shape[:n_rows]
+    lines = []
+    for line in range(6):
+        f, t = (title if line == 0 else tiny), ENDING_CREDITS[n][line]
+        lines.append((f, t, (shape.shape[1] - width(f, t)) // 2, 45 if line == 0 else 65 + ENDING_SPACING[n] * line))
+    left = min(x for _, t, x, _ in lines[1:] if t) if any(t for _, t, _, _ in lines[1:]) else 0
+    for line, (f, t, x, y) in enumerate(lines):  # (the names at the leftmost's left, as the original)
+        if t:
+            draw(txt, f, t, h + (x if line == 0 else left), 16 + v + y)
+    for line in range(2):
+        t = ENDING_MESSAGES[n][line]
+        if t:
+            y = 16 + (100 if v >= 130 else 300) + line * 30
+            x = 320 - width(title, t) // 2
+            for dx, dy in ((-2, 0), (2, 0), (0, -2), (0, 2), (2, 2)):  # (an outline: the original's shadow,
+                draw(sha, title, t, x + dx, y + dy)                    # and more, as its white is fainter here)
+            draw(msg, title, t, x, y)
+
+    def half(a):
+        return np.asarray(Image.fromarray(a.astype(np.float32)).resize((320, 256), Image.BOX))
+    b, t, m, sh = half(bub), half(txt), half(msg), half(sha)
+    bpen = np.where(t > 0.35, 2, np.where(b > 0.3, 1, 0))       # (the bubble's: 1 it, 2 the text)
+    mpen = np.where(m > 0.35, 1, np.where(sh > 0.35, 2, 0))     # (the message's: 1 it, 2 its shadow)
+    tiles, index = [bytes(32)], {bytes(32): 0}
+    blocks = bytearray()
+    for pal, pen in ((0, bpen), (1, mpen)):
+        ys, xs = np.nonzero(pen)
+        if not len(ys):
+            continue
+        r0, r1 = (ys.min() - TILE_Y0) // 8, (ys.max() - TILE_Y0) // 8 + 1
+        c0, c1 = xs.min() // 8, xs.max() // 8 + 1
+        blocks += bytes([c0, r0, c1 - c0, r1 - r0, pal])
+        for r in range(r0, r1):
+            for c in range(c0, c1):
+                y = r * 8 + TILE_Y0
+                tile = np.zeros((8, 8), np.uint8)
+                part = pen[max(y, 0):y + 8, c * 8:c * 8 + 8]
+                tile[max(0, -y):max(0, -y) + part.shape[0]] = part
+                data = tiles_of(np.concatenate([tile, tile]))[:32]
+                if data not in index:
+                    index[data] = len(tiles)
+                    tiles.append(data)
+                blocks += index[data].to_bytes(2, "little")
+    blocks += b"\xff"
+    assert len(tiles) - 1 <= ENDING_TILES, f"ending overlay {n}: {len(tiles) - 1} tiles"
+    return (len(tiles) - 1).to_bytes(2, "little") + b"".join(tiles[1:]) + bytes(blocks)
+
+
 def loading_screen(res):
     scr = Image.new("RGB", (320, 256))
     scr.paste(scaled(load(res, "PICT_300"), 320, 240), (0, 8))
@@ -1127,6 +1261,20 @@ def main():
                 f"{SETTINGS_TEXT} {SETTINGS_BLUE} {SETTINGS_YELLOW} {SETTINGS_GLOW} {LOGO_AT} {LOGO_COLOURS}").encode() + open(os.path.join(a.res, "PICT_302.jpg"), "rb").read() + open(LOGO, "rb").read()
     data, idx, pal = cached(os.path.join(a.out, "screen_cache"), menu_key, lambda: menu_asset(a.res, lzsa))
     add("SCREEN_MENU", data)
+    # (the end of the game's: its pictures, and their overlays)
+    title, tiny = font_of(a.res, 251, TITLE_LETTERS), font_of(a.res, 258, TINY_LETTERS)
+    ending = []  # (each picture's, then its overlay's: their sizes)
+    for n in range(ENDING_PICTURES):
+        pict = cached(os.path.join(a.out, "screen_cache"),
+                      f"{SCREEN_VERSION} ending {n}".encode() + open(glob.glob(os.path.join(a.res, f"PICT_{304 + n}.*"))[0], "rb").read(),
+                      lambda: ending_picture(a.res, n, lzsa))
+        ovl = ending_overlay(a.res, n, title, tiny)
+        add(f"ENDING_{n}", pict + ovl)
+        ending.append((len(pict), len(ovl)))
+    defs += [f"#define ENDING_PICTURES {ENDING_PICTURES}", f"#define ENDING_ROWS {ENDING_ROWS}",
+             f"#define ENDING_TILE0 {ENDING_TILE0}",
+             "#define ENDING_ASSETS { " + ", ".join(f"ASSET_ENDING_{n}" for n in range(ENDING_PICTURES)) + " }",
+             "#define ENDING_SIZES { " + ", ".join(f"{{ {p}U, {o}U }}" for p, o in ending) + " } /* (its picture's, its overlay's) */"]
     add("SCREEN_GAMEOVER", cached(os.path.join(a.out, "screen_cache"),
                                   f"{SCREEN_VERSION} picture".encode() + open(os.path.join(a.res, "PICT_303.jpg"), "rb").read(),
                                   lambda: picture_asset(a.res, "PICT_303", lzsa)))

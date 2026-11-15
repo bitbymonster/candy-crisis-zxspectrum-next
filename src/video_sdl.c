@@ -78,6 +78,23 @@ uint8_t *video_l2_pixels(void)
     return s_l2;
 }
 
+static uint8_t s_l2_scroll, s_mix;
+
+void video_l2_scroll(uint8_t y)
+{
+    s_l2_scroll = y;
+}
+
+void video_mix(uint8_t on)
+{
+    s_mix = on;
+}
+
+void video_tile_patterns(uint16_t first, const uint8_t *src, uint16_t n)
+{
+    memcpy(s_patterns[first], src, (size_t)n * 32);
+}
+
 void video_l2_palette_next(uint8_t first, const uint8_t *src, uint16_t n)
 {
     video_l2_palette(first, src, n);
@@ -260,12 +277,20 @@ static void s_render(void)
             uint8_t b = t[(ty & 7) * 4 + ((x & 7) >> 1)];
             uint8_t pen = (x & 1) ? (b & 15) : (b >> 4);
             uint32_t c;
-            if (pen)
+            uint8_t i = s_l2[x * 256 + (uint8_t)(y + s_l2_scroll)];
+            uint32_t l = s_l2_pal8[i] == 0xe3 ? 0 : s_l2_pal[i];
+            if (pen && s_mix) { /* (each 3-bit component, its top bits: Layer 2's + the tile's - 5) */
+                uint32_t t = s_tile_pal[(e >> 12) << 4 | pen];
+                c = 0;
+                for (int k = 0; k < 24; k += 8) {
+                    int v = (int)((l >> (k + 5)) & 7) + (int)((t >> (k + 5)) & 7) - 5;
+                    v = v < 0 ? 0 : v > 7 ? 7 : v;
+                    c |= (uint32_t)((v << 5) | (v << 2) | (v >> 1)) << k;
+                }
+            } else if (pen)
                 c = s_tile_pal[(e >> 12) << 4 | pen];
-            else {
-                uint8_t i = s_l2[x * 256 + y];
-                c = s_l2_pal8[i] == 0xe3 ? 0 : s_l2_pal[i];
-            }
+            else
+                c = l;
             s_pixels[y * W + x] = c;
         }
     }

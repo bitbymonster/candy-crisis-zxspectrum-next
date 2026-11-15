@@ -624,6 +624,10 @@ unsigned char PortHiscoreName(char *name, long score, unsigned char what)
     char line[12];
     uint8_t len = 0, last = 0xfe, blink = 0, k, c;
     uint8_t col = g_lay.board_x[what & kPortPlayer2 ? 1 : 0] / 8;
+    /* (no sprites while it is up: a round's texts, its bonus at level 12's end, the next
+     * windows' - the game's next frame puts its own back) */
+    video_sprites_begin();
+    video_sprites_end(0);
     s_yellow();
     if (what & kPortHiscore)
         s_text(col + 1, K_ROW + (what & kPortCombo ? 1 : 2), "HIGH SCORE", 10, 10, PAL_CHOSEN);
@@ -846,6 +850,11 @@ uint8_t PortMenu(void)
     if (item == MENU_QUIT)
         return 1;
     showStartMenu = false;
+    if (g_start_level == 254) { /* (the test hook: the end of the game alone) */
+        PortTotalVictory();
+        showStartMenu = true;
+        return 0;
+    }
     StopBalloon(); /* (the tutorial's, if it was left with one: hiscore.c's in the original) */
     if (item == MENU_HISCORES) {
         if (g_start_level != 255) /* (the test hook: the replay alone) */

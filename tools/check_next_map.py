@@ -20,7 +20,7 @@ end = syms["__BSS_END_tail"]
 room = 0xbfe0 - end  # (main memory is 0x8000-0xbfff: src/next_mem.h)
 print(f"{sys.argv[1]}: main memory's code {syms['__code_compiler_size']:#x} bytes, BSS ends "
       f"{end:#06x}, {room} bytes left for the stack")
-for bank, org in ((18, 0xc000), (19, 0xc000), (20, 0x0000), (21, 0x4000), (22, 0xc000), (23, 0xc000)):
+for bank, org in ((3, 0xc000), (18, 0xc000), (19, 0xc000), (20, 0x0000), (21, 0x4000), (22, 0xc000), (23, 0xc000)):
     tail = syms.get(f"__BANK_{bank}_tail", org)
     print(f"  bank {bank} (at {org:#06x}): {tail - org} bytes, {org + 0x4000 - tail} free")
     if tail > org + 0x4000:

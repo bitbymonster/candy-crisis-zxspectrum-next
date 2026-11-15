@@ -33,7 +33,7 @@ version_h = vcs_tag(
   fallback : '0.0.0',
 )
 
-common = ['main', 'draw', 'draw_column', 'input', 'keys', 'config', 'menu', 'balloon', 'glow'] # src/NAME.c, in both builds
+common = ['main', 'draw', 'draw_column', 'input', 'keys', 'config', 'menu', 'balloon', 'glow', 'ending'] # src/NAME.c, in both builds
 # The game's code (src/game: the original's, notes/progress.md), in both builds; draw_stub.c is
 # the trace checks' display (tools/logic_check.sh), not the game's
 game = ['MTypes', 'control', 'game', 'gameticks', 'graphics', 'graymonitor', 'grays', 'hiscore',
@@ -86,10 +86,11 @@ if zcc.found()
     'draw_column' : 'BANK_23',
     'keys' : 'BANK_18', 'config' : 'BANK_18', 'menu' : 'BANK_18', # (the front end's)
     'tutorial' : 'BANK_19', 'balloon' : 'BANK_19', 'glow' : 'BANK_19', # (the tutorial's, with its tables and font; the hints' glow)
+    'ending' : 'BANK_3', # (the end of the game's)
   }
   next_platform = ['video_next', 'video_load_next', 'pack_next', 'input_next', 'music_next', 'music_far',
                    'sound_next'] # (in src/)
-  far_page = { 'BANK_18' : '36', 'BANK_19' : '38', 'BANK_22' : '44', 'BANK_23' : '46' }
+  far_page = { 'BANK_3' : '6', 'BANK_18' : '36', 'BANK_19' : '38', 'BANK_22' : '44', 'BANK_23' : '46' }
   far_files = []
   foreach n, b : next_bank
     if b in far_page
@@ -105,7 +106,7 @@ if zcc.found()
                          'src/game/score.c', 'src/game/level.c', 'src/game/victory.c',
                          'src/game/hiscore.c', 'src/video_load_next.c', 'src/music_far.c',
                          'src/sound_next.c', 'src/draw_column.c', 'src/keys.c', 'src/config.c', 'src/menu.c',
-                         'src/game/tutorial.c', 'src/balloon.c', 'src/glow.c'),
+                         'src/game/tutorial.c', 'src/balloon.c', 'src/glow.c', 'src/ending.c'),
   )
   next_objs = []
   foreach n : common + next_platform
@@ -117,7 +118,7 @@ if zcc.found()
       depend_files : next_cc_script,
       command : next_cc + ['-I' + meson.current_source_dir() / 'src/game'] +
                 (n in next_bank ? ['--codeseg=' + next_bank[n], '--constseg=' + next_bank[n]] : []) +
-                (next_bank.get(n, '') in ['BANK_18', 'BANK_19'] ? ['--bss=' + next_bank[n]] : []) + # (the front end's own, the tutorial's)
+                (next_bank.get(n, '') in ['BANK_3', 'BANK_18', 'BANK_19'] ? ['--bss=' + next_bank[n]] : []) + # (the front end's own, the tutorial's, the ending's)
                 (n in next_bank and next_bank[n] in far_page ? ['-DFAR_BANKED', '-DFAR_' + n] : []) +
                 (get_option('force_hz') != 0 ? ['-DCC_FORCE_HZ=' + get_option('force_hz').to_string()] : []),
     )
@@ -169,6 +170,7 @@ if zcc.found()
     zcc, '+zxn', '-startup=31', '-clib=sdcc_iy',
     '-I' + meson.current_source_dir() / 'src', '-I@OUTDIR@',
     '-pragma-define:CRT_ORG_CODE=0x8000',
+    '-pragma-define:CRT_ORG_BANK_3=0xc000', # the end of the game's (src/next_mem.h)
     '-pragma-define:CRT_ORG_BANK_18=0xc000', # the front end's (src/next_mem.h)
     '-pragma-define:CRT_ORG_BANK_19=0xc000', # the tutorial's
     '-pragma-define:CRT_ORG_BANK_20=0x0000',
