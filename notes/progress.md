@@ -1649,3 +1649,7 @@ and quantised with sdcc's 16-bit divisions (`* 255 / 7`, `/ 255`) and multiplies
   program with `out (c),a` replaced by a store): all 7,328 lut entries (weights 0-192 in
   both stages, four colours) and both of `glow_range`'s paths equal; `screen_check.py` 0 for
   levels 2, 8, 4 and 10 (autoplay).  `src/game` is unchanged.
+
+* `OpponentGlow` skips every other call while tinting (`s_face_skip`; the end of a tint, the
+  restore, always runs): the pulse is slow.  `game_load.py` levels 3, 10, 11: 93.8%, 83.2%, 96.5%
+  (late 48%, 42%, 25%).  `screen_check.py` level 4 autoplay 0.

@@ -81,6 +81,7 @@ static const uint8_t s_face_ranges[][3] = FACE_RANGES;
 static uint8_t s_face_pal[128];       /* (the face's 64 entries, the screen's own) */
 static const uint8_t *s_face_n;        /* (its ranges' sizes) */
 static uint8_t s_face_tinted;          /* (not as the screen's own) */
+static uint8_t s_face_skip;            /* (every other call while tinting is skipped: the pulse is slow) */
 
 void GlowInit(unsigned long screen, unsigned char index)
 {
@@ -88,6 +89,7 @@ void GlowInit(unsigned long screen, unsigned char index)
     pack_read(s_face_pal, sizeof(s_face_pal));
     s_face_n = s_face_ranges[index];
     s_face_tinted = 0;
+    s_face_skip = 0;
     if (s_loaded)
         return;
     pack_seek(ASSET_PALETTES);
@@ -273,6 +275,8 @@ void OpponentGlow(int glows)
         if (glows && glowFrame[k])
             any = 1;
     if (!any && !s_face_tinted)
+        return;
+    if (any && (s_face_skip ^= 1)) /* (a tint half as often: its end always shows) */
         return;
 #ifdef __Z88DK_ZXNEXT__
     ZXN_NEXTREGA(0x43, (g_l2 ? 0x50 : 0x10) | g_l2 << 2); /* (the palette shown, auto-increment) */
