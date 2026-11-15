@@ -14,8 +14,14 @@
 ; 0, then towards the panic's yellow (255, 255, 181) by p->wp / 256 if wp is not 0, and back to 3
 ; bits ((v * 7 + 127) / 255).  A blend is c + ((to - c) * w >> 8), or c - (((c - to) * w + 255)
 ; >> 8): the same as (c * (256 - w) + to * w) >> 8.
+; It also keeps the levels as they are after the glow's blend and before the panic's, 8 bits
+; each, in p->mid[c * 8 + n] (MIDBUF), for glow_panic.
 ; Fastcall: p in HL (the struct in glow.c: lut[32], to[3], wg, wp, two bytes of scratch, src, n,
-; tint, lutp, idxp).  wg and wp are at most 192.
+; tint, lutp, idxp, midp, mid[24]).  wg and wp are at most 192.
+;
+; glow_panic(p): p->lut as glow_lut makes it with p->wp, but from the 8-bit levels at p->midp
+; (a glow's mid, kept) instead of from the screen's: the panic's blend and the back to 3 bits
+; only.  Fastcall: p in HL.
 ;
 ; glow_range(p): the palette's next p->n entries (NR 0x40 and 0x43 set by the caller), two bytes
 ; each.  p->tint 0: from p->src as the screen's (the byte, and bit 0 of the next).  Else from the
@@ -28,7 +34,7 @@
 
         SECTION BANK_19
 
-        PUBLIC  _glow_lut, _glow_range
+        PUBLIC  _glow_lut, _glow_range, _glow_panic
 
         DEFC    TO = 32
         DEFC    WG = 35
@@ -40,6 +46,8 @@
         DEFC    TINT = 42
         DEFC    LUTP = 43
         DEFC    IDXP = 45
+        DEFC    MIDP = 47
+        DEFC    MIDBUF = 49
         DEFC    SLOT = 0x3780           ; (glow.c TAB_SLOT: GLOW_TAB_PAGE at MMU1; 32-aligned)
 
 _glow_lut:
@@ -77,6 +85,21 @@ level:
         ld      h, (ix + S_TO)
         call    mix
 no_wg:
+        push    af                      ; (the level so far, kept for glow_panic)
+        ld      a, c
+        add     a, a
+        add     a, a
+        add     a, a
+        add     a, b
+        ld      e, a
+        ld      d, 0
+        push    ix
+        pop     hl
+        add     hl, de
+        ld      de, MIDBUF
+        add     hl, de
+        pop     af
+        ld      (hl), a
         ld      l, (ix + WP)
         inc     l
         dec     l
@@ -140,6 +163,109 @@ stored:
         ld      a, c
         cp      3
         jp      c, chan
+        pop     ix
+        ret
+
+_glow_panic:
+        push    ix
+        push    hl
+        pop     ix
+        exx
+        ld      l, (ix + MIDP)
+        ld      h, (ix + MIDP + 1)      ; HL': the levels
+        push    ix
+        pop     de                      ; DE': where the table goes
+        exx
+        ld      c, 0                    ; C: the channel
+pchan:
+        ld      a, c
+        cp      2
+        ld      a, 255
+        jr      nz, pyel
+        ld      a, 181
+        exx
+        ld      a, e                    ; (blue: first its 3-bit levels at 24 + n)
+        add     a, 8
+        ld      e, a
+        jr      nc, pnc
+        inc     d
+pnc:
+        exx
+        ld      a, 181
+pyel:
+        ld      (ix + S_Y), a
+        ld      b, 8
+plevel:
+        exx
+        ld      a, (hl)
+        inc     hl
+        exx
+        ld      l, (ix + WP)
+        ld      h, (ix + S_Y)
+        call    mix
+        ld      d, a                    ; (down to 3 bits, as in glow_lut)
+        ld      e, 7
+        mul     d, e
+        ld      hl, 127
+        add     hl, de
+        ld      e, h
+        ld      d, 0
+        add     hl, de
+        inc     hl
+        ld      a, h
+        ld      e, a
+        ld      a, c
+        or      a
+        ld      a, e
+        jr      z, pred
+        dec     c
+        jr      z, pgreen
+        inc     c
+        jr      pstore                  ; (blue: the 3-bit level, split below)
+pred:
+        rrca
+        rrca
+        rrca
+        and     0xe0
+        jr      pstore
+pgreen:
+        inc     c
+        add     a, a
+        add     a, a
+pstore:
+        exx
+        ld      (de), a
+        inc     de
+        exx
+        djnz    plevel
+        inc     c
+        ld      a, c
+        cp      3
+        jp      c, pchan
+        push    ix                      ; (blue's 3-bit levels at 24 + n: high bits to 16 + n, low bit stays)
+        pop     hl
+        ld      de, 24
+        add     hl, de
+        push    ix
+        pop     de
+        ld      a, 16
+        add     a, e
+        ld      e, a
+        jr      nc, pnc2
+        inc     d
+pnc2:
+        ld      b, 8
+pfix:
+        ld      a, (hl)
+        ld      c, a
+        and     1
+        ld      (hl), a
+        ld      a, c
+        srl     a
+        ld      (de), a
+        inc     hl
+        inc     de
+        djnz    pfix
         pop     ix
         ret
 

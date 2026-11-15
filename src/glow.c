@@ -272,10 +272,11 @@ static uint8_t s_down3(uint8_t v)
 /* the 3-bit components' results (3 channels, 8 levels each) for a glow's weight wg towards its
  * colour g (none if wg is 0) and the panic's wp: the face has only 8 levels a channel, so each
  * is worked out once, not at each of a range's entries */
-static struct { uint8_t lut[32], to[3], wg, wp, scratch[2]; const uint8_t *src; uint8_t n, tint; const uint8_t *lutp, *idxp; } s_lut; /* (glow_asm.asm's) */
+static struct { uint8_t lut[32], to[3], wg, wp, scratch[2]; const uint8_t *src; uint8_t n, tint; const uint8_t *lutp, *idxp, *midp; uint8_t mid[24]; } s_lut; /* (glow_asm.asm's) */
 #ifdef __Z88DK_ZXNEXT__
 void glow_lut(void *p) __z88dk_fastcall; /* (glow_asm.asm) */
 void glow_range(void *p) __z88dk_fastcall;
+void glow_panic(void *p) __z88dk_fastcall;
 #else
 static void glow_lut(void *p) /* (the specification of glow_asm.asm) */
 {
@@ -286,9 +287,27 @@ static void glow_lut(void *p) /* (the specification of glow_asm.asm) */
             v = s_up3[n];
             if (s_lut.wg)
                 v = s_mix8(v, s_lut.to[c], s_lut.wg);
+            s_lut.mid[c * 8 + n] = v;
             if (s_lut.wp) /* (the panic's yellow: _5TO8(31), _5TO8(31), _5TO8(22)) */
                 v = s_mix8(v, c == 2 ? 181 : 255, s_lut.wp);
             v = s_down3(v);
+            if (c == 0)
+                s_lut.lut[n] = (uint8_t)(v << 5);
+            else if (c == 1)
+                s_lut.lut[8 + n] = (uint8_t)(v << 2);
+            else {
+                s_lut.lut[16 + n] = v >> 1;
+                s_lut.lut[24 + n] = v & 1;
+            }
+        }
+}
+static void glow_panic(void *p) /* (the specification of glow_asm.asm's) */
+{
+    uint8_t c, n, v;
+    (void)p;
+    for (c = 0; c < 3; c++)
+        for (n = 0; n < 8; n++) {
+            v = s_down3(s_mix8(s_lut.midp[c * 8 + n], c == 2 ? 181 : 255, s_lut.wp));
             if (c == 0)
                 s_lut.lut[n] = (uint8_t)(v << 5);
             else if (c == 1)
@@ -312,17 +331,19 @@ static void s_build(const Glow *g, uint16_t wg, uint16_t wp)
     glow_lut(&s_lut);
 }
 
-/* The tables, 3 sets (the panic's, each glow's) of kGlowArraySize frames: each a glow_lut's 24
- * bytes and a byte, 1 once made (made when a frame first comes, not all at once: a glow's
- * colour, its arrays and the panic's are constants of a level; GlowInit clears them).  The
- * panic's with a glow's weight at once is not kept: that one is made each time.  In
- * GLOW_TAB_PAGE on the Next (at MMU1 while OpponentGlow runs), an array on the host. */
+/* The tables, 3 sets (the panic's, each glow's) of kGlowArraySize frames: each 32 bytes (glow_lut's
+ * table), a byte, 1 once made, and from byte 40 the levels before the panic's blend (glow_lut's
+ * mid, 24 bytes: for a glow with the panic at once, which glow_panic finishes).  Made when a
+ * frame first comes, not all at once: a glow's colour, its arrays and the panic's are constants
+ * of a level; GlowInit clears them.  In GLOW_TAB_PAGE on the Next (at MMU1 while OpponentGlow
+ * runs), an array on the host. */
 static const uint8_t *s_tabled(uint8_t set, uint8_t frame, const Glow *g, uint16_t wg, uint16_t wp)
 {
     uint8_t *t = S_TAB + (set * kGlowArraySize + frame) * TAB_STRIDE;
     if (!t[32]) {
         s_build(g, wg, wp);
         memcpy(t, s_lut.lut, 32);
+        memcpy(t + 40, s_lut.mid, 24); /* (for the panic with it: glow_panic) */
         t[32] = 1;
     }
     return t;
@@ -358,8 +379,10 @@ void OpponentGlow(int glows)
             if (glows && glowFrame[k - 1] && (g->colorR || g->colorG || g->colorB))
                 wg = (uint16_t)(g->isHeavy ? heavyGlowArray : lightGlowArray)[glowFrame[k - 1]];
         }
-        if (wg && wp) { /* (both: made each time) */
-            s_build(g, wg, wp);
+        if (wg && wp) { /* (both: this glow's levels before the panic, kept, with the panic's) */
+            s_lut.midp = s_tabled(k, glowFrame[k - 1], g, wg, 0) + 40;
+            s_lut.wp = (uint8_t)wp;
+            glow_panic(&s_lut);
             lut = s_lut.lut;
         } else if (wg)
             lut = s_tabled(k, glowFrame[k - 1], g, wg, 0);

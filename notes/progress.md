@@ -1680,3 +1680,14 @@ and quantised with sdcc's 16-bit divisions (`* 255 / 7`, `/ 255`) and multiplies
 * Checked: the simulator test of the new asm (all 7,328 table bytes and both `glow_range` paths
   equal to the C); the host's 24 pictures the same as the commit before; `screen_check.py`
   levels 2 and 10 0.
+
+* The glow with the panic at once (the case a full computer board makes most: the panic is its
+  board nearly full): each glow's table now keeps its levels as they are after the glow's blend
+  and before the panic's (`mid`, 24 bytes after the 32 of the table, byte 40 on), and
+  `glow_asm.asm glow_panic` makes the table with the panic from them: the panic's blend and the
+  back to 3 bits only.  17.2K to 10.6K a table (the glow's own is made once a frame, 19K, kept).
+  A call with both is about 21K (`tick_profile.py --fns`, level 10), the speeds as before
+  (`game_load.py` 93.8%, 84.7%, 97.2%): the glow is no longer where level 10's time goes.
+* Checked: the simulator, `glow_panic` against `glow_lut` with both weights (42,240 table bytes: 330
+  weight pairs, 4 colour sets), and the rest as before; the host's 24 pictures the same as the
+  commit before; `screen_check.py` levels 2 and 10 0.
