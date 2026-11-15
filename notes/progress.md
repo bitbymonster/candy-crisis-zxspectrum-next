@@ -1653,3 +1653,16 @@ and quantised with sdcc's 16-bit divisions (`* 255 / 7`, `/ 255`) and multiplies
 * `OpponentGlow` skips every other call while tinting (`s_face_skip`; the end of a tint, the
   restore, always runs): the pulse is slow.  `game_load.py` levels 3, 10, 11: 93.8%, 83.2%, 96.5%
   (late 48%, 42%, 25%).  `screen_check.py` level 4 autoplay 0.
+
+* The tables (`glow.c s_tabled`, `GLOW_TAB_PAGE` 12, bank 6's first half, free: 2.8K made at run
+  time, mapped at MMU1 only while `OpponentGlow` runs): the lut for the panic alone and for each
+  glow alone, by frame (30 each), made the first time a frame comes (a glow's colour, its arrays
+  and the panic's are constants of a level; `GlowInit` clears them), so nothing is made at a
+  level's load.  Only a glow and the panic at once (about 21K as tables) is still made each time
+  (`glow_lut`, 16K a range).  `glow_range` reads its table through `lutp`.  A call: median 13.5K
+  (90%: the two together, 82K); `game_load.py` levels 3, 10, 11: 93.8%, 84.1%, 96.9% (the bench's
+  level 10 has the panic on all the time, so the slowest case).  Next: the palette writes
+  (`glow_range`, 11K a range of 44) are what is left.
+* Checked: the host's pictures the same as before the tables, 24 (levels 2, 4, 10, 11, autoplay,
+  frames 300-1300, a fixed seed; yellow panic frames among them); the asm's lut and range paths
+  again in the simulator, with `lutp`; `screen_check.py` levels 2, 10 0.

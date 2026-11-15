@@ -24,6 +24,7 @@
  *                  as the others.  (Banks 0, 1, 4 and 6 - pages 0-3, 8-9, 12-13 - are free too;
  *                  7 and 8 left alone, NextZXOS's)
  *   page 35        the bomb's blast's frames (glow.c)
+ *   page 12         the opponent's glows' tables, 2.8K made at run time (glow.c; bank 6's first half)
  *   pages 136-     the end of the game's pictures, compressed, then the one shown unpacked
  *                  (ending.c: above the largest song; only during the ending)
  *   pages 36-37    the front end's code and data (bank 18: keys.c, config.c), switchable at
@@ -68,6 +69,7 @@
 #define SCRATCH_ADDR 0x4000
 #define OPP_PAGE 30
 #define BLAST_PAGE 35 /* (the bomb's blast's frames, 7K: src/glow.c) */
+#define GLOW_TAB_PAGE 12 /* (the opponent's glows' colour tables, made as they are needed: src/glow.c; bank 6's) */
 #define ENDING_PAGE 136 /* (the end of the game's pictures, above the largest song's: src/ending.c) */
 #define STUB_PAGE 174
 #define AI_PAGES 0x7d00  /* (in bank 5, past the tile patterns: control.c, the search's pages) */

@@ -7,7 +7,8 @@
 ; wp is not 0, and back to 3 bits ((v * 7 + 127) / 255).  A blend is c + ((to - c) * w >> 8), or
 ; c - (((c - to) * w + 255) >> 8): the same as (c * (256 - w) + to * w) >> 8.
 ; Fastcall: p in HL (the struct in glow.c: lut[24], to[3], wg, wp, then two bytes of scratch, src, n,
-; tint and two more bytes of scratch).
+; tint, two more bytes of scratch, and lutp: the table glow_range reads, which is p->lut or one
+; kept elsewhere).
 ; wg and wp are at most 192.  In bank 19, with glow.c.
 
         SECTION BANK_19
@@ -24,6 +25,7 @@
         DEFC    TINT = 34
         DEFC    S_B = 35
         DEFC    S_G = 36
+        DEFC    LUTP = 37
 
 _glow_lut:
         push    ix
@@ -131,7 +133,7 @@ down:
 
 ; glow_range(p): the palette's next p->n entries (NR 0x40 and 0x43 set by the caller) from p->src,
 ; two bytes each as the screen's: written as they are if p->tint is 0, else as the lut's levels
-; (red, green and blue made from hi >> 5, (hi >> 2) & 7 and ((hi & 3) << 1 | lo & 1)).
+; (red, green and blue, from p->lutp, made from hi >> 5, (hi >> 2) & 7 and ((hi & 3) << 1 | lo & 1)).
 ; Fastcall: p in HL.
 _glow_range:
         push    ix
@@ -172,8 +174,8 @@ tinted:
         add     a, a
         or      h
         add     a, 16
-        push    ix
-        pop     hl
+        ld      l, (ix + LUTP)
+        ld      h, (ix + LUTP + 1)
         add     hl, a
         ld      a, (hl)
         ld      (ix + S_B), a
@@ -184,8 +186,8 @@ tinted:
         rrca
         and     7
         add     a, 8
-        push    ix
-        pop     hl
+        ld      l, (ix + LUTP)
+        ld      h, (ix + LUTP + 1)
         add     hl, a
         ld      a, (hl)
         ld      (ix + S_G), a
@@ -195,8 +197,8 @@ tinted:
         rlca
         rlca
         and     7
-        push    ix
-        pop     hl
+        ld      l, (ix + LUTP)
+        ld      h, (ix + LUTP + 1)
         add     hl, a
         ld      a, (hl)
         rrca
