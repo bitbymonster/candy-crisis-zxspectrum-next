@@ -1,31 +1,46 @@
-;; glow.c's glow_lut in Z80 code (the Z80N's mul).  The C beside it in glow.c (s_build) is its
-;; specification, which the host build runs.
+;; glow.c's glow_lut and glow_range in Z80 code (the Z80N's mul).  The C beside them in glow.c
+;; (glow_lut, and OpponentGlow's loop for the host) is their specification, which the host build
+;; runs.
 ;
-; glow_lut(p): fills p->lut[channel * 8 + n], for the three channels (red, green, blue) and the
-; face's 8 levels n of each: the level as 8 bits (n * 255 / 7), blended towards p->to[channel] by
-; p->wg / 256 if wg is not 0, then towards the panic's yellow (255, 255, 181) by p->wp / 256 if
-; wp is not 0, and back to 3 bits ((v * 7 + 127) / 255).  A blend is c + ((to - c) * w >> 8), or
-; c - (((c - to) * w + 255) >> 8): the same as (c * (256 - w) + to * w) >> 8.
-; Fastcall: p in HL (the struct in glow.c: lut[24], to[3], wg, wp, then two bytes of scratch, src, n,
-; tint, two more bytes of scratch, and lutp: the table glow_range reads, which is p->lut or one
-; kept elsewhere).
-; wg and wp are at most 192.  In bank 19, with glow.c.
+; A table (32 bytes) gives the palette bytes' parts for the face's 8 levels of each channel:
+;   [0..7]    red, as the bits it makes of the first byte: level << 5
+;   [8..15]   green: level << 2
+;   [16..23]  blue's high two bits: level >> 1
+;   [24..31]  blue's low bit: level & 1 (the second byte)
+; so an entry's two bytes are table[r] | table[8 + g] | table[16 + b], and table[24 + b].
+;
+; glow_lut(p): fills p->lut for the three channels (red, green, blue) and the 8 levels n of each:
+; the level as 8 bits (n * 255 / 7), blended towards p->to[channel] by p->wg / 256 if wg is not
+; 0, then towards the panic's yellow (255, 255, 181) by p->wp / 256 if wp is not 0, and back to 3
+; bits ((v * 7 + 127) / 255).  A blend is c + ((to - c) * w >> 8), or c - (((c - to) * w + 255)
+; >> 8): the same as (c * (256 - w) + to * w) >> 8.
+; Fastcall: p in HL (the struct in glow.c: lut[32], to[3], wg, wp, two bytes of scratch, src, n,
+; tint, lutp, idxp).  wg and wp are at most 192.
+;
+; glow_range(p): the palette's next p->n entries (NR 0x40 and 0x43 set by the caller), two bytes
+; each.  p->tint 0: from p->src as the screen's (the byte, and bit 0 of the next).  Else from the
+; table at p->lutp, by p->idxp: three bytes an entry, each the low byte of the table's slot
+; (SLOT) plus the index (0..23: red's, 8 + green's, 16 + blue's); the table is copied to the slot
+; first, for the loop to need no base but a high byte.
+; Fastcall: p in HL.  Uses the shadow registers (the music's interrupt keeps them).
+;
+; In bank 19, with glow.c.
 
         SECTION BANK_19
 
         PUBLIC  _glow_lut, _glow_range
 
-        DEFC    TO = 24
-        DEFC    WG = 27
-        DEFC    WP = 28
-        DEFC    S_TO = 29
-        DEFC    S_Y = 30
-        DEFC    SRC = 31
-        DEFC    N = 33
-        DEFC    TINT = 34
-        DEFC    S_B = 35
-        DEFC    S_G = 36
-        DEFC    LUTP = 37
+        DEFC    TO = 32
+        DEFC    WG = 35
+        DEFC    WP = 36
+        DEFC    S_TO = 37
+        DEFC    S_Y = 38
+        DEFC    SRC = 39
+        DEFC    N = 41
+        DEFC    TINT = 42
+        DEFC    LUTP = 43
+        DEFC    IDXP = 45
+        DEFC    SLOT = 0x3780           ; (glow.c TAB_SLOT: GLOW_TAB_PAGE at MMU1; 32-aligned)
 
 _glow_lut:
         push    ix
@@ -79,19 +94,44 @@ no_wp:
         add     hl, de
         inc     hl
         ld      a, h                    ; A: the 3-bit result
-        push    af
+        ld      e, a                    ; (E: kept)
         ld      a, c
         add     a, a
         add     a, a
         add     a, a
         add     a, b
-        ld      e, a
         ld      d, 0
         push    ix
         pop     hl
-        add     hl, de
-        pop     af
+        add     hl, a                   ; HL: the table's byte c * 8 + n
+        ld      a, c
+        or      a
+        ld      a, e
+        jr      z, red
+        dec     c
+        jr      z, green
+        inc     c                       ; (blue: the high bits at 16 + n, the low bit at 24 + n)
+        srl     a
         ld      (hl), a
+        ld      a, e
+        and     1
+        ld      de, 8
+        add     hl, de
+        ld      (hl), a
+        jr      stored
+red:
+        rrca
+        rrca
+        rrca
+        and     0xe0                    ; (level << 5)
+        ld      (hl), a
+        jr      stored
+green:
+        inc     c
+        add     a, a
+        add     a, a                    ; (level << 2)
+        ld      (hl), a
+stored:
         inc     b
         ld      a, b
         cp      8
@@ -99,7 +139,7 @@ no_wp:
         inc     c
         ld      a, c
         cp      3
-        jr      c, chan
+        jp      c, chan
         pop     ix
         ret
 
@@ -131,23 +171,19 @@ down:
         sub     d
         ret
 
-; glow_range(p): the palette's next p->n entries (NR 0x40 and 0x43 set by the caller) from p->src,
-; two bytes each as the screen's: written as they are if p->tint is 0, else as the lut's levels
-; (red, green and blue, from p->lutp, made from hi >> 5, (hi >> 2) & 7 and ((hi & 3) << 1 | lo & 1)).
-; Fastcall: p in HL.
 _glow_range:
         push    ix
         push    hl
         pop     ix
+        ld      a, (ix + TINT)
+        or      a
+        jr      nz, tinted
         ld      e, (ix + SRC)
         ld      d, (ix + SRC + 1)       ; DE: the source
         ld      bc, 0x243b
         ld      a, 0x44
         out     (c), a                  ; (the palette's register selected for the run)
         ld      bc, 0x253b
-        ld      a, (ix + TINT)
-        or      a
-        jr      nz, tinted
 raw:
         ld      a, (de)
         inc     de
@@ -161,65 +197,53 @@ raw:
         pop     ix
         ret
 tinted:
+        ld      l, (ix + LUTP)
+        ld      h, (ix + LUTP + 1)
+        ld      de, SLOT
+        ld      bc, 32
+        ldir                            ; (the table to its slot)
+        ld      e, (ix + IDXP)
+        ld      d, (ix + IDXP + 1)      ; DE: the indices
+        ld      bc, 0x243b
+        ld      a, 0x44
+        out     (c), a                  ; (the palette's register selected for the run)
+        ld      a, (ix + N)
+        exx
+        ld      bc, 0x253b              ; (shadow: the port, D' the partial byte, E' the count)
+        ld      e, a
+        exx
+        ld      h, SLOT >> 8
+entry:
         ld      a, (de)
         inc     de
-        ld      l, a                    ; L: hi
+        ld      l, a
+        ld      a, (hl)                 ; red
+        exx
+        ld      d, a
+        exx
         ld      a, (de)
         inc     de
-        and     1
-        ld      h, a                    ; H: lo & 1
-        push    hl
-        ld      a, l                    ; blue: lut[2][(hi & 3) << 1 | lo & 1]
-        and     3
-        add     a, a
-        or      h
-        add     a, 16
-        ld      l, (ix + LUTP)
-        ld      h, (ix + LUTP + 1)
-        add     hl, a
-        ld      a, (hl)
-        ld      (ix + S_B), a
-        pop     hl
-        push    hl
-        ld      a, l                    ; green: lut[1][(hi >> 2) & 7]
-        rrca
-        rrca
-        and     7
-        add     a, 8
-        ld      l, (ix + LUTP)
-        ld      h, (ix + LUTP + 1)
-        add     hl, a
-        ld      a, (hl)
-        ld      (ix + S_G), a
-        pop     hl
-        ld      a, l                    ; red: lut[0][hi >> 5]
-        rlca
-        rlca
-        rlca
-        and     7
-        ld      l, (ix + LUTP)
-        ld      h, (ix + LUTP + 1)
-        add     hl, a
-        ld      a, (hl)
-        rrca
-        rrca
-        rrca
-        and     0xe0                    ; (r << 5)
         ld      l, a
-        ld      a, (ix + S_G)
-        add     a, a
-        add     a, a
-        or      l
+        ld      a, (hl)                 ; green
+        exx
+        or      d
+        ld      d, a
+        exx
+        ld      a, (de)
+        inc     de
         ld      l, a
-        ld      a, (ix + S_B)
-        srl     a
-        or      l
-        out     (c), a                  ; (r << 5 | g << 2 | b >> 1)
-        ld      a, (ix + S_B)
-        and     1
-        out     (c), a
-        dec     (ix + N)
-        jr      nz, tinted
+        ld      a, (hl)                 ; blue's high bits
+        exx
+        or      d
+        out     (c), a                  ; (the first byte)
+        exx
+        set     3, l                    ; (24 + the level: blue's low bit)
+        ld      a, (hl)
+        exx
+        out     (c), a                  ; (the second)
+        dec     e
+        exx
+        jr      nz, entry
         pop     ix
         ret
 

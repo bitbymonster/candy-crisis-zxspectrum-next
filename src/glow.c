@@ -83,14 +83,33 @@ static const uint8_t *s_face_n;        /* (its ranges' sizes) */
 static uint8_t s_face_tinted;          /* (not as the screen's own) */
 static uint8_t s_face_skip;            /* (every other call while tinting is skipped: the pulse is slow) */
 
-#define TAB_STRIDE 32
+#define TAB_STRIDE 64 /* (32 bytes' table: glow_asm.asm's; the byte after: made) */
 #define TAB_BYTES (3 * kGlowArraySize * TAB_STRIDE)
+#define IDX_OFFSET TAB_BYTES      /* (then each of the face's 64 entries' 3 indices: glow_range's) */
+#define IDX_BYTES (64 * 3)
+#define SLOT_OFFSET 6016          /* (glow_asm.asm's SLOT: 0x2000 + this, 32-aligned) */
 #ifdef __Z88DK_ZXNEXT__
 #define S_TAB ((uint8_t *)0x2000)
+#define S_IDX (S_TAB + IDX_OFFSET)
 #else
-static uint8_t s_tab_host[TAB_BYTES];
+static uint8_t s_tab_host[TAB_BYTES + IDX_BYTES];
 #define S_TAB s_tab_host
+#define S_IDX (s_tab_host + IDX_OFFSET)
 #endif
+
+/* each of the face's 64 entries' three table indices (glow_asm.asm: the low byte of the slot's
+ * address and these: 0x80 | the red level, 8 + the green's, 16 + the blue's), from its screen's
+ * own bytes; the first 128 of s_face_pal */
+static void s_indices(void)
+{
+    uint8_t e, *d = S_IDX;
+    for (e = 0; e < 64; e++) {
+        uint8_t hi = s_face_pal[e * 2], lo = s_face_pal[e * 2 + 1] & 1;
+        *d++ = 0x80 | (hi >> 5);
+        *d++ = 0x80 | (8 + ((hi >> 2) & 7));
+        *d++ = 0x80 | (16 + ((hi & 3) << 1 | lo));
+    }
+}
 
 void GlowInit(unsigned long screen, unsigned char index)
 {
@@ -104,10 +123,12 @@ void GlowInit(unsigned long screen, unsigned char index)
         uint8_t mmu1 = ZXN_READ_REG(0x51);
         ZXN_NEXTREG(0x51, GLOW_TAB_PAGE);
         memset(S_TAB, 0, TAB_BYTES);
+        s_indices();
         ZXN_NEXTREGA(0x51, mmu1);
     }
 #else
     memset(S_TAB, 0, TAB_BYTES);
+    s_indices();
 #endif
     if (s_loaded)
         return;
@@ -251,7 +272,7 @@ static uint8_t s_down3(uint8_t v)
 /* the 3-bit components' results (3 channels, 8 levels each) for a glow's weight wg towards its
  * colour g (none if wg is 0) and the panic's wp: the face has only 8 levels a channel, so each
  * is worked out once, not at each of a range's entries */
-static struct { uint8_t lut[3][8], to[3], wg, wp, scratch[2]; const uint8_t *src; uint8_t n, tint, scratch2[2]; const uint8_t *lutp; } s_lut; /* (glow_asm.asm's) */
+static struct { uint8_t lut[32], to[3], wg, wp, scratch[2]; const uint8_t *src; uint8_t n, tint; const uint8_t *lutp, *idxp; } s_lut; /* (glow_asm.asm's) */
 #ifdef __Z88DK_ZXNEXT__
 void glow_lut(void *p) __z88dk_fastcall; /* (glow_asm.asm) */
 void glow_range(void *p) __z88dk_fastcall;
@@ -267,7 +288,15 @@ static void glow_lut(void *p) /* (the specification of glow_asm.asm) */
                 v = s_mix8(v, s_lut.to[c], s_lut.wg);
             if (s_lut.wp) /* (the panic's yellow: _5TO8(31), _5TO8(31), _5TO8(22)) */
                 v = s_mix8(v, c == 2 ? 181 : 255, s_lut.wp);
-            s_lut.lut[c][n] = s_down3(v);
+            v = s_down3(v);
+            if (c == 0)
+                s_lut.lut[n] = (uint8_t)(v << 5);
+            else if (c == 1)
+                s_lut.lut[8 + n] = (uint8_t)(v << 2);
+            else {
+                s_lut.lut[16 + n] = v >> 1;
+                s_lut.lut[24 + n] = v & 1;
+            }
         }
 }
 #endif
@@ -291,10 +320,10 @@ static void s_build(const Glow *g, uint16_t wg, uint16_t wp)
 static const uint8_t *s_tabled(uint8_t set, uint8_t frame, const Glow *g, uint16_t wg, uint16_t wp)
 {
     uint8_t *t = S_TAB + (set * kGlowArraySize + frame) * TAB_STRIDE;
-    if (!t[24]) {
+    if (!t[32]) {
         s_build(g, wg, wp);
-        memcpy(t, s_lut.lut, 24);
-        t[24] = 1;
+        memcpy(t, s_lut.lut, 32);
+        t[32] = 1;
     }
     return t;
 }
@@ -331,7 +360,7 @@ void OpponentGlow(int glows)
         }
         if (wg && wp) { /* (both: made each time) */
             s_build(g, wg, wp);
-            lut = s_lut.lut[0];
+            lut = s_lut.lut;
         } else if (wg)
             lut = s_tabled(k, glowFrame[k - 1], g, wg, 0);
         else if (wp)
@@ -341,6 +370,7 @@ void OpponentGlow(int glows)
         s_lut.n = s_face_n[k];
         s_lut.tint = wg || wp;
         s_lut.lutp = lut;
+        s_lut.idxp = S_IDX + (at >> 1) * 3;
         if (s_lut.n)
             glow_range(&s_lut);
         at += s_face_n[k] * 2;
@@ -348,10 +378,9 @@ void OpponentGlow(int glows)
         for (i = s_face_n[k]; i; i--, at += 2) {
             uint8_t hi = s_face_pal[at], lo = s_face_pal[at + 1];
             if (wg || wp) {
-                uint8_t r = lut[hi >> 5], gr = lut[8 + ((hi >> 2) & 7)];
-                uint8_t b = lut[16 + ((hi & 3) << 1 | (lo & 1))];
-                hi = (uint8_t)(r << 5 | gr << 2 | b >> 1);
-                lo = b & 1;
+                uint8_t b = (uint8_t)((hi & 3) << 1 | (lo & 1));
+                hi = lut[hi >> 5] | lut[8 + ((hi >> 2) & 7)] | lut[16 + b];
+                lo = lut[24 + b];
             } else
                 lo &= 1; /* (untinted: the screen's own) */
             out[at] = hi;

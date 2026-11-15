@@ -1666,3 +1666,17 @@ and quantised with sdcc's 16-bit divisions (`* 255 / 7`, `/ 255`) and multiplies
 * Checked: the host's pictures the same as before the tables, 24 (levels 2, 4, 10, 11, autoplay,
   frames 300-1300, a fixed seed; yellow panic frames among them); the asm's lut and range paths
   again in the simulator, with `lutp`; `screen_check.py` levels 2, 10 0.
+
+* The palette writes' indices (`glow.c s_indices`, `glow_asm.asm glow_range`): each of the face's
+  64 entries' three table indices made at `GlowInit` (page 12 after the tables: 192 bytes), and the
+  table's bytes pre-shifted (red << 5, green << 2, blue >> 1, and blue's low bit: 32 bytes, so a
+  table is 64 with its flag: 5.8K for the 90 frames).  `glow_range` copies the table to a fixed
+  slot (`SLOT`, 0x3780, 32-aligned) and each entry is three lookups with only the low byte
+  from the index, the partial byte in the shadow registers (the music's interrupt keeps them): no
+  bit work in the loop.  `glow_range` 11.6K to 6.4K a range (median, 44 entries); `game_load.py`
+  levels 3, 10, 11: 93.8%, 84.7%, 97.2% (before the glow feature: 94.4%, 86.3%, 97.8%).  What is
+  left is `glow_lut` for a glow with the panic at once (17K a table, 0.75 a call on the bench's
+  level 10).
+* Checked: the simulator test of the new asm (all 7,328 table bytes and both `glow_range` paths
+  equal to the C); the host's 24 pictures the same as the commit before; `screen_check.py`
+  levels 2 and 10 0.

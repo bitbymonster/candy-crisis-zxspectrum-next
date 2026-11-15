@@ -24,7 +24,8 @@
  *                  as the others.  (Banks 0, 1, 4 and 6 - pages 0-3, 8-9, 12-13 - are free too;
  *                  7 and 8 left alone, NextZXOS's)
  *   page 35        the bomb's blast's frames (glow.c)
- *   page 12         the opponent's glows' tables, 2.8K made at run time (glow.c; bank 6's first half)
+ *   page 12         the opponent's glows' tables and indices, 6K made at run time (glow.c; bank 6's
+ *                  first half)
  *   pages 136-     the end of the game's pictures, compressed, then the one shown unpacked
  *                  (ending.c: above the largest song; only during the ending)
  *   pages 36-37    the front end's code and data (bank 18: keys.c, config.c), switchable at
