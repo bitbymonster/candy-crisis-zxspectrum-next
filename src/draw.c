@@ -518,6 +518,10 @@ void LoadOpponent( int which ) { (void)which; }
 
 void DrawOpponent( int frame, int glows )
 {
+	/* (port: not once the game is over: HandlePlayers has shown the game over picture, and this
+	 * tick's UpdateOpponent would draw the face and its glow's palette over it) */
+	if( showStartMenu )
+		return;
 	OpponentGlow( glows ); /* (its glows and panic: its colours, glow.c) */
 	if( (unsigned)frame < OPP_FRAMES && frame != s_opp_frame )
 	{

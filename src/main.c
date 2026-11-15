@@ -76,6 +76,8 @@ int main( void )
 			 * Game", without the dialog; the keys as GameTick's CheckKeys read them) */
 			if( key_down( KEY_BREAK ) )
 				showStartMenu = true;
+			if( showStartMenu )
+				break; /* (the game over: its screen has shown, the sprites gone - not the last tick's again) */
 			DrawSprites( );
 			if( video_frame( ) )
 				return 0;

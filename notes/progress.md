@@ -1691,3 +1691,11 @@ and quantised with sdcc's 16-bit divisions (`* 255 / 7`, `/ 255`) and multiplies
 * Checked: the simulator, `glow_panic` against `glow_lut` with both weights (42,240 table bytes: 330
   weight pairs, 4 colour sets), and the rest as before; the host's 24 pictures the same as the
   commit before; `screen_check.py` levels 2 and 10 0.
+
+* The game over screen kept clean: after `PortGameOverScreen` (shown inside `HandlePlayers`) the
+  same tick still ran `UpdateOpponent` - `DrawOpponent` drew the face and its glow's palette
+  over the picture - and `DrawSprites` - the next windows' blobs came back just before the
+  menu.  `draw.c DrawOpponent` now does nothing once `showStartMenu` is set (the logic and its
+  random numbers are untouched), and `main.c` leaves the tick's loop before `DrawSprites` then.
+* Checked: on the Next (JNext build), the game over screen shows neither the face nor the blobs.
+  Not re-run: `logic_check.sh` (no change to `src/game`), `screen_check.py`.
