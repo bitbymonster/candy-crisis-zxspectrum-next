@@ -1625,3 +1625,27 @@ and the game's loop.  Main memory: 1,025 bytes for the stack (777 before); bank 
   config_save keeps their lines.
 * Checked: JNext with `level=7`, `ending=1`: the ending at the start, the menu after it, ENTER: a
   game at level 7.
+
+## 2026-11-15: the opponent's glow cost 1.5 frames a call
+
+The game felt slower and dropped keys since `75b3f09` (the opponent's glows and panic).  Bisected
+by building each commit (`tools/game_load.py`, 40 seconds, the same seed; levels 3, 10, 11):
+`22e7481`, `bc82100`, `af95006` 94.1%, 86.3%, 97.8%; `75b3f09` and HEAD 93.8%, 29.5%, 22.3%
+(late ticks 100%).  `tick_profile.py --incl OpponentGlow`: **728K cycles a call** (a frame is 482K),
+each time the face is redrawn while it glows or is in panic: 64 entries, each decoded, blended
+and quantised with sdcc's 16-bit divisions (`* 255 / 7`, `/ 255`) and multiplies.
+
+* `glow.c OpponentGlow`: a range's 8 levels a channel worked out once (`s_lut`, `glow_lut` in
+  `src/glow_asm.asm`, the Z80N's `mul`; the C `glow_lut` beside it, which the host runs, is its
+  specification), the divisions gone (x / 255 as `(x + 1 + (x >> 8)) >> 8`, n * 255 / 7 from a
+  table), a range with no tint copied as the screen has it, and the entries written by
+  `glow_range` (asm).  The same colours as before: the blend as `c + ((to - c) * w >> 8)` (or
+  minus the rounded up product), checked equal to `(c * (256 - w) + to * w) >> 8` for all c, to
+  and w up to 192.
+* 728K to 90K a call (glow_lut about 13K a table, glow_range 11K a range).  `game_load.py`, levels
+  3, 10, 11: 93.8%, 81.0%, 95.0% (late 48%, 47%, 28%).  What is left is still the feature's cost
+  (levels 10 and 11 were 86.3%, 97.8% without it).
+* Checked: the asm against the old formula in z88dk's simulator (`z88dk-ticks -mz80n`, a test
+  program with `out (c),a` replaced by a store): all 7,328 lut entries (weights 0-192 in
+  both stages, four colours) and both of `glow_range`'s paths equal; `screen_check.py` 0 for
+  levels 2, 8, 4 and 10 (autoplay).  `src/game` is unchanged.

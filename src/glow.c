@@ -208,15 +208,63 @@ void SurfaceDrawColor(const MRect *myRect, int blob, int state, int r, int g, in
                 TILE_BLOB + state * 4, s_slot_pal[slot]);
 }
 
-/* an 8-bit component blended towards another by w of 256 */
+/* an 8-bit component blended towards another by w of 256 (w up to 192): the same as
+ * (c * (256 - w) + to * w) >> 8, with one multiply and no 32-bit values */
 static uint8_t s_mix8(uint8_t c, uint8_t to, uint16_t w)
 {
-    return (uint8_t)(((uint16_t)c * (256 - w) + (uint16_t)to * w) >> 8);
+    if (to >= c)
+        return (uint8_t)(c + ((((uint16_t)(to - c)) * w) >> 8));
+    return (uint8_t)(c - ((((uint16_t)(c - to)) * w + 255) >> 8));
+}
+
+/* a 3-bit component as 8 bits (n * 255 / 7), and an 8-bit one back as 3 ((v * 7 + 127) / 255:
+ * x / 255 as (x + 1 + (x >> 8)) >> 8, exact below 65535).  (Division by 7 and 255 were most of
+ * this function's 728K cycles a call.) */
+static const uint8_t s_up3[8] = { 0, 36, 72, 109, 145, 182, 218, 255 };
+static uint8_t s_down3(uint8_t v)
+{
+    uint16_t x = (uint16_t)v * 7 + 127;
+    return (uint8_t)((x + 1 + (x >> 8)) >> 8);
+}
+
+/* the 3-bit components' results (3 channels, 8 levels each) for a glow's weight wg towards its
+ * colour g (none if wg is 0) and the panic's wp: the face has only 8 levels a channel, so each
+ * is worked out once, not at each of a range's entries */
+static struct { uint8_t lut[3][8], to[3], wg, wp, scratch[2]; const uint8_t *src; uint8_t n, tint, scratch2[2]; } s_lut; /* (glow_asm.asm's) */
+#ifdef __Z88DK_ZXNEXT__
+void glow_lut(void *p) __z88dk_fastcall; /* (glow_asm.asm) */
+void glow_range(void *p) __z88dk_fastcall;
+#else
+static void glow_lut(void *p) /* (the specification of glow_asm.asm) */
+{
+    uint8_t c, n, v;
+    (void)p;
+    for (c = 0; c < 3; c++)
+        for (n = 0; n < 8; n++) {
+            v = s_up3[n];
+            if (s_lut.wg)
+                v = s_mix8(v, s_lut.to[c], s_lut.wg);
+            if (s_lut.wp) /* (the panic's yellow: _5TO8(31), _5TO8(31), _5TO8(22)) */
+                v = s_mix8(v, c == 2 ? 181 : 255, s_lut.wp);
+            s_lut.lut[c][n] = s_down3(v);
+        }
+}
+#endif
+static void s_build(const Glow *g, uint16_t wg, uint16_t wp)
+{
+    s_lut.wg = (uint8_t)wg;
+    s_lut.wp = (uint8_t)wp;
+    if (wg) {
+        s_lut.to[0] = g->colorR;
+        s_lut.to[1] = g->colorG;
+        s_lut.to[2] = g->colorB;
+    }
+    glow_lut(&s_lut);
 }
 
 void OpponentGlow(int glows)
 {
-    uint8_t k, i, at = 0, any = panicFrame != 0;
+    uint8_t k, i, at = 0, any = panicFrame != 0, tabled = 0;
     uint16_t wp = panicFrame ? (uint16_t)glowArray[panicFrame] : 0, wg = 0;
     const Glow *g = 0;
     if (!s_face_n)
@@ -239,31 +287,34 @@ void OpponentGlow(int glows)
             if (glows && glowFrame[k - 1] && (g->colorR || g->colorG || g->colorB))
                 wg = (uint16_t)(g->isHeavy ? heavyGlowArray : lightGlowArray)[glowFrame[k - 1]];
         }
+        if (wg) {
+            s_build(g, wg, wp);
+            tabled = 0;
+        } else if (wp && !tabled) { /* (the panic alone: the same table for the ranges without a glow) */
+            s_build(0, 0, wp);
+            tabled = 1;
+        }
+#ifdef __Z88DK_ZXNEXT__
+        s_lut.src = s_face_pal + at;
+        s_lut.n = s_face_n[k];
+        s_lut.tint = wg || wp;
+        if (s_lut.n)
+            glow_range(&s_lut);
+        at += s_face_n[k] * 2;
+#else
         for (i = s_face_n[k]; i; i--, at += 2) {
             uint8_t hi = s_face_pal[at], lo = s_face_pal[at + 1];
-            uint8_t r = (uint8_t)((hi >> 5) * 255 / 7), gr = (uint8_t)(((hi >> 2) & 7) * 255 / 7);
-            uint8_t b = (uint8_t)(((hi & 3) << 1 | (lo & 1)) * 255 / 7);
-            if (wg) {
-                r = s_mix8(r, g->colorR, wg);
-                gr = s_mix8(gr, g->colorG, wg);
-                b = s_mix8(b, g->colorB, wg);
-            }
-            if (wp) { /* (the panic's yellow: _5TO8(31), _5TO8(31), _5TO8(22)) */
-                r = s_mix8(r, 255, wp);
-                gr = s_mix8(gr, 255, wp);
-                b = s_mix8(b, 181, wp);
-            }
-            r = (uint8_t)((r * 7 + 127) / 255);
-            gr = (uint8_t)((gr * 7 + 127) / 255);
-            b = (uint8_t)((b * 7 + 127) / 255);
-#ifdef __Z88DK_ZXNEXT__
-            ZXN_NEXTREGA(0x44, (uint8_t)(r << 5 | gr << 2 | b >> 1));
-            ZXN_NEXTREGA(0x44, b & 1);
-#else
-            out[at] = (uint8_t)(r << 5 | gr << 2 | b >> 1);
-            out[at + 1] = b & 1;
-#endif
+            if (wg || wp) {
+                uint8_t r = s_lut.lut[0][hi >> 5], gr = s_lut.lut[1][(hi >> 2) & 7];
+                uint8_t b = s_lut.lut[2][(uint8_t)((hi & 3) << 1 | (lo & 1))];
+                hi = (uint8_t)(r << 5 | gr << 2 | b >> 1);
+                lo = b & 1;
+            } else
+                lo &= 1; /* (untinted: the screen's own) */
+            out[at] = hi;
+            out[at + 1] = lo;
         }
+#endif
     }
 #ifndef __Z88DK_ZXNEXT__
     video_l2_palette(FACE_PAL0, out, at / 2);
