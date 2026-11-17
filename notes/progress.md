@@ -1709,3 +1709,12 @@ and quantised with sdcc's 16-bit divisions (`* 255 / 7`, `/ 255`) and multiplies
 * The Source Port picture has a second bubble, top left: Spectrum Next Port / Bit By Monster /
   https://github.com/bitbymonster (`ENDING_CREDITS2`).
 * Checked: host pictures 0, 3, 4, 5 by eye; `screen_check.py --level 254` 0 (tick 713).
+
+## 2026-11-17: the title song kept through the high scores
+
+* `TitleMenu` no longer stops and restarts the song when song 13 is already playing
+  (`music_is_playing`, `music_far.c`; a stub returning false in the host's `stubs.c`): coming back
+  from the high scores and the best combo's replay (`BeginRound(false)`, which leaves the music
+  alone) the title song carries on.  From a game it starts at its beginning, as before.
+* Checked: Next build; tried in JNext (the song is not reset on the way back to the menu).
+  Not re-run: `logic_check.sh` (no change to the rules).

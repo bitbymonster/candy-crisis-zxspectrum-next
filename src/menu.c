@@ -441,8 +441,11 @@ uint8_t TitleMenu(void)
     /* The title's song loaded first (its loading, seconds, is behind the screen before, not the
      * menu), but started after the screen's (the pack's reads quieten the music: started before,
      * its first two frames played, then a gap) */
-    ChooseMusic(-1);
-    PreloadMusic(13);
+    bool keep_song = music_is_playing(13); /* (back from the high scores: not started again) */
+    if (!keep_song) {
+        ChooseMusic(-1);
+        PreloadMusic(13);
+    }
     video_sprites_begin();
     video_sprites_end(0);
     /* (the screen loaded, its items' colours then darkened in its palette, and only then shown:
@@ -473,7 +476,8 @@ uint8_t TitleMenu(void)
     }
     video_show_screen();
     video_sprite_clip(0, 255);
-    ChooseMusic(13);
+    if (!keep_song)
+        ChooseMusic(13);
     for (uint8_t b = 0; b < SPLATS; b++)
         s_state[b] = IDLE_SPLAT;
     s_add = 5;

@@ -96,6 +96,12 @@ void music_set_hz(void)
     ChooseMusic(song ? s_loaded : -1);
 }
 
+/* Song WHICH is the one playing (the menu coming back from the high scores keeps it going) */
+bool music_is_playing(short which)
+{
+    return g_mus_song && s_loaded == which;
+}
+
 void ChooseMusic(short which)
 {
     music_quiet(); /* (the song not mixed from here: the interrupt runs on while it loads) */
