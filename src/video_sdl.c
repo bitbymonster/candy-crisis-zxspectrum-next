@@ -5,7 +5,8 @@
  * written to the file, then the program ends; the window is hidden meanwhile, and the frames
  * not held to 60 a second.  $CC_FRAME_HASHES=file: each frame's picture's hash, to compare two
  * builds (to $CC_SCREENSHOT_FRAME).  $CC_CHECK_TILES: every blob's top half on the boards checked for
- * its bottom half beneath it (s_check_tiles). */
+ * its bottom half beneath it (s_check_tiles).  $CC_CHECK_BOARD: each board at rest against its
+ * grid (s_check_board); $CC_WATCH=player,column,row logs one cell's tile changes. */
 #include "video.h"
 
 #include <SDL3/SDL.h>
@@ -17,6 +18,9 @@
 #include "layout.h"
 #include "lzsa2.h"
 #include "pack.h"
+#include "main.h"    /* ($CC_CHECK_BOARD: the game's boards) */
+#include "players.h"
+#include "grays.h"
 
 #define W 320
 #define H 256
@@ -335,12 +339,85 @@ static void s_check_tiles(void)
         }
 }
 
+/* $CC_CHECK_BOARD: each frame, each player's board that is at rest (a piece falling, no column
+ * bouncing, no grays falling) has its cells' tiles against its grid: a blob or gray (not dying)
+ * is four tiles of one picture, in order, in a blob's or a gray's family; an empty cell has
+ * four blank ones.  A cell wrong for 30 frames (longer than any animation) is reported (the
+ * dump: grid, and the tiles' numbers), and the program ends */
+static void s_watch(void)
+{
+    static int w[3] = { -2, 0, 0 };
+    static uint16_t last[4];
+    if (w[0] == -2) {
+        const char *e = getenv("CC_WATCH");
+        if (e)
+            sscanf(e, "%d,%d,%d", &w[0], &w[1], &w[2]);
+        else
+            w[0] = -1;
+    }
+    if (w[0] < 0)
+        return;
+    int p = w[0], x = w[1], y = w[2], c = g_lay.board_x[p] / 8 + x * 2, r = 5 + (y - 1) * 2;
+    uint16_t t[4] = { s_map[r][c], s_map[r][c + 1], s_map[r + 1][c], s_map[r + 1][c + 1] };
+    if (memcmp(t, last, sizeof t)) {
+        memcpy(last, t, sizeof t);
+        printf("frame %ld: tiles %d %d / %d %d  (row above's bottom %d %d)  grid %d suction %d role %d bounce %d grays %d blink %d\n",
+               s_frame, t[0] & 511, t[1] & 511, t[2] & 511, t[3] & 511, s_map[r - 1][c] & 511, s_map[r - 1][c + 1] & 511,
+               grid[p][x][y], suction[p][x][y], role[p], rowBounce[p][x], grays[p][x], blinkStage[p]);
+    }
+}
+
+static void s_check_board(void)
+{
+    static uint8_t bad[2][kGridAcross][kGridDown];
+    for (int p = 0; p < 2; p++) {
+        int rest = role[p] == kFalling;
+        for (int x = 0; rest && x < kGridAcross; x++)
+            if (rowBounce[p][x] >= 0 || grays[p][x] > 0)
+                rest = 0;
+        if (g_lay.one && p == 1)
+            rest = 0;
+        for (int x = 0; x < kGridAcross; x++)
+            for (int y = 1; y < kGridDown; y++) {
+                int c = g_lay.board_x[p] / 8 + x * 2, r = 5 + (y - 1) * 2, ok = 1, g = grid[p][x][y];
+                int t0 = s_map[r][c] & 511, t1 = s_map[r][c + 1] & 511, t2 = s_map[r + 1][c] & 511,
+                    t3 = s_map[r + 1][c + 1] & 511;
+                if (!rest || suction[p][x][y] == kInDeath || suction[p][x][y] == kInDeath + 1) {
+                    bad[p][x][y] = 0;
+                    continue;
+                }
+                if (g == kEmpty)
+                    ok = !t0 && !t1 && !t2 && !t3;
+                else
+                    ok = t0 >= TILE_BLOB && t1 == t0 + 1 && t2 == t0 + 2 && t3 == t0 + 3 && (t0 - TILE_BLOB) % 4 == 0;
+                if (ok)
+                    bad[p][x][y] = 0;
+                else if (++bad[p][x][y] == 30) {
+                    printf("frame %ld: player %d column %d row %d: grid %d suction %d, tiles %d %d / %d %d\n", s_frame,
+                           p, x, y, g, suction[p][x][y], t0, t1, t2, t3);
+                    for (int yy = 0; yy < kGridDown; yy++)
+                        printf("  row %2d: grid %2d suction %2d charred %3d  tiles %3d %3d / %3d %3d\n", yy,
+                               grid[p][x][yy], suction[p][x][yy], charred[p][x][yy] & 255,
+                               yy ? s_map[5 + (yy - 1) * 2][c] & 511 : -1, yy ? s_map[5 + (yy - 1) * 2][c + 1] & 511 : -1,
+                               yy ? s_map[6 + (yy - 1) * 2][c] & 511 : -1, yy ? s_map[6 + (yy - 1) * 2][c + 1] & 511 : -1);
+                    exit(2);
+                }
+            }
+    }
+}
+
 int video_frame(void)
 {
     SDL_Event ev;
     static int check = -1;
     if (check < 0)
         check = getenv("CC_CHECK_TILES") != NULL;
+    static int board = -1;
+    if (board < 0)
+        board = getenv("CC_CHECK_BOARD") != NULL;
+    s_watch();
+    if (board)
+        s_check_board();
     if (check)
         s_check_tiles();
     while (SDL_PollEvent(&ev))

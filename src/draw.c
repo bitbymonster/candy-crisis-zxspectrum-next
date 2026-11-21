@@ -306,7 +306,10 @@ void DrawBlobChunk( int player, const MRect *myRect, int blob, int state )
 
 void DrawGrayChunk( int player, const MRect *myRect, int state )
 {
-	s_draw( (uint8_t)player, 1, myRect, TILE_GRAY + state * 4, (uint8_t)( SPR_GRAY + state ), PAL_GRAYS );
+	/* (always a sprite, never tiles: s_redrawn is only the last column redrawn, which a splat's
+	 * chunk from another column can fly over - on the tiles of a column whose bounce has ended
+	 * or ends this tick, where nothing would clean them, and the blobs beneath them lost) */
+	s_add_sprite( (uint8_t)player, myRect, (uint8_t)( SPR_GRAY + state ), PAL_GRAYS );
 }
 
 void SurfaceDrawSprite( const MRect *myRect, int blob, int state )

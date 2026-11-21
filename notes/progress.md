@@ -1718,3 +1718,20 @@ and quantised with sdcc's 16-bit divisions (`* 255 / 7`, `/ 255`) and multiplies
   alone) the title song carries on.  From a game it starts at its beginning, as before.
 * Checked: Next build; tried in JNext (the song is not reset on the way back to the menu).
   Not re-run: `logic_check.sh` (no change to the rules).
+
+## 2026-11-21: grays' splat chunks left on tiles over the next column
+
+* Seen on the Next: after grays land, now and then the two blobs beneath the new ones are left
+  partly drawn until they animate.  Cause (`draw.c DrawGrayChunk`): a splat's chunks fly sideways
+  over the neighbouring columns, and were drawn as tiles when inside `draw_redrawn`, which is
+  only the *last* column redrawn.  With that column's bounce ending a tick before the splat's
+  (grays landing a tick apart), its final redraw came first and the chunks' tiles after it:
+  nothing cleans tiles, and they had replaced the blobs' own (a chunk's frame 22 over the gray's
+  top half).  Now always a sprite, which `CleanSplat` cleans.
+* Found by `$CC_CHECK_BOARD` (host build, `video_sdl.c s_check_board`): each board at rest (a
+  piece falling, nothing bouncing or falling) has every cell's four tiles against its grid, a
+  cell wrong for 30 frames reported with the column's dump; `$CC_WATCH=p,x,y` logs a cell's
+  changes.  Before the fix, level 3 seeds 1 and 2 (`CC_AUTOPLAY=1 CC_SEED=n CC_LEVEL=3`) failed at
+  frames 4038 and 3089; after, 12000 frames clean, and seeds 3-10 at level 5 for 100 s.
+* Checked: `screen_check.py --autoplay --seed 1` 0 on the rebuilt Next build.  Not run:
+  `logic_check.sh` (no change to the rules).
