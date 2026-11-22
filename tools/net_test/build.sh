@@ -1,0 +1,18 @@
+#!/bin/sh
+# Build the download prototype: tools/net_test/build.sh OUT.nex HOST PORT PATH FILE [CHUNK]
+#   e.g. build.sh /tmp/nt.nex 192.168.1.77 8080 /candy.dat candy.dat
+# FILE is what is written on the SD card, in the folder the .nex is run from.
+here=$(cd "$(dirname "$0")" && pwd)
+z88dk=${Z88DK:-$here/../../../z88dk-2.4}
+out=$1
+tmp=$(mktemp -d)
+cat > "$tmp/nt_config.h" <<EOF
+#define NT_HOST "$2"
+#define NT_PORT $3
+#define NT_PATH "$4"
+#define NT_OUT "$5"
+#define NT_CHUNK ${6:-8192}u
+EOF
+env ZCCCFG=$z88dk/lib/config PATH=$z88dk/bin:/usr/bin:/bin zcc +zxn -vn -SO2 -clib=sdcc_iy -startup=30 \
+    -I"$tmp" "$here/net_test.c" -o "${out%.nex}" -create-app -subtype=nex
+rm -rf "$tmp"

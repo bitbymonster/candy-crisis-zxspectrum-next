@@ -1770,3 +1770,20 @@ and quantised with sdcc's 16-bit divisions (`* 255 / 7`, `/ 255`) and multiplies
   shows with it.  Host: `CC_DEMO=1` plays as the demo.  Not done: the download itself (needs the
   ESP/WiFi on a real Next), the demo's end screen is plain text, `sdcard_copy.py` copies the `.nex`
   only (JNext finds candy.dat beside the `.nex` in builddir).
+
+## 2026-11-22: the download prototype (`tools/net_test/`)
+
+* A small .nex (`net_test.c`, built by `build.sh OUT.nex HOST PORT PATH FILE [CHUNK]`) that fetches
+  a file over plain HTTP through the ESP-01 (UART 0, AT commands) and writes it to the SD card,
+  one ranged GET a chunk (the UART has a 512-byte FIFO and no flow control: nothing is written
+  while the module is sending); `range_server.py FILE PORT` is a Range server for it (a LAN
+  address: JNext refuses loopback).  Not part of the game yet; design in notes/design.md "Demo".
+* In JNext (`--esp --esp-allow IP --esxdos-stub-root DIR --esxdos-stub-writable`): the whole
+  candy.dat, 4,171,857 bytes, arrives byte-identical (`cmp`) in 20312 frames, 205 bytes a frame
+  (~6.8 minutes at 50Hz: the wire's 115200 baud); 70,000 bytes with 8K chunks 183 bytes a frame,
+  16K 199.  The program needs `ei` (the timeouts count the ROM's FRAMES) and the progress in
+  place (the ROM console's "scroll?" waits for a key).
+* Checked with curl: http://bitby.monster/ (GitHub Pages, custom domain) answers plain HTTP without
+  a redirect, and a Range request with 206.  Not yet run on a real Next, or against bitby.monster
+  from JNext/hardware; DNS names, a module that has not joined WiFi, and a connection that drops
+  mid-way are untested.

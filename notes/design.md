@@ -324,6 +324,33 @@ backdrop and opponent need to be unpacked.
    scores, the texts of a round won), the one-player layout, sound effects, title, menus,
    tutorial, high scores, victory pictures, settings file, two players.
 
+## Demo, and the download of candy.dat
+
+GetIt, the usual way to install on the Next, takes about 1.7MB at most (a guess at the cause: it
+holds the file in RAM, and a 2MB Next has about that free), the whole game is 5.8MB (4.4MB of it
+music).  So one `.nex` is both: the title, the tutorial and levels 1-3 in the file (1.66MB: the
+pack's base, `build_assets.py --demo-limit`), the rest in `candy.dat` beside it (`src/pack.h`).  Its
+header (last in the file) names its contents, so one candy.dat serves every `.nex` built for it.
+Without it the game is the demo, and its end says how to get the rest.
+
+The plan for the rest: the demo fetches candy.dat itself over the ESP-01 WiFi module.
+
+* **Plain HTTP.**  The Next's module runs old AT firmware, with TLS that a current server will not
+  accept, and JNext's emulation has none; so the file must be served over http://.  GitHub
+  releases are https-only (and redirect to another host).  GitHub Pages on a custom domain
+  (bitby.monster) answers http:// without a redirect, as 206 Partial Content to a Range request
+  (checked with curl, 2026-11-22), unless "Enforce HTTPS" is turned on there - leave it off.  (The
+  github.io name redirects to the custom domain over http.)  A file up to 100MB, 1GB a site.
+* **Chunks.**  The UART has a 512-byte FIFO and no flow control, so nothing may be written to the
+  SD card while the module is sending: one ranged GET a chunk, the chunk in RAM until the module
+  says CLOSED, then written.  The same requests resume.  The server must answer 206.
+* **Speed** is the wire's: 115200 baud is ~11.5KB/s, so 4.2MB is ~7 minutes.  Faster means setting
+  the module's speed (AT+UART_CUR) and the Next's prescaler, which depends on the video timing -
+  not tried.
+* **Prototype**: `tools/net_test/` (`net_test.c`, `build.sh`, `range_server.py`): a small .nex that
+  fetches a file this way and writes it.  In JNext (`--esp --esp-allow IP`, the server on the
+  machine's LAN address, since loopback is refused): see notes/progress.md.
+
 ## Ideas for later
 
 * **The grays tinted by each level's background** (the user's): the grays are drawn see-through in
