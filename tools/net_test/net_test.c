@@ -119,11 +119,15 @@ static uint16_t rx_copy(uint8_t *dst, uint16_t n) __naked
     __endasm;
 }
 
+/* A byte from the module, or -1 after about `frames` frames of nothing.  Counted in polls, not
+ * frames: while an answer comes the interrupts are off (see fetch), and then the frames do not
+ * tick.  (A poll is ~100-150 cycles; RX_POLLS of them are a generous frame.) */
+#define RX_POLLS 3000UL
 static int rx_byte(uint16_t frames)
 {
-    uint16_t t = FRAMES;
+    uint32_t t = (uint32_t)frames * RX_POLLS;
     while (!(z80_inp(UART_TX) & 1))
-        if ((uint16_t)(FRAMES - t) > frames)
+        if (!--t)
             return -1;
     return z80_inp(UART_RX);
 }
@@ -244,12 +248,20 @@ static uint32_t header_num(const char *name, char skip)
     return strtoul(p, NULL, 10);
 }
 
+static uint16_t fetch_do(uint32_t from, uint16_t len, uint32_t *total);
+static uint16_t fetch(uint32_t from, uint16_t len, uint32_t *total)
+{
+    uint16_t r = fetch_do(from, len, total);
+    intrinsic_ei();
+    return r;
+}
+
 static uint8_t *s_body; /* (fetch's result: in chunk) */
 
 /* The bytes from..from+len-1 of the file: how many, 0 on a failure (s_why says); they are at s_body.
  * *total is the whole file's size, from the answer's Content-Range.  The answer's bytes go
  * straight into chunk, header and all (the header is parsed after, as the FIFO is not waited for). */
-static uint16_t fetch(uint32_t from, uint16_t len, uint32_t *total)
+static uint16_t fetch_do(uint32_t from, uint16_t len, uint32_t *total)
 {
     static char req[200];
     uint16_t raw = 0, hl = 0, i, got;
@@ -276,6 +288,10 @@ static uint16_t fetch(uint32_t from, uint16_t len, uint32_t *total)
     rx_ov = 0;
     (void)z80_inp(UART_TX); /* (clears the overflow flag) */
     tx_paced(req);
+    /* From here to the end of the answer the interrupts are off: an interrupt routine of a few
+     * milliseconds (NextZXOS's, as the hardware showed) while the answer comes overflows the
+     * 512-byte FIFO, and the slow parts (the "+IPD,n:" markers, in C) must not be hit by one. */
+    intrinsic_di();
     for (;;) {
         n = next_ipd(300);
         if (n < 0)
