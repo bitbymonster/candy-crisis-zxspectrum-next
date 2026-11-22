@@ -35,37 +35,39 @@
 
 #define FRAMES (*(volatile uint16_t *)23672) /* (the ROM's interrupt counts: 50 or 60 a second) */
 
-#define NT_RAW (NT_CHUNK + 512u) /* (the chunk, and the answer's header before it) */
+#define NT_RAW (NT_CHUNK + 1024u) /* (the chunk, and the answer's header before it) */
 static uint8_t chunk[NT_RAW];
 static uint16_t rx_c;
-static uint8_t rx_ov; /* (rx_copy: the frame its wait began, and the FIFO's overflow flag, seen) */
+static uint8_t rx_c2, rx_outer, rx_ov; /* (rx_stream: its wait's counters, and the FIFO's overflow status, seen) */
 static char hdr[400];
 static char line[100];
 
 /* ---- the module ---- */
 
-/* n bytes from the module to dst, as fast as it sends them (the FIFO has 512 bytes and no flow
- * control: at 1-2Mbaud a byte comes every 140-280 cycles, so this is asm; each byte is about
- * 113 cycles).  Gives up after about 0.2 seconds without a byte (counted in polls: it runs with interrupts off); how many came.  rx_ov is set if the
- * FIFO overflowed (the status bit clears on read: every poll looks). */
-static uint16_t rx_copy(uint8_t *dst, uint16_t n) __naked
+/* The module's answer to dst, as fast as it sends it, up to max bytes, until "\r\nCLOSED" (its
+ * end) has come, or nothing has for about rx_outer * 0.2 seconds.  Nothing is parsed in the loop:
+ * the FIFO has 512 bytes and no flow control, and at 1-2Mbaud a byte comes every 140-280 cycles
+ * (a C loop took far longer: it overflowed).  It is asm, ~125 cycles a byte, with interrupts off
+ * (a routine of milliseconds would overflow it as well).  How many bytes came.  rx_ov is set if
+ * the FIFO overflowed (its status bit clears on read: every poll looks). */
+static uint16_t rx_stream(uint8_t *dst, uint16_t max) __naked
 {
     (void)dst;
-    (void)n;
+    (void)max;
     __asm
         pop af              ; (the return)
         pop hl              ; dst
-        pop de              ; n
+        pop de              ; max
         push de
         push hl
         push af
         ld a, i
         push af             ; (P/V: whether interrupts were on)
-        di                  ; (an interrupt routine of milliseconds would overflow the FIFO)
-        push de             ; (n, for the count)
+        di
+        push de             ; (max, for the count)
         ld a, d
         or e
-        jr z, rc_done
+        jp z, rc_done
     rc_poll:
         ld bc, 0x133b
         in a, (c)
@@ -76,8 +78,10 @@ static uint16_t rx_copy(uint8_t *dst, uint16_t n) __naked
         rrca
         jr c, rc_hit
         ld a, 0xff
-        ld (_rx_c), a       ; (waiting: about 0.2 seconds, in polls, as the frames do not count with interrupts off)
+        ld (_rx_c), a       ; (waiting: 0.2 seconds a round, in polls, as the frames do not count with interrupts off)
         ld (_rx_c + 1), a
+        ld a, (_rx_outer)
+        ld (_rx_c2), a
     rc_wait:
         ld bc, 0x133b
         in a, (c)
@@ -95,26 +99,69 @@ static uint16_t rx_copy(uint8_t *dst, uint16_t n) __naked
         or l
         pop hl
         jr nz, rc_wait
-        jr rc_done
+        ld a, (_rx_c2)
+        dec a
+        ld (_rx_c2), a
+        jp z, rc_done
+        ld a, 0xff
+        ld (_rx_c), a
+        ld (_rx_c + 1), a
+        jr rc_wait
     rc_hit:
         inc b               ; (0x143b)
         in a, (c)
         ld (hl), a
         inc hl
         dec de
+        cp 0x44             ; "D": the end of CLOSED?
+        jr z, rc_maybe
+    rc_more:
         ld a, d
         or e
         jr nz, rc_poll
+        jp rc_done
+    rc_maybe:
+        push hl
+        dec hl
+        dec hl
+        ld a, (hl)
+        cp 0x45             ; E
+        jr nz, rc_no
+        dec hl
+        ld a, (hl)
+        cp 0x53             ; S
+        jr nz, rc_no
+        dec hl
+        ld a, (hl)
+        cp 0x4f             ; O
+        jr nz, rc_no
+        dec hl
+        ld a, (hl)
+        cp 0x4c             ; L
+        jr nz, rc_no
+        dec hl
+        ld a, (hl)
+        cp 0x43             ; C
+        jr nz, rc_no
+        dec hl
+        ld a, (hl)
+        cp 0x0a             ; (the line feed before it)
+        jr nz, rc_no
+        pop hl
+        jp rc_done
+    rc_no:
+        pop hl
+        jr rc_more
     rc_done:
-        pop bc              ; n
-        pop af              ; (whether interrupts were on)
+        pop bc              ; max
+        pop af              ; whether interrupts were on
         jp po, rc_off
         ei
     rc_off:
         ld h, b
         ld l, c
         or a
-        sbc hl, de          ; n less what is left
+        sbc hl, de          ; max less what is left
         ret
     __endasm;
 }
@@ -202,43 +249,6 @@ static uint8_t at(const char *cmd, uint16_t frames)
 
 /* The module's "+IPD,n:" before n bytes of the answer, or what ends it: n (0 or more), -1 nothing
  * for frames, -2 the connection closed, -3 an error */
-static uint8_t pre[40];  /* what the module sends before the first "+IPD" of an answer (a diagnosis) */
-static uint16_t pre_n;
-static uint8_t pre_on;
-
-static int next_ipd(uint16_t frames)
-{
-    static const char ipd[] = "+IPD,";
-    uint8_t m = 0, c = 0, e = 0;
-    int ch, n;
-    while ((ch = rx_byte(frames)) >= 0) {
-        if (pre_on) {
-            if (pre_n < sizeof(pre))
-                pre[pre_n] = (uint8_t)ch;
-            pre_n++;
-        }
-        if (ch == ipd[m])
-            m++;
-        else
-            m = ch == '+';
-        if (m == 5) {
-            pre_on = 0;
-            n = 0;
-            while ((ch = rx_byte(frames)) >= 0 && ch != ':')
-                if (ch >= '0' && ch <= '9')
-                    n = n * 10 + (ch - '0');
-            return ch < 0 ? -1 : n;
-        }
-        c = ch == "CLOSED"[c] ? c + 1 : ch == 'C';
-        if (c == 6)
-            return -2;
-        e = ch == "ERROR"[e] ? e + 1 : ch == 'E';
-        if (e == 5)
-            return -3;
-    }
-    return -1;
-}
-
 static const char *s_why;
 
 /* a number after a header's name (after the next skip character if there is one: "bytes a-b/total"
@@ -258,27 +268,17 @@ static uint32_t header_num(const char *name, char skip)
     return strtoul(p, NULL, 10);
 }
 
-static uint16_t fetch_do(uint32_t from, uint16_t len, uint32_t *total);
-static uint16_t fetch(uint32_t from, uint16_t len, uint32_t *total)
-{
-    uint16_t r = fetch_do(from, len, total);
-    intrinsic_ei();
-    return r;
-}
-
 static uint8_t *s_body; /* (fetch's result: in chunk) */
 
 /* The bytes from..from+len-1 of the file: how many, 0 on a failure (s_why says); they are at s_body.
- * *total is the whole file's size, from the answer's Content-Range.  The answer's bytes go
- * straight into chunk, header and all (the header is parsed after, as the FIFO is not waited for). */
-static uint16_t fetch_do(uint32_t from, uint16_t len, uint32_t *total)
+ * *total is the whole file's size, from the answer's Content-Range.  The module's whole answer
+ * (the "+IPD,n:" markers and all) is taken into chunk by rx_stream, with nothing else running;
+ * the markers are taken out and the header read after. */
+static uint16_t fetch(uint32_t from, uint16_t len, uint32_t *total)
 {
     static char req[200];
-    uint16_t raw = 0, hl = 0, i, got;
+    uint16_t got, raw = 0, hl = 0, i, p, q, n, ipds = 0;
     uint32_t content = 0;
-    int n;
-    uint16_t ov_raw = 0, ov_n = 0, ipds = 0;
-    uint8_t st[4] = {0, 0, 0, 0};
 
     sprintf(line, "AT+CIPSTART=\"TCP\",\"%s\",%u", NT_HOST, (unsigned)NT_PORT);
     if (at(line, 500) != 1) {
@@ -296,53 +296,40 @@ static uint16_t fetch_do(uint32_t from, uint16_t len, uint32_t *total)
         return 0;
     }
     rx_ov = 0;
-    pre_n = 0;
-    pre_on = 1;
     (void)z80_inp(UART_TX); /* (clears the overflow flag) */
     tx_paced(req);
-    /* From here to the end of the answer the interrupts are off: an interrupt routine of a few
-     * milliseconds (NextZXOS's, as the hardware showed) while the answer comes overflows the
-     * 512-byte FIFO, and the slow parts (the "+IPD,n:" markers, in C) must not be hit by one. */
-    intrinsic_di();
-    for (;;) {
-        n = next_ipd(300);
-        if (n < 0)
-            break;
-        if ((uint16_t)n > NT_RAW - raw) {
-            s_why = "answer too big";
-            return 0;
-        }
-        if (ipds < 4)
-            st[ipds] = z80_inp(UART_TX); /* (the FIFO's state as the copy begins; the overflow flag clears) */
-        got = rx_copy(chunk + raw, (uint16_t)n);
-        raw += got;
-        if (rx_ov && !ov_raw) {
-            ov_raw = raw;
-            ov_n = (uint16_t)n;
-        }
-        ipds++;
-        if (got != (uint16_t)n) {
-            s_why = "data stopped";
-            return 0;
-        }
-    }
+    rx_outer = 10; /* (a slow server: up to ~2 seconds before the answer starts) */
+    got = rx_stream(chunk, NT_RAW);
     if ((rx_ov | z80_inp(UART_TX)) & 4) {
-        static char ovw[220];
-        uint8_t k, m = pre_n < sizeof(pre) ? (uint8_t)pre_n : sizeof(pre);
-        sprintf(ovw, "FIFO overflow (raw %u, ipds %u, first at %u n %u, last %d, st %02x %02x %02x %02x, ov %02x) before the first packet %u bytes: ", raw, ipds, ov_raw, ov_n, n, st[0], st[1], st[2], st[3], rx_ov, pre_n);
-        for (k = 0; k < m; k++)
-            ovw[strlen(ovw) + 1] = 0, ovw[strlen(ovw)] = pre[k] >= 32 && pre[k] < 127 ? (char)pre[k] : '.';
-        s_why = ovw;
+        s_why = "FIFO overflow";
         return 0;
     }
-    /* the header, now that nothing is coming (while the answer comes the FIFO has no time for it) */
+    /* the markers out: "+IPD,n:" and n bytes, again and again */
+    for (p = 0; p + 5 <= got;) {
+        if (memcmp(chunk + p, "+IPD,", 5)) {
+            p++;
+            continue;
+        }
+        for (q = p + 5, n = 0; q < got && chunk[q] != ':'; q++)
+            n = n * 10 + (chunk[q] - '0');
+        if (q >= got)
+            break;
+        q++;
+        if (n > got - q)
+            n = got - q; /* (cut short: the lengths will not add up) */
+        memmove(chunk + raw, chunk + q, n);
+        raw += n;
+        p = q + n;
+        ipds++;
+    }
+    /* the header, now that nothing is coming */
     for (i = 0; i + 3 < raw && i < 400; i++)
         if (!memcmp(chunk + i, "\r\n\r\n", 4)) {
             hl = i + 4;
             break;
         }
     if (!hl) {
-        s_why = "no answer";
+        s_why = got ? "no header" : "no answer";
         return 0;
     }
     memcpy(hdr, chunk, hl > sizeof(hdr) - 1 ? sizeof(hdr) - 1 : hl);
@@ -357,8 +344,9 @@ static uint16_t fetch_do(uint32_t from, uint16_t len, uint32_t *total)
         s_why = "short";
         return 0;
     }
-    /* the connection closes (the module says CLOSED); if it does not, close it */
-    if (n != -2 && !wait_for("CLOSED", NULL, NULL, 30))
+    (void)ipds;
+    /* the connection closes (the module says CLOSED, in what was read); if it did not, close it */
+    if (got < 8 || memcmp(chunk + got - 6, "CLOSED", 6))
         at("AT+CIPCLOSE", 100);
     s_body = chunk + hl;
     return (uint16_t)content;

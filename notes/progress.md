@@ -1793,3 +1793,11 @@ and quantised with sdcc's 16-bit divisions (`* 255 / 7`, `/ 255`) and multiplies
   frames (~1230 bytes a frame, ~60KB/s) against 205 before: the 16K chunks' per-request overhead
   is now most of it.  Overflow of the FIFO is reported ("FIFO overflow (raw ..)").  Not yet run
   on hardware in this version; KS1/KS2 boards untested (the UART ports are the same in the core).
+* Download prototype on hardware (the user's Next, 1152000 baud works; 2000000 hung: the ESP lost bytes
+  of the request, now paced in 24-byte pieces).  Overflows of the FIFO: the status on the first packet
+  (`st 1d`) showed it full before the copy loop started, with only 36 bytes (`Recv 96 bytes`, `SEND OK`,
+  `+IPD,`) ahead of it: the C that skipped them was too slow (rx_byte multiplied 32 bits a call) while
+  the server's answer streamed in behind.  Now `rx_stream` (asm, interrupts off) takes the whole answer
+  into RAM up to "\r\nCLOSED", nothing parsed meanwhile, and the markers are taken out after.  In JNext
+  the whole candy.dat, 4,171,857 bytes, arrives byte-identical (`cmp`) in 4582 frames (~45KB/s).
+
