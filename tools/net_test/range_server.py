@@ -34,7 +34,14 @@ class H(BaseHTTPRequestHandler):
         self.send_header("Accept-Ranges", "bytes")
         self.send_header("Connection", "close")
         self.end_headers()
-        self.wfile.write(data[lo:hi + 1])
+        # (a client that stops reading, as a downloader that gives up does: say so, not a traceback)
+        body = memoryview(data)[lo:hi + 1]
+        sent = 0
+        try:
+            while sent < len(body):
+                sent += self.connection.send(body[sent:sent + 65536])
+        except (BrokenPipeError, ConnectionResetError):
+            sys.stderr.write("%s client closed after %d of %d bytes of the body\n" % (self.address_string(), sent, len(body)))
         self.close_connection = True
 
     def log_message(self, fmt, *args):
