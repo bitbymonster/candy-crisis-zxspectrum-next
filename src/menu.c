@@ -722,8 +722,13 @@ void PortDemoEnd(void)
     video_load_screen(ASSET_SCREEN_0, VIDEO_DIM);
     s_yellow();
     s_text(11, 6, "END OF THE DEMO", 15, 15, PAL_CHOSEN);
-    s_text(6, 11, "THE REST OF THE GAME IS IN", 26, 26, PAL_DIGITS);
-    s_text(6, 13, "CANDY.DAT, BESIDE THIS FILE", 27, 27, PAL_DIGITS);
+    if (g_pack_stale) {
+        s_text(6, 11, "CANDY.DAT IS NOT THIS VERSION", 29, 29, PAL_DIGITS);
+        s_text(6, 13, "GET THE ONE THAT GOES WITH IT", 29, 29, PAL_DIGITS);
+    } else {
+        s_text(6, 11, "THE REST OF THE GAME IS IN", 26, 26, PAL_DIGITS);
+        s_text(6, 13, "CANDY.DAT, BESIDE THIS FILE", 27, 27, PAL_DIGITS);
+    }
     s_text(8, 20, "PRESS ANY KEY", 13, 13, PAL_DIGITS);
     for (;;) {
         if (video_frame())

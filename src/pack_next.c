@@ -17,6 +17,7 @@
 
 static uint8_t s_handle;       /* (the file the reads are from: s_h0, or s_h1) */
 uint8_t g_pack_h0, g_pack_h1;  /* the .nex's, and candy.dat's (0: none) (pack_open.c) */
+uint8_t g_pack_stale;          /* candy.dat opened but not this build's */
 uint8_t g_pack_full;           /* candy.dat opened and of this build */
 uint8_t g_pack_levels = DEMO_LEVELS;
 uint32_t g_pack_base;          /* the pack's offset in the .nex */

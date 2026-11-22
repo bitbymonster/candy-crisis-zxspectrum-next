@@ -1747,9 +1747,15 @@ and quantised with sdcc's 16-bit divisions (`* 255 / 7`, `/ 255`) and multiplies
 * The base: the menu, game over, tiles, effects, the title's song (13), the tutorial's screen and
   song (0), then levels 1, 2, ... while the base fits `-Ddemo_limit` (default 1,400,000 bytes:
   the `.nex` is that plus ~260K of code, now 1,661,798).  `DEMO_LEVELS` in `assets.h` (3).
-* `candy.dat` ends with a 16-byte header (`CCDATA`, the data's size, the base's checksum):
-  `pack_open.c` (front end's bank, run once) opens it and checks it, so an old file, or a
-  download cut short, leaves the game a demo (`g_pack_full`, `g_pack_levels` 3 or 12).
+* `candy.dat` ends with a 16-byte header (`CCDATA`, `DATA_VERSION`, the data's size and checksum):
+  `pack_open.c` (front end's bank, run once) opens it and checks it against the build's
+  (`PACK_DATA_*`), so a file of other contents, or a download cut short, leaves the game a demo
+  (`g_pack_full`, `g_pack_levels` 3 or 12), whose end screen says "not this version" if the file
+  is there (`g_pack_stale`).  The header names the data, not the build: offsets are from its
+  start, so code and base changes (the menu's picture, the title's song) keep the same
+  candy.dat valid - one file serves many releases, until the later levels, their music or the
+  ending change.  Bump `DATA_VERSION` (`build_assets.py`) when the code reads the data differently
+  with the same bytes.
 * The demo's rules, each a "(port: ...)" in `level.c`: `InitCharacter` gives no character for a
   level not in the pack, so the game's end follows the last one, `PortTotalVictory`, which in
   the demo (`ending.c`) is `menu.c PortDemoEnd` instead of the ending; `SelectRandomLevel` folds a
@@ -1757,7 +1763,8 @@ and quantised with sdcc's 16-bit divisions (`* 255 / 7`, `/ 255`) and multiplies
   combo's replay do the same.
 * Main memory: the open and the check are in `pack_open.c`, out of it (the stack room is 852).
   `victory.c` moved to bank 3 for room in bank 23.
-* Checked: `logic_check.sh "1 6" 1 1 1` all the same; Next build in JNext: `screen_check.py
+* Checked: with a base asset changed, `candy.dat` is byte-identical (same checksum); a file with
+  a byte flipped gives the "not this version" screen; `logic_check.sh "1 6" 1 1 1` all the same; Next build in JNext: `screen_check.py
   --autoplay` 0, `music_check.py 4` and `2` 0 differ (level 4's song is read from candy.dat); level 3
   plays without candy.dat, level 4 shows the demo's end (an empty `--esxdos-stub-root`), the ending
   shows with it.  Host: `CC_DEMO=1` plays as the demo.  Not done: the download itself (needs the

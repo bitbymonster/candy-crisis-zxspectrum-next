@@ -74,6 +74,7 @@ LAYOUTS = [
 # (0, level 1's too); then levels 1, 2, ... while they fit.  The rest, and the ending, is candy.dat.
 DEMO_LIMIT = 1_400_000
 DATA_HEADER = 16
+DATA_VERSION = 1  # (candy.dat's format: bump when the code reads it differently)
 BASE_ALWAYS = {"TILES", "PALETTES", "SPRITES", "BLAST", "BALLOON", "SCREEN_MENU", "SCREEN_GAMEOVER",
                "SFX_AY", "SFX_PCM", "SONG_13", "SONG_0", "SCREEN_12"}
 SONGS = 15  # (the original's music.c k_songs + 1: ChooseMusic(0-14))
@@ -1414,15 +1415,19 @@ def main():
     base_size = sum(len(blobs[n]) for n in base)
     defs = [f"#define ASSET_{d[0]} {where[d[0]]}UL /* {d[1]} bytes{'' if d[0] in base else ', in candy.dat'} */"
             if isinstance(d, tuple) else d for d in defs]
-    # candy.dat: the extra part, then a header (DATA_HEADER bytes: "CCDATA", the data's size, the
-    # base's checksum, which says it is of the same build as the .nex - the offsets depend on the
-    # base).  At the end, so that a download cut short has none; at pack offset PACK_SIZE
-    base_crc = zlib.crc32(pack[:base_size])
-    header = b"CCDATA\0\0" + (len(pack) - base_size).to_bytes(4, "little") + base_crc.to_bytes(4, "little")
+    # candy.dat: the extra part, then a header (DATA_HEADER bytes: "CCDATA", DATA_VERSION, the
+    # data's size and its checksum).  The .nex takes the one file it was built with, whatever else
+    # changed since: the offsets are from the data's start, so the base may change size.  Bump
+    # DATA_VERSION by hand when the code reads the data differently (a new screen format) without
+    # the bytes changing.  The header is at the end, so that a download cut short has none; at pack
+    # offset PACK_SIZE.
+    data_crc = zlib.crc32(pack[base_size:])
+    header = b"CCDATA" + DATA_VERSION.to_bytes(2, "little") + (len(pack) - base_size).to_bytes(4, "little") \
+        + data_crc.to_bytes(4, "little")
     assert len(header) == DATA_HEADER
     defs += [f"#define PACK_BASE_SIZE {base_size}UL", f"#define PACK_DATA_HEADER {DATA_HEADER}",
-             f"#define PACK_DATA_SIZE {len(pack) - base_size}UL",
-             "#define PACK_DATA_HEADER_BYTES { " + ", ".join(str(b) for b in header) + " }", f"#define PACK_BASE_CRC 0x{base_crc:08x}UL",
+             f"#define PACK_DATA_SIZE {len(pack) - base_size}UL", f"#define PACK_DATA_CRC 0x{data_crc:08x}UL",
+             "#define PACK_DATA_HEADER_BYTES { " + ", ".join(str(b) for b in header) + " }",
              f"#define DEMO_LEVELS {demo} /* (the levels in the base: the rest are in candy.dat) */"]
     with open(os.path.join(a.out, "assets.h"), "w") as f:
         f.write("/* Made by tools/build_assets.py: offsets in pack.bin */\n#ifndef ASSETS_H\n#define ASSETS_H\n")

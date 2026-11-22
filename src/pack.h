@@ -20,9 +20,11 @@ int pack_init(void);
 /* The levels in the pack: 12 with candy.dat, else assets.h DEMO_LEVELS (game/port.h) */
 extern uint8_t g_pack_levels;
 
-/* 1 if candy.dat is there, and of this build (its header, last in it: size and the base's checksum),
+/* 1 if candy.dat is there, and of this build (its header, last in it: version, size and checksum),
  * so that the whole pack can be read; 0 for the demo, where the pack is the base alone */
 extern uint8_t g_pack_full;
+/* 1 if candy.dat is there but not the one this build wants (the demo's end says so) */
+extern uint8_t g_pack_stale;
 
 /* The next pack_read from offset (in the pack) */
 void pack_seek(uint32_t offset);

@@ -10,7 +10,7 @@
 #include "assets.h"
 #include "next_mem.h"
 
-extern uint8_t g_pack_h0, g_pack_h1, g_pack_full, g_pack_levels; /* (pack_next.c) */
+extern uint8_t g_pack_h0, g_pack_h1, g_pack_full, g_pack_stale, g_pack_levels; /* (pack_next.c) */
 extern uint32_t g_pack_base;
 
 /* F_OPEN of candy.dat (the current folder, as the settings file): its handle in g_pack_h1, 0 if
@@ -45,7 +45,7 @@ int pack_init(void)
     g_pack_h0 = *(volatile uint8_t *)0x4003;
     g_pack_base = *(volatile uint32_t *)0x4004;
     ZXN_NEXTREGA(0x52, mmu2);
-    /* candy.dat: its header, last, is "CCDATA", the rest's size and the base's checksum */
+    /* candy.dat: its header, last, is "CCDATA", its version, the rest's size and checksum */
     pack_call(s_open);
     if (g_pack_h1) {
         g_pack_full = 1;
@@ -54,6 +54,7 @@ int pack_init(void)
         for (i = 0; i < PACK_DATA_HEADER; i++)
             ok &= hdr[i] == want[i];
         g_pack_full = ok;
+        g_pack_stale = !ok;
         if (ok)
             g_pack_levels = 12;
     }

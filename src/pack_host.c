@@ -9,6 +9,7 @@
 
 static FILE *s_f;
 uint8_t g_pack_full = 1;
+uint8_t g_pack_stale;
 uint8_t g_pack_levels = 12;
 
 int pack_init(void)
