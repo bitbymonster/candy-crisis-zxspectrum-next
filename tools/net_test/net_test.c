@@ -37,7 +37,8 @@
 
 #define NT_RAW (NT_CHUNK + 512u) /* (the chunk, and the answer's header before it) */
 static uint8_t chunk[NT_RAW];
-static uint8_t rx_t, rx_ov; /* (rx_copy: the frame its wait began, and the FIFO's overflow flag, seen) */
+static uint16_t rx_c;
+static uint8_t rx_ov; /* (rx_copy: the frame its wait began, and the FIFO's overflow flag, seen) */
 static char hdr[400];
 static char line[100];
 
@@ -45,7 +46,7 @@ static char line[100];
 
 /* n bytes from the module to dst, as fast as it sends them (the FIFO has 512 bytes and no flow
  * control: at 1-2Mbaud a byte comes every 140-280 cycles, so this is asm; each byte is about
- * 113 cycles).  Gives up after 3 frames without a byte; how many came.  rx_ov is set if the
+ * 113 cycles).  Gives up after about 0.2 seconds without a byte (counted in polls: it runs with interrupts off); how many came.  rx_ov is set if the
  * FIFO overflowed (the status bit clears on read: every poll looks). */
 static uint16_t rx_copy(uint8_t *dst, uint16_t n) __naked
 {
@@ -58,6 +59,9 @@ static uint16_t rx_copy(uint8_t *dst, uint16_t n) __naked
         push de
         push hl
         push af
+        ld a, i
+        push af             ; (P/V: whether interrupts were on)
+        di                  ; (an interrupt routine of milliseconds would overflow the FIFO)
         push de             ; (n, for the count)
         ld a, d
         or e
@@ -71,8 +75,9 @@ static uint16_t rx_copy(uint8_t *dst, uint16_t n) __naked
     rc_n1:
         rrca
         jr c, rc_hit
-        ld a, (0x5c78)
-        ld (_rx_t), a       ; (waiting from this frame)
+        ld a, 0xff
+        ld (_rx_c), a       ; (waiting: about 0.2 seconds, in polls, as the frames do not count with interrupts off)
+        ld (_rx_c + 1), a
     rc_wait:
         ld bc, 0x133b
         in a, (c)
@@ -82,12 +87,14 @@ static uint16_t rx_copy(uint8_t *dst, uint16_t n) __naked
     rc_n2:
         rrca
         jr c, rc_hit
-        ld a, (_rx_t)
-        ld c, a
-        ld a, (0x5c78)
-        sub c
-        cp 3
-        jr c, rc_wait
+        push hl
+        ld hl, (_rx_c)
+        dec hl
+        ld (_rx_c), hl
+        ld a, h
+        or l
+        pop hl
+        jr nz, rc_wait
         jr rc_done
     rc_hit:
         inc b               ; (0x143b)
@@ -100,6 +107,10 @@ static uint16_t rx_copy(uint8_t *dst, uint16_t n) __naked
         jr nz, rc_poll
     rc_done:
         pop bc              ; n
+        pop af              ; (whether interrupts were on)
+        jp po, rc_off
+        ei
+    rc_off:
         ld h, b
         ld l, c
         or a
@@ -245,6 +256,7 @@ static uint16_t fetch(uint32_t from, uint16_t len, uint32_t *total)
     uint32_t content = 0;
     int n;
     uint16_t ov_raw = 0, ov_n = 0, ipds = 0;
+    uint8_t st[4] = {0, 0, 0, 0};
 
     sprintf(line, "AT+CIPSTART=\"TCP\",\"%s\",%u", NT_HOST, (unsigned)NT_PORT);
     if (at(line, 500) != 1) {
@@ -272,6 +284,8 @@ static uint16_t fetch(uint32_t from, uint16_t len, uint32_t *total)
             s_why = "answer too big";
             return 0;
         }
+        if (ipds < 4)
+            st[ipds] = z80_inp(UART_TX); /* (the FIFO's state as the copy begins; the overflow flag clears) */
         got = rx_copy(chunk + raw, (uint16_t)n);
         raw += got;
         if (rx_ov && !ov_raw) {
@@ -285,8 +299,8 @@ static uint16_t fetch(uint32_t from, uint16_t len, uint32_t *total)
         }
     }
     if ((rx_ov | z80_inp(UART_TX)) & 4) {
-        static char ovw[90];
-        sprintf(ovw, "FIFO overflow (raw %u, ipds %u, first at %u n %u, last %d)", raw, ipds, ov_raw, ov_n, n);
+        static char ovw[110];
+        sprintf(ovw, "FIFO overflow (raw %u, ipds %u, first at %u n %u, last %d, st %02x %02x %02x %02x, ov %02x)", raw, ipds, ov_raw, ov_n, n, st[0], st[1], st[2], st[3], rx_ov);
         s_why = ovw;
         return 0;
     }
@@ -439,7 +453,7 @@ int main(void)
                 fail(s_why);
             }
             printf("retry %u: %s\n", retry, s_why);
-            if (retry == 2 && s_baud != 115200UL) {
+            if (retry == 4 && s_baud != 115200UL) {
                 printf("back to 115200\n");
                 restore_baud();
             }
