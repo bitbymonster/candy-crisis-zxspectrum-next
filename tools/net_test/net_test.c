@@ -385,12 +385,12 @@ static uint8_t answers(uint32_t baud)
 /* The module's back at 115200, as NextZXOS expects it. */
 static void restore_baud(void)
 {
-    static const uint32_t rates[] = {115200UL, 2000000UL, 1152000UL, 576000UL};
+    static const uint32_t rates[] = {115200UL, 2000000UL, 1152000UL, 921600UL, 576000UL, 460800UL, NT_BAUD + 0UL};
     uint8_t i;
     if (s_baud == 115200UL)
         return;
-    for (i = 0; i < 4; i++)
-        if (answers(rates[i])) {
+    for (i = 0; i < 7; i++)
+        if (rates[i] && answers(rates[i])) {
             if (rates[i] != 115200UL) {
                 tx_str("AT+UART_CUR=115200,8,1,0,0\r\n");
                 wait_for("OK\r\n", NULL, NULL, 50);
@@ -403,9 +403,15 @@ static void restore_baud(void)
 /* the fastest of these that the module takes: its baud, or 0 for what it was */
 static uint32_t speed_up(void)
 {
+#if NT_BAUD
+    static const uint32_t rates[] = {NT_BAUD};
+#define NT_RATES 1
+#else
     static const uint32_t rates[] = {1152000UL, 2000000UL, 576000UL};
+#define NT_RATES 3
+#endif
     uint8_t i;
-    for (i = NT_FIRST; i < 3; i++) {
+    for (i = NT_FIRST; i < NT_RATES; i++) {
         sprintf(line, "AT+UART_CUR=%lu,8,1,0,0", (unsigned long)rates[i]);
         if (at(line, 50) != 1)
             continue;
