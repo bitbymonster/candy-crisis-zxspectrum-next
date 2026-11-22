@@ -44,7 +44,7 @@ static char line[100];
 
 /* ---- the module ---- */
 
-/* The module's answer to dst, as fast as it sends it, up to max bytes, until "\r\nCLOSED" (its
+/* The module's answer to dst, as fast as it sends it, up to max bytes, until "CLOSED" (its
  * end) has come, or nothing has for about rx_outer * 0.2 seconds.  Nothing is parsed in the loop:
  * the FIFO has 512 bytes and no flow control, and at 1-2Mbaud a byte comes every 140-280 cycles
  * (a C loop took far longer: it overflowed).  It is asm, ~125 cycles a byte, with interrupts off
@@ -142,10 +142,6 @@ static uint16_t rx_stream(uint8_t *dst, uint16_t max) __naked
         dec hl
         ld a, (hl)
         cp 0x43             ; C
-        jr nz, rc_no
-        dec hl
-        ld a, (hl)
-        cp 0x0a             ; (the line feed before it)
         jr nz, rc_no
         pop hl
         jp rc_done
@@ -301,7 +297,10 @@ static uint16_t fetch(uint32_t from, uint16_t len, uint32_t *total)
     rx_outer = 10; /* (a slow server: up to ~2 seconds before the answer starts) */
     got = rx_stream(chunk, NT_RAW);
     if ((rx_ov | z80_inp(UART_TX)) & 4) {
-        s_why = "FIFO overflow";
+        static char ovw[100];
+        sprintf(ovw, "FIFO overflow: got %u, ov %02x, cpu %02x, ends %s", got, rx_ov, ZXN_READ_REG(0x07),
+                got >= 6 && !memcmp(chunk + got - 6, "CLOSED", 6) ? "CLOSED" : "other");
+        s_why = ovw;
         return 0;
     }
     /* the markers out: "+IPD,n:" and n bytes, again and again */
@@ -482,7 +481,8 @@ int main(void)
         if (esx_f_write(h, s_body, n) != n)
             fail("the write to the SD card");
         off += n;
-        if (!(++dots & 15)) /* (a line every 16 chunks: the console would ask "scroll?" when full) */
+        z80_outp(0xfe, (uint8_t)(off >> 14) & 7); /* (the border changes colour a chunk: progress without the console) */
+        if (!NT_QUIET && !(++dots & 15)) /* (a line every 16 chunks: the console would ask "scroll?" when full) */
             printf("%lu / %lu\n", (unsigned long)off, (unsigned long)total);
     } while (off < total);
     esx_f_close(h);

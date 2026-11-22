@@ -13,6 +13,7 @@ cat > "$tmp/nt_config.h" <<EOF
 #define NT_OUT "$5"
 #define NT_CHUNK ${6:-8192}u
 #define NT_FIRST ${NT_FIRST:-0}
+#define NT_QUIET ${NT_QUIET:-0}
 #define NT_NOFAST ${NT_NOFAST:-0}
 EOF
 env ZCCCFG=$z88dk/lib/config PATH=$z88dk/bin:/usr/bin:/bin zcc +zxn -vn -SO2 -clib=sdcc_iy -startup=30 \
