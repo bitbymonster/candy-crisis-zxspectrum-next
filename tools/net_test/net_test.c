@@ -130,6 +130,20 @@ static void tx_str(const char *s)
         tx_byte((uint8_t)*s++);
 }
 
+/* a long send in pieces, a frame between them: the module's UART (a 128-byte FIFO) can lose bytes
+ * of a burst at 1-2Mbaud, and then waits for the rest of what CIPSEND promised */
+static void tx_paced(const char *s)
+{
+    uint8_t n = 0;
+    while (*s) {
+        tx_byte((uint8_t)*s++);
+        if (++n == 24) {
+            n = 0;
+            intrinsic_halt();
+        }
+    }
+}
+
 static void flush_rx(void)
 {
     while (rx_byte(2) >= 0)
@@ -249,7 +263,7 @@ static uint16_t fetch(uint32_t from, uint16_t len, uint32_t *total)
     }
     rx_ov = 0;
     (void)z80_inp(UART_TX); /* (clears the overflow flag) */
-    tx_str(req);
+    tx_paced(req);
     for (;;) {
         n = next_ipd(300);
         if (n < 0)
@@ -357,7 +371,7 @@ static void restore_baud(void)
 /* the fastest of these that the module takes: its baud, or 0 for what it was */
 static uint32_t speed_up(void)
 {
-    static const uint32_t rates[] = {2000000UL, 1152000UL, 576000UL};
+    static const uint32_t rates[] = {1152000UL, 2000000UL, 576000UL};
     uint8_t i;
     for (i = NT_FIRST; i < 3; i++) {
         sprintf(line, "AT+UART_CUR=%lu,8,1,0,0", (unsigned long)rates[i]);
@@ -388,7 +402,7 @@ static void fail(const char *what)
 int main(void)
 {
     uint32_t total = 0, off = 0;
-    uint16_t n, tries, t0, retry = 0;
+    uint16_t n, tries, t0, retry = 0, dots = 0;
     uint8_t h;
 
     intrinsic_ei(); /* (the ROM's interrupt counts FRAMES, the timeouts' clock) */
@@ -424,21 +438,26 @@ int main(void)
                 esx_f_close(h);
                 fail(s_why);
             }
-            printf("\x16\x08\x00retry %u: %s    ", retry, s_why);
+            printf("retry %u: %s\n", retry, s_why);
+            if (retry == 2 && s_baud != 115200UL) {
+                printf("back to 115200\n");
+                restore_baud();
+            }
             continue;
         }
         retry = 0;
         if (esx_f_write(h, s_body, n) != n)
             fail("the write to the SD card");
         off += n;
-        printf("\x16\x06\x00%lu / %lu    ", (unsigned long)off, (unsigned long)total); /* (AT 6,0: in place) */
+        if (!(++dots & 15)) /* (a line every 16 chunks: the console would ask "scroll?" when full) */
+            printf("%lu / %lu\n", (unsigned long)off, (unsigned long)total);
     } while (off < total);
     esx_f_close(h);
     nt_mark();
     t0 = FRAMES - t0;
     {
         uint8_t hz = (ZXN_READ_REG(0x05) & 4) ? 60 : 50;
-        printf("\x16\x0a\x00" "DONE %lu bytes, %u frames at %uHz: %lu bytes a second\n", (unsigned long)off, t0, hz,
+        printf("DONE %lu bytes, %u frames at %uHz: %lu bytes a second\n", (unsigned long)off, t0, hz,
                t0 ? (unsigned long)off * hz / t0 : 0UL);
     }
     restore_baud();
