@@ -24,6 +24,9 @@
 /* The menu shown until an item is chosen: that item */
 uint8_t TitleMenu(void);
 
+/* (menu.c) the end of the demo (no candy.dat): what it has, and the rest to get, until a key */
+void PortDemoEnd(void);
+
 /* (menu.c) the start: the video, the pack, the settings, the music, the game's: nonzero if the
  * pack is not there; each game's start: the menu's item (or the test hooks', main.c g_start_level
  * ...) begun - nonzero for Quit */

@@ -16,9 +16,9 @@ if resources == ''
                           check : true).stdout().strip()
 endif
 assets = custom_target('assets',
-  output : ['pack.bin', 'assets.h', 'loading.scr', 'sfx_data.h'],
+  output : ['pack.bin', 'assets.h', 'loading.scr', 'sfx_data.h', 'pack_base.bin', 'candy.dat'],
   command : [python, meson.current_source_dir() / 'tools/build_assets.py',
-             '-o', '@OUTDIR@', '--res', resources],
+             '-o', '@OUTDIR@', '--res', resources, '--demo-limit', get_option('demo_limit').to_string()],
   depend_files : files('tools/build_assets.py', 'tools/next_image.py', 'tools/mod2s3m.py', 'tools/s3m_prep.py',
                        'tools/sfx_ay.py', 'src/img/bitbymonster.png'),
   build_by_default : true,
@@ -90,14 +90,14 @@ if zcc.found()
     'MTypes' : 'BANK_20',
     'zap' : 'BANK_21', 'grays' : 'BANK_21', 'next' : 'BANK_21', 'opponent' : 'BANK_21',
     'control' : 'BANK_22', 'chunks' : 'BANK_22', 'pause' : 'BANK_22', 'tweak' : 'BANK_22', 'random' : 'BANK_22', 'score' : 'BANK_22',
-    'level' : 'BANK_23', 'victory' : 'BANK_23', 'hiscore' : 'BANK_23',
+    'level' : 'BANK_23', 'victory' : 'BANK_3', 'hiscore' : 'BANK_23',
     'video_load_next' : 'BANK_23', 'music_far' : 'BANK_22', 'sound_next' : 'BANK_22',
     'draw_column' : 'BANK_23',
-    'keys' : 'BANK_18', 'config' : 'BANK_18', 'menu' : 'BANK_18', # (the front end's)
+    'keys' : 'BANK_18', 'config' : 'BANK_18', 'pack_open' : 'BANK_18', 'menu' : 'BANK_18', # (the front end's)
     'tutorial' : 'BANK_19', 'balloon' : 'BANK_19', 'glow' : 'BANK_19', # (the tutorial's, with its tables and font; the hints' glow)
     'ending' : 'BANK_3', # (the end of the game's)
   }
-  next_platform = ['video_next', 'video_load_next', 'pack_next', 'input_next', 'music_next', 'music_far',
+  next_platform = ['video_next', 'video_load_next', 'pack_next', 'pack_open', 'input_next', 'music_next', 'music_far',
                    'sound_next'] # (in src/)
   far_page = { 'BANK_3' : '6', 'BANK_18' : '36', 'BANK_19' : '38', 'BANK_22' : '44', 'BANK_23' : '46' }
   far_files = []
@@ -115,7 +115,7 @@ if zcc.found()
                          'src/game/score.c', 'src/game/level.c', 'src/game/victory.c',
                          'src/game/hiscore.c', 'src/video_load_next.c', 'src/music_far.c',
                          'src/sound_next.c', 'src/draw_column.c', 'src/keys.c', 'src/config.c', 'src/menu.c',
-                         'src/game/tutorial.c', 'src/balloon.c', 'src/glow.c', 'src/ending.c'),
+                         'src/game/tutorial.c', 'src/balloon.c', 'src/glow.c', 'src/ending.c', 'src/pack_open.c'),
   )
   next_objs = []
   foreach n : common + next_platform
@@ -203,7 +203,7 @@ if zcc.found()
     depends : assets,
     depend_files : ['tools/nex_link.py', 'tools/nex_stub.asm'],
     command : [python, meson.current_source_dir() / 'tools/nex_link.py', '@OUTPUT@',
-               assets[2].full_path(), assets[0].full_path(), z88dk_path / 'bin/z88dk-z80asm', '--'] +
+               assets[2].full_path(), assets[4].full_path(), z88dk_path / 'bin/z88dk-z80asm', '--'] +
               next_link + ['@INPUT@', '-o', '@OUTDIR@/cc_next', '-m', '-create-app', '-subtype=nex'],
     build_by_default : true,
   )

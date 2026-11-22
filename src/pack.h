@@ -3,7 +3,12 @@
  * On the Next it is the end of the .nex itself, which stays open after loading
  * (tools/nex_stub.asm leaves the handle and the pack's offset in the file at the start of page
  * 174); it is read with NextZXOS's esxDOS calls (pack_next.c).  The host build reads pack.bin
- * from the current directory, or from $CC_PACK (pack_host.c). */
+ * from the current directory, or from $CC_PACK (pack_host.c).
+ *
+ * The pack is in two parts (tools/build_assets.py): the base, ASSET offsets below PACK_BASE_SIZE,
+ * in the .nex (GetIt downloads about 1.7MB at most), and the rest in candy.dat beside it - the
+ * later levels' screens and songs, and the end of the game.  Without candy.dat (pack_full 0) the
+ * game is the demo: title, tutorial and levels 1 to DEMO_LEVELS. */
 #ifndef PACK_H
 #define PACK_H
 
@@ -11,6 +16,13 @@
 
 /* Find the pack: 0 if it is there */
 int pack_init(void);
+
+/* The levels in the pack: 12 with candy.dat, else assets.h DEMO_LEVELS (game/port.h) */
+extern uint8_t g_pack_levels;
+
+/* 1 if candy.dat is there, and of this build (its header, last in it: size and the base's checksum),
+ * so that the whole pack can be read; 0 for the demo, where the pack is the base alone */
+extern uint8_t g_pack_full;
 
 /* The next pack_read from offset (in the pack) */
 void pack_seek(uint32_t offset);

@@ -8,14 +8,18 @@
 #include <arch/zxn.h>
 #include <intrinsic.h>
 
+#include "assets.h"
 #include "music_play.h"
 #include "next_mem.h"
 
 #define F_READ 0x9d
 #define F_SEEK 0x9f
 
-static uint8_t s_handle;
-static uint32_t s_base; /* the pack's offset in the file */
+static uint8_t s_handle;       /* (the file the reads are from: s_h0, or s_h1) */
+uint8_t g_pack_h0, g_pack_h1;  /* the .nex's, and candy.dat's (0: none) (pack_open.c) */
+uint8_t g_pack_full;           /* candy.dat opened and of this build */
+uint8_t g_pack_levels = DEMO_LEVELS;
+uint32_t g_pack_base;          /* the pack's offset in the .nex */
 static uint32_t s_offset;
 static void *s_buf;
 static uint16_t s_len;
@@ -76,21 +80,63 @@ void pack_call(void (*fn)(void))
         intrinsic_ei();
 }
 
-int pack_init(void)
-{
-    /* (tools/nex_stub.asm: the handle at offset 3 of its page, the pack's offset at 4-7) */
-    uint8_t mmu2 = ZXN_READ_REG(0x52);
-    ZXN_NEXTREGA(0x52, STUB_PAGE);
-    s_handle = *(volatile uint8_t *)0x4003;
-    s_base = *(volatile uint32_t *)0x4004;
-    ZXN_NEXTREGA(0x52, mmu2);
-    return 0;
-}
+/* The pack's offsets: the base's are in the .nex (g_pack_base on), those from PACK_BASE_SIZE on in
+ * candy.dat (when it is there: g_pack_full) from its start (its header is at PACK_SIZE, after
+ * the rest).  In asm, as sdcc's 32-bit arithmetic is library calls
+ * in main memory. */
+static const uint32_t s_split = PACK_BASE_SIZE;
 
-void pack_seek(uint32_t offset)
+void pack_seek(uint32_t offset) __naked
 {
-    s_offset = s_base + offset;
-    pack_call(s_seek);
+    (void)offset;
+    __asm
+        pop af              ; (the return)
+        pop de              ; offset, low
+        pop bc              ; high
+        push bc
+        push de
+        push af
+        ld (_s_offset), de
+        ld (_s_offset + 2), bc
+        ld hl, (_s_split)
+        ex de, hl
+        or a
+        sbc hl, de          ; offset - PACK_BASE_SIZE
+        ex de, hl
+        ld hl, (_s_split + 2)
+        ld a, c
+        sbc a, l
+        ld c, a
+        ld a, b
+        sbc a, h
+        ld b, a             ; BC:DE that; carry if the offset is in the base
+        jr c, seek_base
+        ld a, (_g_pack_full)
+        or a
+        jr z, seek_base
+        ld a, (_g_pack_h1)  ; candy.dat
+        ld (_s_handle), a
+        ld (_s_offset), de
+        ld (_s_offset + 2), bc
+        jr seek_go
+    seek_base:
+        ld a, (_g_pack_h0)       ; the .nex: from where the pack starts in it
+        ld (_s_handle), a
+        ld hl, (_s_offset)
+        ld de, (_g_pack_base)
+        add hl, de
+        ld (_s_offset), hl
+        ld hl, (_s_offset + 2)
+        ld de, (_g_pack_base + 2)
+        adc hl, de
+        ld (_s_offset + 2), hl
+    seek_go:
+        ld hl, _s_seek
+        push hl
+        call _pack_call
+        pop af
+        ret
+    __endasm;
 }
 
 /* (a read at a time at most: each esxDOS call holds the music's interrupt off - music_play.h) */

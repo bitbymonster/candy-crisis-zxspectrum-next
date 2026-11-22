@@ -1735,3 +1735,31 @@ and quantised with sdcc's 16-bit divisions (`* 255 / 7`, `/ 255`) and multiplies
   frames 4038 and 3089; after, 12000 frames clean, and seeds 3-10 at level 5 for 100 s.
 * Checked: `screen_check.py --autoplay --seed 1` 0 on the rebuilt Next build.  Not run:
   `logic_check.sh` (no change to the rules).
+
+## 2026-11-22: the demo, and candy.dat
+
+* GetIt downloads about 1.7MB at most (cause unknown; a guess: it buffers the file in the 2MB
+  Next's free RAM), and the `.nex` was 5.8MB.  The pack is now in two parts (`build_assets.py`):
+  the base, in the `.nex` (`pack_base.bin`), and the rest in `candy.dat` (the later levels'
+  screens and songs, the ending's pictures and song), which sits beside the `.nex`.  `pack.bin`
+  stays the whole pack (the host build, the checks).  Offsets are one range: `pack_seek`
+  (`pack_next.c`, in asm) sends those from `PACK_BASE_SIZE` to candy.dat's handle.
+* The base: the menu, game over, tiles, effects, the title's song (13), the tutorial's screen and
+  song (0), then levels 1, 2, ... while the base fits `-Ddemo_limit` (default 1,400,000 bytes:
+  the `.nex` is that plus ~260K of code, now 1,661,798).  `DEMO_LEVELS` in `assets.h` (3).
+* `candy.dat` ends with a 16-byte header (`CCDATA`, the data's size, the base's checksum):
+  `pack_open.c` (front end's bank, run once) opens it and checks it, so an old file, or a
+  download cut short, leaves the game a demo (`g_pack_full`, `g_pack_levels` 3 or 12).
+* The demo's rules, each a "(port: ...)" in `level.c`: `InitCharacter` gives no character for a
+  level not in the pack, so the game's end follows the last one, `PortTotalVictory`, which in
+  the demo (`ending.c`) is `menu.c PortDemoEnd` instead of the ending; `SelectRandomLevel` folds a
+  random level into the demo's, after the random number.  The high scores' backdrop and the best
+  combo's replay do the same.
+* Main memory: the open and the check are in `pack_open.c`, out of it (the stack room is 852).
+  `victory.c` moved to bank 3 for room in bank 23.
+* Checked: `logic_check.sh "1 6" 1 1 1` all the same; Next build in JNext: `screen_check.py
+  --autoplay` 0, `music_check.py 4` and `2` 0 differ (level 4's song is read from candy.dat); level 3
+  plays without candy.dat, level 4 shows the demo's end (an empty `--esxdos-stub-root`), the ending
+  shows with it.  Host: `CC_DEMO=1` plays as the demo.  Not done: the download itself (needs the
+  ESP/WiFi on a real Next), the demo's end screen is plain text, `sdcard_copy.py` copies the `.nex`
+  only (JNext finds candy.dat beside the `.nex` in builddir).

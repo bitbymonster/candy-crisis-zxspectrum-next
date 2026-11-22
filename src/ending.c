@@ -32,6 +32,7 @@
 #include "gameticks.h"
 #include "assets.h"
 #include "keys.h"
+#include "menu.h"
 #include "pack.h"
 #include "video.h"
 #ifdef __Z88DK_ZXNEXT__
@@ -373,6 +374,10 @@ void PortTotalVictory(void)
 {
     uint32_t lin = FAR0;
     uint8_t n;
+    if (!g_pack_full) { /* (the demo: the pictures and their song are in candy.dat) */
+        PortDemoEnd();
+        return;
+    }
     video_sprites_begin();
     video_sprites_end(0);
     video_clear(0, 0, TILEMAP_COLS, TILEMAP_ROWS);

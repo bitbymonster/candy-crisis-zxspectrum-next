@@ -41,6 +41,11 @@ typedef struct SDL_Rect {
  * game (the original's RegisteredVictory) */
 void PortGameOverScreen( void );
 void PortTotalVictory( void );
+/* (port) whether level lv (1-12, kTutorialLevel) is in the pack: all of them with candy.dat, else
+ * the demo's (assets.h DEMO_LEVELS); PortFoldLevel: lv if so, else the demo's level it stands
+ * for (src/menu.c) */
+int PortLevelReady( int lv );
+int PortFoldLevel( int lv );
 /* (port) the continue dialog's choice (pause.c HandleDialog): nonzero to continue, with credits
  * left (src/menu.c) */
 unsigned char PortContinue( unsigned char credits );

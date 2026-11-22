@@ -698,6 +698,47 @@ unsigned char PortHiscoreName(char *name, long score, unsigned char what)
  * (VIDEO_HOLD), then shown, the boards' tiles and sprites gone.  The song stopped already
  * (pause.c, victory.c: ChooseMusic(-1)). ---- */
 
+/* ---- the demo (pack.h): no candy.dat, so the levels after DEMO_LEVELS (and the ending) are not in
+ * the pack (g_pack_levels).  level.c InitCharacter gives no character for one that is not: the
+ * game's end - PortTotalVictory, which here is PortDemoEnd; and SelectRandomLevel keeps a random
+ * level (two players) to the demo's, as the high scores' backdrop is here. ---- */
+
+int PortLevelReady(int lv)
+{
+    return lv < 1 || lv > kLevels || lv <= g_pack_levels;
+}
+
+int PortFoldLevel(int lv)
+{
+    return PortLevelReady(lv) ? lv : (lv - 1) % g_pack_levels + 1;
+}
+
+void PortDemoEnd(void)
+{
+    uint8_t any, last = 1;
+    video_sprites_begin();
+    video_sprites_end(0);
+    video_clear(0, 0, TILEMAP_COLS, TILEMAP_ROWS);
+    video_load_screen(ASSET_SCREEN_0, VIDEO_DIM);
+    s_yellow();
+    s_text(11, 6, "END OF THE DEMO", 15, 15, PAL_CHOSEN);
+    s_text(6, 11, "THE REST OF THE GAME IS IN", 26, 26, PAL_DIGITS);
+    s_text(6, 13, "CANDY.DAT, BESIDE THIS FILE", 27, 27, PAL_DIGITS);
+    s_text(8, 20, "PRESS ANY KEY", 13, 13, PAL_DIGITS);
+    for (;;) {
+        if (video_frame())
+            return;
+        g_ticks++;
+        g_port_seed++;
+        input_read();
+        any = input_menu() || keys_any() != KEY_NONE;
+        if (any && !last)
+            break;
+        last = any;
+    }
+    video_clear(0, 0, TILEMAP_COLS, TILEMAP_ROWS);
+}
+
 void PortGameOverScreen(void)
 {
     uint8_t any, last = 1;
@@ -767,7 +808,7 @@ void ShowHiscore(void)
     }
     SetLayout(1); /* (the replay's, for its screen loaded at the end) */
     video_clear(0, 0, TILEMAP_COLS, TILEMAP_ROWS);
-    video_load_screen(backdrops[RandomBefore(12)], VIDEO_DIM);
+    video_load_screen(backdrops[PortFoldLevel(RandomBefore(12) + 1) - 1], VIDEO_DIM);
     s_yellow();
     s_text(14, 3, "HIGH SCORES", 11, 11, PAL_CHOSEN);
     for (i = 0; i < 10; i++) {
@@ -807,7 +848,7 @@ void ShowHiscore(void)
          * level.c InitCharacter's, the level - 1 */
         Combo c;
         PortGetCombo(&c);
-        if (c.lv >= 1 && c.lv <= 12) {
+        if (c.lv >= 1 && c.lv <= 12 && PortLevelReady(c.lv)) {
             video_load_screen(backdrops[c.lv - 1], VIDEO_FACES | VIDEO_HOLD);
             g_screen_held = c.lv;
         }

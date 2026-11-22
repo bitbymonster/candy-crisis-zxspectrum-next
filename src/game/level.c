@@ -132,6 +132,9 @@ MBoolean InitCharacter( int player, int level )
 	};
 	
 	character[player] = characterList[level];
+	/* (port: a level that is not in the pack - the demo has no candy.dat - is none, as the one
+	 * after the last: the game's end) */
+	if( !PortLevelReady( level ) ) character[player].picture = -1;
 	return (character[player].picture != -1);
 }
 
@@ -301,6 +304,7 @@ void IncrementLevel( void )
 void SelectRandomLevel( void )
 {
 	level = RandomBefore(kLevels) + 1;
+	level = PortFoldLevel( level ); /* (port: after the random number, which is the same) */
 }
 
 void InitDifficulty( )

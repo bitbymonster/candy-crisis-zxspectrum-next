@@ -29,6 +29,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import zlib
 
 import numpy as np
 from PIL import Image
@@ -67,6 +68,14 @@ LAYOUTS = [
 ]
 
 # the levels' pictures: backgroundID 1000, 1100 ... (level.c: picBoard + backgroundID)
+# The pack's base: the part in the .nex, which GetIt must be able to download (about 1.7MB; the
+# code and loader are the other 270K or so, so a base of 1.4MB makes a .nex of about 1.66MB).
+# Always in it: the shared pictures, the title's song (13), the tutorial's screen (12) and song
+# (0, level 1's too); then levels 1, 2, ... while they fit.  The rest, and the ending, is candy.dat.
+DEMO_LIMIT = 1_400_000
+DATA_HEADER = 16
+BASE_ALWAYS = {"TILES", "PALETTES", "SPRITES", "BLAST", "BALLOON", "SCREEN_MENU", "SCREEN_GAMEOVER",
+               "SFX_AY", "SFX_PCM", "SONG_13", "SONG_0", "SCREEN_12"}
 SONGS = 15  # (the original's music.c k_songs + 1: ChooseMusic(0-14))
 LEVEL_IDS = [1000 + 100 * i for i in range(12)] + [2300]
 OPP_FRAMES = 15         # the opponent's faces: kOppFrames (5) for each of 3 moods (opponent.c)
@@ -1208,14 +1217,16 @@ def main():
     ap.add_argument("--res", required=True)
     ap.add_argument("--lzsa")
     ap.add_argument("--check", help="also write check pictures into this directory")
+    ap.add_argument("--demo-limit", type=int, default=DEMO_LIMIT,
+                    help="the base pack's size at most (the part in the .nex): the demo's levels are those that fit")
     a = ap.parse_args()
     lzsa = find_lzsa(a.lzsa)
-    pack = bytearray()
-    defs = []
+    blobs = {}  # name -> data, in the order added
+    defs = []   # (strings; an asset's offset is known once the base is chosen: a (name, size) pair)
 
     def add(name, data):
-        defs.append(f"#define ASSET_{name} {len(pack)}UL /* {len(data)} bytes */")
-        pack.extend(data)
+        defs.append((name, len(data)))
+        blobs[name] = bytes(data)
 
     # the tiles: the blobs (4 a frame), the grays (4 a frame), the digits (2 a character, top and
     # bottom); the 16 palettes, for the tilemap and the sprites alike: the 7 colours, the 7
@@ -1380,13 +1391,48 @@ def main():
                 pair(s[0] for b, g, s, n in ps), pair(s[1] for b, g, s, n in ps),
                 pair(n[0] for b, g, s, n in ps), str(lay_["opp"][0]), str(lay_["stage"][0] - 24)]
         lay.append(f"#define LAYOUT_{'1P' if one else '2P'} {{ {', '.join(vals)} }}")
+    # The pack in two parts (src/pack.h): the base, in the .nex, and the rest, candy.dat.  The
+    # base has the menu, the title's song and the tutorial's, and the levels from the first as
+    # far as the limit allows (the .nex must fit GetIt's download: notes/design.md "Demo").
+    base = [n for n in blobs if n in BASE_ALWAYS]
+    size = sum(len(blobs[n]) for n in base)
+    demo = 0
+    for i in range(len(LEVEL_IDS) - 1):  # (level i + 1: its screen, board and song)
+        more = [n for n in (f"SCREEN_{i}", f"SELECT_{i}", f"SONG_{i}") if n in blobs and n not in base]
+        if size + sum(len(blobs[n]) for n in more) > a.demo_limit:
+            break
+        base += more
+        size += sum(len(blobs[n]) for n in more)
+        demo = i + 1
+    extra = [n for n in blobs if n not in base]
+    base = [n for n in blobs if n in base]  # (the order added)
+    where, at = {}, 0
+    for n in base + extra:
+        where[n] = at
+        at += len(blobs[n])
+    pack = b"".join(blobs[n] for n in base + extra)
+    base_size = sum(len(blobs[n]) for n in base)
+    defs = [f"#define ASSET_{d[0]} {where[d[0]]}UL /* {d[1]} bytes{'' if d[0] in base else ', in candy.dat'} */"
+            if isinstance(d, tuple) else d for d in defs]
+    # candy.dat: the extra part, then a header (DATA_HEADER bytes: "CCDATA", the data's size, the
+    # base's checksum, which says it is of the same build as the .nex - the offsets depend on the
+    # base).  At the end, so that a download cut short has none; at pack offset PACK_SIZE
+    base_crc = zlib.crc32(pack[:base_size])
+    header = b"CCDATA\0\0" + (len(pack) - base_size).to_bytes(4, "little") + base_crc.to_bytes(4, "little")
+    assert len(header) == DATA_HEADER
+    defs += [f"#define PACK_BASE_SIZE {base_size}UL", f"#define PACK_DATA_HEADER {DATA_HEADER}",
+             f"#define PACK_DATA_SIZE {len(pack) - base_size}UL",
+             "#define PACK_DATA_HEADER_BYTES { " + ", ".join(str(b) for b in header) + " }", f"#define PACK_BASE_CRC 0x{base_crc:08x}UL",
+             f"#define DEMO_LEVELS {demo} /* (the levels in the base: the rest are in candy.dat) */"]
     with open(os.path.join(a.out, "assets.h"), "w") as f:
         f.write("/* Made by tools/build_assets.py: offsets in pack.bin */\n#ifndef ASSETS_H\n#define ASSETS_H\n")
         f.write("\n".join(defs + [f"#define LEVEL_SCREENS {len(LEVEL_IDS)}",
                                   f"#define PACK_SIZE {len(pack)}UL"] + lay) + "\n#endif\n")
     open(os.path.join(a.out, "pack.bin"), "wb").write(pack)
+    open(os.path.join(a.out, "pack_base.bin"), "wb").write(pack[:base_size])
+    open(os.path.join(a.out, "candy.dat"), "wb").write(pack[base_size:] + header)
     open(os.path.join(a.out, "loading.scr"), "wb").write(loading_screen(a.res))
-    print(f"pack.bin: {len(pack)} bytes")
+    print(f"pack.bin: {len(pack)} bytes; base {base_size} (levels 1-{demo} and the tutorial), candy.dat {len(pack) - base_size + DATA_HEADER}")
 
 
 if __name__ == "__main__":
