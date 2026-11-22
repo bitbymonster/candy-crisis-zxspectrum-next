@@ -433,7 +433,7 @@ static void fail(const char *what)
 
 int main(void)
 {
-    uint32_t total = 0, off = 0;
+    uint32_t total = 0, off = NT_START;
     uint16_t n, tries, t0, retry = 0, dots = 0;
     uint8_t h;
 
