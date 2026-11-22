@@ -202,17 +202,27 @@ static uint8_t at(const char *cmd, uint16_t frames)
 
 /* The module's "+IPD,n:" before n bytes of the answer, or what ends it: n (0 or more), -1 nothing
  * for frames, -2 the connection closed, -3 an error */
+static uint8_t pre[40];  /* what the module sends before the first "+IPD" of an answer (a diagnosis) */
+static uint16_t pre_n;
+static uint8_t pre_on;
+
 static int next_ipd(uint16_t frames)
 {
     static const char ipd[] = "+IPD,";
     uint8_t m = 0, c = 0, e = 0;
     int ch, n;
     while ((ch = rx_byte(frames)) >= 0) {
+        if (pre_on) {
+            if (pre_n < sizeof(pre))
+                pre[pre_n] = (uint8_t)ch;
+            pre_n++;
+        }
         if (ch == ipd[m])
             m++;
         else
             m = ch == '+';
         if (m == 5) {
+            pre_on = 0;
             n = 0;
             while ((ch = rx_byte(frames)) >= 0 && ch != ':')
                 if (ch >= '0' && ch <= '9')
@@ -286,6 +296,8 @@ static uint16_t fetch_do(uint32_t from, uint16_t len, uint32_t *total)
         return 0;
     }
     rx_ov = 0;
+    pre_n = 0;
+    pre_on = 1;
     (void)z80_inp(UART_TX); /* (clears the overflow flag) */
     tx_paced(req);
     /* From here to the end of the answer the interrupts are off: an interrupt routine of a few
@@ -315,8 +327,11 @@ static uint16_t fetch_do(uint32_t from, uint16_t len, uint32_t *total)
         }
     }
     if ((rx_ov | z80_inp(UART_TX)) & 4) {
-        static char ovw[110];
-        sprintf(ovw, "FIFO overflow (raw %u, ipds %u, first at %u n %u, last %d, st %02x %02x %02x %02x, ov %02x)", raw, ipds, ov_raw, ov_n, n, st[0], st[1], st[2], st[3], rx_ov);
+        static char ovw[220];
+        uint8_t k, m = pre_n < sizeof(pre) ? (uint8_t)pre_n : sizeof(pre);
+        sprintf(ovw, "FIFO overflow (raw %u, ipds %u, first at %u n %u, last %d, st %02x %02x %02x %02x, ov %02x) before the first packet %u bytes: ", raw, ipds, ov_raw, ov_n, n, st[0], st[1], st[2], st[3], rx_ov, pre_n);
+        for (k = 0; k < m; k++)
+            ovw[strlen(ovw) + 1] = 0, ovw[strlen(ovw)] = pre[k] >= 32 && pre[k] < 127 ? (char)pre[k] : '.';
         s_why = ovw;
         return 0;
     }
@@ -437,7 +452,7 @@ int main(void)
 
     intrinsic_ei(); /* (the ROM's interrupt counts FRAMES, the timeouts' clock) */
     ZXN_NEXTREG(0x07, 3); /* 28MHz */
-    printf("net test: %s:%d%s\n", NT_HOST, NT_PORT, NT_PATH);
+    printf("net test %s %s: %s:%d%s\n", __DATE__, __TIME__, NT_HOST, NT_PORT, NT_PATH);
     z80_outp(UART_SEL, 0); /* the module's UART */
     flush_rx();
     for (tries = 0; tries < 5 && at("AT", 50) != 1; tries++)
