@@ -344,9 +344,16 @@ The plan for the rest: the demo fetches candy.dat itself over the ESP-01 WiFi mo
 * **Chunks.**  The UART has a 512-byte FIFO and no flow control, so nothing may be written to the
   SD card while the module is sending: one ranged GET a chunk, the chunk in RAM until the module
   says CLOSED, then written.  The same requests resume.  The server must answer 206.
-* **Speed** is the wire's: 115200 baud is ~11.5KB/s, so 4.2MB is ~7 minutes.  Faster means setting
-  the module's speed (AT+UART_CUR) and the Next's prescaler, which depends on the video timing -
-  not tried.
+* **Speed**: at NextZXOS's 115200 baud the wire gives ~11.5KB/s (4.2MB in ~7 minutes).  The
+  prototype switches the module with `AT+UART_CUR=<baud>,8,1,0,0` (2000000, else 1152000, else
+  576000) and sets the Next's prescaler to Fsys / baud (Fsys from NR 0x11; 17 bits, ports 0x153b
+  and 0x143b; not readable), then checks `AT`; it puts both back to 115200 when it ends, as
+  NextZXOS expects.  At these rates a byte comes every 140-280 cycles at 28MHz, so the receive is
+  asm (`rx_copy`, ~113 cycles a byte) into RAM, and **nothing slower than that may run while an
+  answer is coming**: the answer's header is parsed only after the connection closes (a first
+  version that parsed it between the packets overflowed the FIFO, which the status port's bit 2
+  reports).  Each chunk's overhead (connect, request) now dominates: keep-alive requests on one
+  connection, or bigger chunks, would cut it.
 * **Prototype**: `tools/net_test/` (`net_test.c`, `build.sh`, `range_server.py`): a small .nex that
   fetches a file this way and writes it.  In JNext (`--esp --esp-allow IP`, the server on the
   machine's LAN address, since loopback is refused): see notes/progress.md.

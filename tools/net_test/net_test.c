@@ -27,7 +27,7 @@
 #include <string.h>
 #include <z80.h>
 
-#include "nt_config.h" /* (build.sh writes it: NT_HOST, NT_PORT, NT_PATH, NT_OUT, NT_CHUNK) */
+#include "nt_config.h" /* (build.sh writes it: NT_HOST, NT_PORT, NT_PATH, NT_OUT, NT_CHUNK, NT_NOFAST) */
 
 #define UART_TX 0x133b /* write: a byte; read: status (bit 0: a byte waits) */
 #define UART_RX 0x143b /* read: a byte */
@@ -35,11 +35,78 @@
 
 #define FRAMES (*(volatile uint16_t *)23672) /* (the ROM's interrupt counts: 50 or 60 a second) */
 
-static uint8_t chunk[NT_CHUNK];
+#define NT_RAW (NT_CHUNK + 512u) /* (the chunk, and the answer's header before it) */
+static uint8_t chunk[NT_RAW];
+static uint8_t rx_t, rx_ov; /* (rx_copy: the frame its wait began, and the FIFO's overflow flag, seen) */
 static char hdr[400];
 static char line[100];
 
 /* ---- the module ---- */
+
+/* n bytes from the module to dst, as fast as it sends them (the FIFO has 512 bytes and no flow
+ * control: at 1-2Mbaud a byte comes every 140-280 cycles, so this is asm; each byte is about
+ * 113 cycles).  Gives up after 3 frames without a byte; how many came.  rx_ov is set if the
+ * FIFO overflowed (the status bit clears on read: every poll looks). */
+static uint16_t rx_copy(uint8_t *dst, uint16_t n) __naked
+{
+    (void)dst;
+    (void)n;
+    __asm
+        pop af              ; (the return)
+        pop hl              ; dst
+        pop de              ; n
+        push de
+        push hl
+        push af
+        push de             ; (n, for the count)
+        ld a, d
+        or e
+        jr z, rc_done
+    rc_poll:
+        ld bc, 0x133b
+        in a, (c)
+        bit 2, a
+        jr z, rc_n1
+        ld (_rx_ov), a
+    rc_n1:
+        rrca
+        jr c, rc_hit
+        ld a, (0x5c78)
+        ld (_rx_t), a       ; (waiting from this frame)
+    rc_wait:
+        ld bc, 0x133b
+        in a, (c)
+        bit 2, a
+        jr z, rc_n2
+        ld (_rx_ov), a
+    rc_n2:
+        rrca
+        jr c, rc_hit
+        ld a, (_rx_t)
+        ld c, a
+        ld a, (0x5c78)
+        sub c
+        cp 3
+        jr c, rc_wait
+        jr rc_done
+    rc_hit:
+        inc b               ; (0x143b)
+        in a, (c)
+        ld (hl), a
+        inc hl
+        dec de
+        ld a, d
+        or e
+        jr nz, rc_poll
+    rc_done:
+        pop bc              ; n
+        ld h, b
+        ld l, c
+        or a
+        sbc hl, de          ; n less what is left
+        ret
+    __endasm;
+}
 
 static int rx_byte(uint16_t frames)
 {
@@ -152,15 +219,18 @@ static uint32_t header_num(const char *name, char skip)
     return strtoul(p, NULL, 10);
 }
 
-/* The bytes from..from+len-1 of the file into chunk: how many, 0 on a failure (s_why says).
- * *total is the whole file's size, from the answer's Content-Range. */
+static uint8_t *s_body; /* (fetch's result: in chunk) */
+
+/* The bytes from..from+len-1 of the file: how many, 0 on a failure (s_why says); they are at s_body.
+ * *total is the whole file's size, from the answer's Content-Range.  The answer's bytes go
+ * straight into chunk, header and all (the header is parsed after, as the FIFO is not waited for). */
 static uint16_t fetch(uint32_t from, uint16_t len, uint32_t *total)
 {
     static char req[200];
-    uint16_t body = 0, hl = 0, i;
+    uint16_t raw = 0, hl = 0, i, got;
     uint32_t content = 0;
-    uint8_t got_hdr = 0;
-    int n, b;
+    int n;
+    uint16_t ov_raw = 0, ov_n = 0, ipds = 0;
 
     sprintf(line, "AT+CIPSTART=\"TCP\",\"%s\",%u", NT_HOST, (unsigned)NT_PORT);
     if (at(line, 500) != 1) {
@@ -177,52 +247,139 @@ static uint16_t fetch(uint32_t from, uint16_t len, uint32_t *total)
         s_why = "send";
         return 0;
     }
+    rx_ov = 0;
+    (void)z80_inp(UART_TX); /* (clears the overflow flag) */
     tx_str(req);
     for (;;) {
         n = next_ipd(300);
         if (n < 0)
             break;
-        for (i = 0; i < n; i++) {
-            if ((b = rx_byte(100)) < 0) {
-                s_why = "data stopped";
-                return 0;
-            }
-            if (!got_hdr) {
-                if (hl < sizeof(hdr) - 1)
-                    hdr[hl++] = (char)b;
-                hdr[hl] = 0;
-                if (hl >= 4 && !memcmp(hdr + hl - 4, "\r\n\r\n", 4)) {
-                    got_hdr = 1;
-                    if (memcmp(hdr, "HTTP/1.1 206", 12) && memcmp(hdr, "HTTP/1.0 206", 12)) {
-                        s_why = "not a 206 (a server without ranges?)";
-                        return 0;
-                    }
-                    content = header_num("Content-Length: ", 0);
-                    *total = header_num("Content-Range: bytes ", '/');
-                }
-            } else {
-                if (body < NT_CHUNK)
-                    chunk[body] = (uint8_t)b;
-                body++;
-            }
+        if ((uint16_t)n > NT_RAW - raw) {
+            s_why = "answer too big";
+            return 0;
         }
-        if (got_hdr && body >= content)
-            break;
+        got = rx_copy(chunk + raw, (uint16_t)n);
+        raw += got;
+        if (rx_ov && !ov_raw) {
+            ov_raw = raw;
+            ov_n = (uint16_t)n;
+        }
+        ipds++;
+        if (got != (uint16_t)n) {
+            s_why = "data stopped";
+            return 0;
+        }
     }
-    if (!got_hdr || body != content) {
-        s_why = got_hdr ? "short" : "no answer";
+    if ((rx_ov | z80_inp(UART_TX)) & 4) {
+        static char ovw[90];
+        sprintf(ovw, "FIFO overflow (raw %u, ipds %u, first at %u n %u, last %d)", raw, ipds, ov_raw, ov_n, n);
+        s_why = ovw;
+        return 0;
+    }
+    /* the header, now that nothing is coming (while the answer comes the FIFO has no time for it) */
+    for (i = 0; i + 3 < raw && i < 400; i++)
+        if (!memcmp(chunk + i, "\r\n\r\n", 4)) {
+            hl = i + 4;
+            break;
+        }
+    if (!hl) {
+        s_why = "no answer";
+        return 0;
+    }
+    memcpy(hdr, chunk, hl > sizeof(hdr) - 1 ? sizeof(hdr) - 1 : hl);
+    hdr[hl > sizeof(hdr) - 1 ? sizeof(hdr) - 1 : hl] = 0;
+    if (memcmp(hdr, "HTTP/1.1 206", 12) && memcmp(hdr, "HTTP/1.0 206", 12)) {
+        s_why = "not a 206 (a server without ranges?)";
+        return 0;
+    }
+    content = header_num("Content-Length: ", 0);
+    *total = header_num("Content-Range: bytes ", '/');
+    if (content > NT_CHUNK || raw != hl + content) {
+        s_why = "short";
         return 0;
     }
     /* the connection closes (the module says CLOSED); if it does not, close it */
-    if (!wait_for("CLOSED", NULL, NULL, 30))
+    if (n != -2 && !wait_for("CLOSED", NULL, NULL, 30))
         at("AT+CIPCLOSE", 100);
-    return body;
+    s_body = chunk + hl;
+    return (uint16_t)content;
 }
 
 /* ---- the program ---- */
 
+/* ---- the speed ---- */
+
+/* The UART's prescaler is Fsys / baud (Fsys from the video timing, NR 0x11; 17 bits, 0x153b and
+ * 0x143b: ports.txt).  Not readable, so the prescaler is set from the baud wanted. */
+static const uint32_t fsys[8] = {28000000UL, 28571429UL, 29464286UL, 30000000UL,
+                                 31000000UL, 32000000UL, 33000000UL, 27000000UL};
+static uint32_t s_baud = 0; /* (0: as NextZXOS left it) */
+
+static void set_baud(uint32_t baud)
+{
+    uint32_t p = (fsys[ZXN_READ_REG(0x11) & 7] + baud / 2) / baud;
+    z80_outp(UART_SEL, 0x10 | (uint8_t)((p >> 14) & 7)); /* (the ESP's, the high bits) */
+    z80_outp(UART_RX, (uint8_t)(p & 0x7f));
+    z80_outp(UART_RX, (uint8_t)(0x80 | ((p >> 7) & 0x7f)));
+    s_baud = baud;
+}
+
+/* answers at this baud (0: as it is)? */
+static uint8_t answers(uint32_t baud)
+{
+    uint8_t t;
+    if (baud)
+        set_baud(baud);
+    for (t = 0; t < 3; t++)
+        if (at("AT", 25) == 1)
+            return 1;
+    return 0;
+}
+
+/* The module's back at 115200, as NextZXOS expects it. */
+static void restore_baud(void)
+{
+    static const uint32_t rates[] = {115200UL, 2000000UL, 1152000UL, 576000UL};
+    uint8_t i;
+    if (s_baud == 115200UL)
+        return;
+    for (i = 0; i < 4; i++)
+        if (answers(rates[i])) {
+            if (rates[i] != 115200UL) {
+                tx_str("AT+UART_CUR=115200,8,1,0,0\r\n");
+                wait_for("OK\r\n", NULL, NULL, 50);
+            }
+            set_baud(115200UL);
+            return;
+        }
+}
+
+/* the fastest of these that the module takes: its baud, or 0 for what it was */
+static uint32_t speed_up(void)
+{
+    static const uint32_t rates[] = {2000000UL, 1152000UL, 576000UL};
+    uint8_t i;
+    for (i = NT_FIRST; i < 3; i++) {
+        sprintf(line, "AT+UART_CUR=%lu,8,1,0,0", (unsigned long)rates[i]);
+        if (at(line, 50) != 1)
+            continue;
+        if (answers(rates[i]))
+            return rates[i];
+        if (!answers(115200UL)) /* (the module is lost at the new rate? look for it) */
+            return 0;
+    }
+    return 0;
+}
+
+void nt_mark(void) /* (a place for a JNext script to log the time at: on execute @_nt_mark) */
+{
+    __asm
+    __endasm;
+}
+
 static void fail(const char *what)
 {
+    restore_baud();
     printf("\nFAILED: %s\n", what);
     for (;;)
         intrinsic_halt();
@@ -241,7 +398,7 @@ int main(void)
     flush_rx();
     for (tries = 0; tries < 5 && at("AT", 50) != 1; tries++)
         ;
-    if (tries == 5)
+    if (tries == 5 && !answers(115200UL)) /* (as NextZXOS leaves it, and then as it should be) */
         fail("the module does not answer AT");
     at("ATE0", 50);
     at("AT+CIPMUX=0", 50);
@@ -251,6 +408,11 @@ int main(void)
     wait_for("OK\r\n", "ERROR", NULL, 100);
     printf("module: %s\n", strstr(line, "STAIP") ? "has an address" : "no address (WiFi not set up?)");
 
+    if (!NT_NOFAST) {
+        uint32_t b = speed_up();
+        printf("baud: %lu\n", b ? (unsigned long)b : 115200UL);
+    }
+    nt_mark();
     h = esx_f_open(NT_OUT, ESX_MODE_W | ESX_MODE_OPEN_CREAT_TRUNC);
     if (errno)
         fail("cannot create " NT_OUT);
@@ -266,14 +428,20 @@ int main(void)
             continue;
         }
         retry = 0;
-        if (esx_f_write(h, chunk, n) != n)
+        if (esx_f_write(h, s_body, n) != n)
             fail("the write to the SD card");
         off += n;
         printf("\x16\x06\x00%lu / %lu    ", (unsigned long)off, (unsigned long)total); /* (AT 6,0: in place) */
     } while (off < total);
     esx_f_close(h);
+    nt_mark();
     t0 = FRAMES - t0;
-    printf("\x16\x0a\x00" "DONE %lu bytes, %u frames (%u bytes a frame)\n", (unsigned long)off, t0, t0 ? (unsigned)(off / t0) : 0);
+    {
+        uint8_t hz = (ZXN_READ_REG(0x05) & 4) ? 60 : 50;
+        printf("\x16\x0a\x00" "DONE %lu bytes, %u frames at %uHz: %lu bytes a second\n", (unsigned long)off, t0, hz,
+               t0 ? (unsigned long)off * hz / t0 : 0UL);
+    }
+    restore_baud();
     for (;;)
         intrinsic_halt();
 }

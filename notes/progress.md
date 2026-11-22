@@ -1787,3 +1787,9 @@ and quantised with sdcc's 16-bit divisions (`* 255 / 7`, `/ 255`) and multiplies
   a redirect, and a Range request with 206.  Not yet run on a real Next, or against bitby.monster
   from JNext/hardware; DNS names, a module that has not joined WiFi, and a connection that drops
   mid-way are untested.
+* Download prototype, faster (net_test.c): the module and the Next's UART to 2Mbaud (AT+UART_CUR and
+  the prescaler), an asm receive loop, the answer's header parsed after the connection closes;
+  baud back to 115200 at the end.  In JNext 300,000 bytes arrive byte-identical (`cmp`) in 244
+  frames (~1230 bytes a frame, ~60KB/s) against 205 before: the 16K chunks' per-request overhead
+  is now most of it.  Overflow of the FIFO is reported ("FIFO overflow (raw ..)").  Not yet run
+  on hardware in this version; KS1/KS2 boards untested (the UART ports are the same in the core).
