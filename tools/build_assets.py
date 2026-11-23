@@ -629,6 +629,8 @@ BOMB_FRAMES = 6                        # (kBombFuse1-3, kBlinkBomb1-3)
 GRAY_BEHIND = np.array([70, 64, 56])   # (what the grays' see-through parts are shown over)
 CHARRED = 0.55                         # (a charred blob's colours, darker by this)
 DIGITS = 41                            # (score.c characterList: A-Z . 0-9 ! " # $)
+EXTRA_CHARS = "/,:-"                   # (art/font_extra.png: more glyphs, after those, tools/make_font_extra.py)
+EXTRA_PNG = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "art", "font_extra.png")
 
 
 def quantised(frames, n=15):
@@ -662,6 +664,23 @@ def tiles_of(q):
 def sprite_of(q):
     """A 16x16 frame of shades -> a 4-bit sprite pattern (128 bytes, by rows)"""
     return bytes(int(q[y, x]) << 4 | int(q[y, x + 1]) for y in range(16) for x in range(0, 16, 2))
+
+
+def extra_glyphs(h):
+    """art/font_extra.png's glyphs (8 x 16 cells, one for each of EXTRA_CHARS, its ink the opaque
+    pixels darker than mid grey) coloured as the font's own: row by row as the letter H's inside
+    (h, its (rgb, opaque)), the edge of the ink as H's edge."""
+    a = np.asarray(Image.open(EXTRA_PNG).convert("RGBA")).astype(float)
+    assert a.shape[:2] == (16, 8 * len(EXTRA_CHARS)), f"{EXTRA_PNG}: {len(EXTRA_CHARS)} cells of 8 x 16"
+    ink = (a[..., 3] >= 128) & (luma(a[..., :3]) < 128)
+    rgb, _ = h
+    out = []
+    for i in range(len(EXTRA_CHARS)):
+        m = ink[:, i * 8:i * 8 + 8]
+        p = np.pad(m, 1)
+        edge = m & ~(p[:-2, 1:-1] & p[2:, 1:-1] & p[1:-1, :-2] & p[1:-1, 2:])
+        out.append((np.where(edge[..., None], rgb[:, 0:1], rgb[:, 1:2]), m))
+    return out
 
 
 def extras_asset(res):
@@ -718,6 +737,7 @@ def extras_asset(res):
     dcov = half(dmask)
     drgb = half(dimg * dmask[..., None]) / np.maximum(dcov, 1e-6)[..., None]
     digits = [(drgb[:, i * 8:i * 8 + 8], dcov[:, i * 8:i * 8 + 8] >= 0.5) for i in range(DIGITS)]
+    digits += extra_glyphs(digits[7])  # (after the font's: menu.c s_text finds them by EXTRA_CHARS)
     dq, d_pal = quantised(digits)
     return gq, tq, bq, gb_pal, dq, d_pal, w_pal
 
@@ -1254,7 +1274,8 @@ def main():
     defs += [f"#define TILES_SIZE {len(tiles)}", f"#define SPRITES_SIZE {len(sprites)}",
              f"#define TILE_GRAY (TILE_BLOB + {BLOB_FRAMES * 4})",
              f"#define TILE_DIGIT (TILE_GRAY + {GRAY_FRAMES * 4})",
-             f"#define TILES_COUNT (TILE_DIGIT + {DIGITS * 2})",
+             f"#define TILES_COUNT (TILE_DIGIT + {(DIGITS + len(EXTRA_CHARS)) * 2})",
+             f'#define EXTRA_CHARS "{EXTRA_CHARS}"',
              "#define SPR_BLOB 0", f"#define SPR_GRAY {BLOB_FRAMES}", f"#define SPR_BOMB_TOP {BLOB_FRAMES + GRAY_FRAMES}",
              f"#define SPR_BOMB_BOTTOM {BLOB_FRAMES + GRAY_FRAMES + BOMB_FRAMES}",
              f"#define SPRITE_PATTERNS {len(sprites) // 128}",

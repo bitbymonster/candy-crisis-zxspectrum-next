@@ -266,7 +266,7 @@ uint8_t download_ask(uint8_t settings)
     s_plain(4, settings ? "THE GAME NEEDS A 4MB DATA FILE" : "THE NEXT LEVEL NEEDS A 4MB DATA FILE", 1);
     s_page("CHECKING THE WIFI", "", "", "", "");
     if (!download_wifi()) {
-        s_page("WIFI IS NOT AVAILABLE HERE", "DOWNLOAD CANDY.DAT FROM", "BITBY.MONSTER", "",
+        s_page("WIFI IS NOT AVAILABLE HERE", "DOWNLOAD FROM", "BITBY.MONSTER/CANDY", "",
                "PRESS ANY KEY TO RETURN TO MENU");
         PortDemoKey();
         return 0;

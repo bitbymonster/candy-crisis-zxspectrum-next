@@ -1864,3 +1864,9 @@ and quantised with sdcc's 16-bit divisions (`* 255 / 7`, `/ 255`) and multiplies
   the cursor goes from REFRESH to DONE.  Main memory: 771 bytes left for the stack (768 is the
   build's floor).
 
+* The font's missing characters: `art/font_extra.png` (committed; 8 x 16 cells for "/,:-", made by
+  `tools/make_font_extra.py`, hand-editable: ink is any opaque pixel darker than mid grey).
+  `build_assets.py extra_glyphs` colours them as the letter H (gradient, darker edge) and adds them
+  to the tiles after the font's 41 (`EXTRA_CHARS` in assets.h; `menu.c s_text` finds them).  The
+  unavailable page now reads "DOWNLOAD FROM / BITBY.MONSTER/CANDY".  `screen_check.py`: 0 differ.
+

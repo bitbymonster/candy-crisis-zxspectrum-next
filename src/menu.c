@@ -249,15 +249,20 @@ static uint8_t s_c_row_at, s_c_col; /* the cell chosen: its row, column (0, 1: t
 /* the text of n characters (at most C_WIDTH: blanks after) at col, row in palette pal */
 static void s_text(uint8_t col, uint8_t row, const char *text, uint8_t n, uint8_t width, uint8_t pal)
 {
+    static const char extra[] = EXTRA_CHARS; /* (the glyphs after the font's 41: build_assets.py) */
     for (uint8_t i = 0; i < width; i++, col++) {
         char c = i < n ? text[i] : ' ';
         uint8_t k = 0;
         while (k < 41 && characterList[k] != c)
             k++;
+        for (uint8_t e = 0; k == 41 && e < sizeof(extra) - 1; e++)
+            if (extra[e] == c)
+                k = (uint8_t)(42 + e);
         if (k == 41) {
             video_tile(col, row, TILE_BLANK, 0);
             video_tile(col, row + 1, TILE_BLANK, 0);
         } else {
+            k = k > 41 ? (uint8_t)(k - 1) : k; /* (41 was "not found": the extras are 41 on) */
             video_tile(col, row, TILE_DIGIT + k * 2, pal);
             video_tile(col, row + 1, TILE_DIGIT + k * 2 + 1, pal);
         }
