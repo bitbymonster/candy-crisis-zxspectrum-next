@@ -354,7 +354,12 @@ The plan for the rest: the demo fetches candy.dat itself over the ESP-01 WiFi mo
   version that parsed it between the packets overflowed the FIFO, which the status port's bit 2
   reports).  Each chunk's overhead (connect, request) now dominates: keep-alive requests on one
   connection, or bigger chunks, would cut it.
-* **Prototype**: `tools/net_test/` (`net_test.c`, `build.sh`, `range_server.py`): a small .nex that
+* **The library**: `lib/zxnet/` (`zxnet.h`, `zxnet.c`), the downloader on its own with no game code in it,
+  so another project can copy the folder: `zxnet_open`, `zxnet_fetch` (one ranged GET into the caller's
+  buffer), `zxnet_download` (a whole file to an open esxDOS file, with retry, resume at `start`, a
+  progress callback), `zxnet_close`.  The caller supplies the host, path, buffer and the file; no user
+  settings (a download that happens once picks its speed itself: 1152000, else 576000, else 115200).
+* **Prototype**: `tools/net_test/` (a client of the library) (`net_test.c`, `build.sh`, `range_server.py`): a small .nex that
   fetches a file this way and writes it.  In JNext (`--esp --esp-allow IP`, the server on the
   machine's LAN address, since loopback is refused): see notes/progress.md.
 

@@ -1814,3 +1814,11 @@ and quantised with sdcc's 16-bit divisions (`* 255 / 7`, `/ 255`) and multiplies
     now waits out what is still coming, sends AT+CIPCLOSE and checks AT.  `short` now says raw/hdr/content.
   * The 'bytes a second' line is wrong on hardware (the frame counter stops with interrupts off); time
     it by hand.  Not tested: KS1/KS2, DNS (bitby.monster), a dropped connection mid-way.
+* The downloader is now a library, `lib/zxnet/` (see notes/design.md), with `tools/net_test` as its client.
+  The request's pacing is a ~1ms busy wait instead of a frame's `halt` and the replies are drained, not
+  waited for, before each command: in JNext 300,000 bytes arrive byte-identical (`cmp`) in 195 frames,
+  against 244.  On hardware the previous version (2:51 for 4.17MB at 1152000, no retries on that run):
+  connecting 27s, requesting 26s, the card 64s (250ms per 16KB), receiving ~54s.  Not yet re-run on
+  hardware with the shorter waits (the pacing is the risk: 2000000 baud once lost the request's bytes).
+  (JNext: the build in `jnext/build` does not run .nex files here; the worktree one,
+  `jnext-worktrees/mouse-click-capture-pref/build/jnext`, does; the ESP wants a LAN address, not 127.0.0.1.)
