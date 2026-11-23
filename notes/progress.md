@@ -1801,3 +1801,16 @@ and quantised with sdcc's 16-bit divisions (`* 255 / 7`, `/ 255`) and multiplies
   into RAM up to "\r\nCLOSED", nothing parsed meanwhile, and the markers are taken out after.  In JNext
   the whole candy.dat, 4,171,857 bytes, arrives byte-identical (`cmp`) in 4582 frames (~45KB/s).
 
+* Download prototype on hardware, verified: the whole candy.dat (4,171,857 bytes) downloaded to the
+  SD card with a matching `shasum`, at 115200 and at 1152000 (no retries on the second).  What it took:
+  * `.HTTP` (the distribution's dot command) was tried and rejected: `-r` loses bytes (a 100,000-byte file
+    came out 80,280, differing from byte 1962: the FIFO overflows while it writes to the card), and the
+    4MB run hung the Next.  Writing only after the connection has closed (as net_test does) is what works.
+  * The chunks past 884,736 overflowed the FIFO at 576000 and 1152000 but not at 115200: the request
+    was exactly 96 bytes (4 pieces of 24, a number that depends on the offsets' digits) and `tx_paced`
+    halted a frame after the last piece, when the module had already begun its answer (`first at 0`,
+    `st 1d`, `frames 4`).  No halt after the last piece.
+  * A failed chunk left the module's one connection open, so the retries all said "connect": `recover()`
+    now waits out what is still coming, sends AT+CIPCLOSE and checks AT.  `short` now says raw/hdr/content.
+  * The 'bytes a second' line is wrong on hardware (the frame counter stops with interrupts off); time
+    it by hand.  Not tested: KS1/KS2, DNS (bitby.monster), a dropped connection mid-way.

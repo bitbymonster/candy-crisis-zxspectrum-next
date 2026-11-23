@@ -38,6 +38,8 @@
 #define NT_RAW (NT_CHUNK + 1024u) /* (the chunk, and the answer's header before it) */
 static uint8_t chunk[NT_RAW];
 static uint16_t rx_c;
+static uint16_t rx_ovp;
+static uint8_t rx_ovn;
 static uint8_t rx_c2, rx_outer, rx_ov; /* (rx_stream: its wait's counters, and the FIFO's overflow status, seen) */
 static char hdr[400];
 static char line[100];
@@ -74,6 +76,7 @@ static uint16_t rx_stream(uint8_t *dst, uint16_t max) __naked
         bit 2, a
         jr z, rc_n1
         ld (_rx_ov), a
+        call rc_note
     rc_n1:
         rrca
         jr c, rc_hit
@@ -88,6 +91,7 @@ static uint16_t rx_stream(uint8_t *dst, uint16_t max) __naked
         bit 2, a
         jr z, rc_n2
         ld (_rx_ov), a
+        call rc_note
     rc_n2:
         rrca
         jr c, rc_hit
@@ -159,6 +163,19 @@ static uint16_t rx_stream(uint8_t *dst, uint16_t max) __naked
         or a
         sbc hl, de          ; max less what is left
         ret
+    rc_note:                ; (the first overflow seen: where in the buffer; and how many polls saw one)
+        push af
+        ld a, (_rx_ovn)
+        or a
+        jr nz, rc_note2
+        ld (_rx_ovp), hl
+    rc_note2:
+        inc a
+        jr z, rc_note3
+        ld (_rx_ovn), a
+    rc_note3:
+        pop af
+        ret
     __endasm;
 }
 
@@ -195,7 +212,7 @@ static void tx_paced(const char *s)
     uint8_t n = 0;
     while (*s) {
         tx_byte((uint8_t)*s++);
-        if (++n == 24) {
+        if (++n == 24 && *s) { /* (not after the last piece: the answer comes at once, and the FIFO holds 512 bytes) */
             n = 0;
             intrinsic_halt();
         }
@@ -275,6 +292,8 @@ static uint16_t fetch(uint32_t from, uint16_t len, uint32_t *total)
     static char req[200];
     uint16_t got, raw = 0, hl = 0, i, p, q, n, ipds = 0;
     uint32_t content = 0;
+    uint16_t f0, f1;
+    uint8_t st1;
 
     sprintf(line, "AT+CIPSTART=\"TCP\",\"%s\",%u", NT_HOST, (unsigned)NT_PORT);
     if (at(line, 500) != 1) {
@@ -292,13 +311,19 @@ static uint16_t fetch(uint32_t from, uint16_t len, uint32_t *total)
         return 0;
     }
     rx_ov = 0;
+    rx_ovn = 0;
     (void)z80_inp(UART_TX); /* (clears the overflow flag) */
+    f0 = FRAMES;
     tx_paced(req);
+    st1 = z80_inp(UART_TX); /* (what the FIFO shows when the request is out: bit 2 overflow, bit 3 3/4 full; the read clears the overflow, so it is added to rx_ov) */
+    rx_ov |= st1 & 4;
+    f1 = FRAMES - f0;
     rx_outer = 10; /* (a slow server: up to ~2 seconds before the answer starts) */
     got = rx_stream(chunk, NT_RAW);
     if ((rx_ov | z80_inp(UART_TX)) & 4) {
         static char ovw[100];
-        sprintf(ovw, "FIFO overflow: got %u, ov %02x, cpu %02x, ends %s", got, rx_ov, ZXN_READ_REG(0x07),
+        sprintf(ovw, "FIFO overflow: got %u, first at %u, seen %u, req %u st %02x frames %u, ends %s", got,
+                (unsigned)(rx_ovp - (uint16_t)chunk), rx_ovn, (unsigned)strlen(req), st1, f1,
                 got >= 6 && !memcmp(chunk + got - 6, "CLOSED", 6) ? "CLOSED" : "other");
         s_why = ovw;
         return 0;
@@ -340,7 +365,11 @@ static uint16_t fetch(uint32_t from, uint16_t len, uint32_t *total)
     content = header_num("Content-Length: ", 0);
     *total = header_num("Content-Range: bytes ", '/');
     if (content > NT_CHUNK || raw != hl + content) {
-        s_why = "short";
+        {
+            static char shw[60];
+            sprintf(shw, "short: raw %u hdr %u content %lu got %u", raw, hl, (unsigned long)content, got);
+            s_why = shw;
+        }
         return 0;
     }
     (void)ipds;
@@ -429,6 +458,18 @@ void nt_mark(void) /* (a place for a JNext script to log the time at: on execute
     __endasm;
 }
 
+/* After a chunk failed the module may still be sending, or hold the connection open (it allows one:
+ * the next AT+CIPSTART would be refused, "connect"): let it finish, close it, and check it answers. */
+static void recover(void)
+{
+    uint8_t i;
+    for (i = 0; i < 30; i++) /* (about 0.6 seconds of whatever is still coming, thrown away) */
+        flush_rx();
+    (void)at("AT+CIPCLOSE", 100);
+    flush_rx();
+    (void)at("AT", 100);
+}
+
 static void fail(const char *what)
 {
     restore_baud();
@@ -477,6 +518,7 @@ int main(void)
                 fail(s_why);
             }
             printf("retry %u: %s\n", retry, s_why);
+            recover();
             if (retry == 4 && s_baud != 115200UL) {
                 printf("back to 115200\n");
                 restore_baud();
