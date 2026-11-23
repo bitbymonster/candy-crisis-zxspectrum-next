@@ -119,6 +119,17 @@ static void s_say(uint8_t row, const char *text, uint8_t bright)
     s_map();
 }
 
+/* (the same, without s_map: the offer's page keeps the game's code at 0x4000) */
+static void s_plain(uint8_t row, const char *text, uint8_t bright)
+{
+    char t[40];
+    uint8_t n;
+    for (n = 0; text[n] && n < sizeof(t) - 1; n++)
+        t[n] = text[n];
+    t[n] = 0;
+    PortDownloadText(row, t, bright);
+}
+
 static void s_percent(uint32_t done)
 {
     uint16_t d = (uint16_t)(done >> 12), t = (uint16_t)(TOTAL >> 12);
@@ -162,6 +173,15 @@ static void s_fail(const char *what, const char *more)
 {
     s_say(R_STATUS, what, 1);
     s_say(R_NOTE, more ? more : "", 0);
+}
+
+uint8_t download_wifi(void)
+{
+    uint8_t r;
+    music_stop();
+    r = zxnet_open(115200UL);
+    zxnet_close();
+    return r == ZXNET_OK;
 }
 
 uint8_t download_candy(void)
@@ -228,4 +248,37 @@ out:
     ZXN_NEXTREGA(0x52, CODE_MID_PAGE);
     ZXN_NEXTREGA(0x53, CODE_MID_PAGE + 1);
     return ok;
+}
+
+/* the offer's page: the lines at rows 8 to 14, 19 and 21 (the font has no ',' ':' or '/') */
+static void s_page(const char *a, const char *b, const char *c, const char *d, const char *e)
+{
+    s_plain(8, a, 0);
+    s_plain(10, b, 0);
+    s_plain(12, c, 0);
+    s_plain(14, "", 0);
+    s_plain(19, d, 1);
+    s_plain(21, e, 0);
+}
+
+uint8_t download_ask(uint8_t settings)
+{
+    s_plain(4, settings ? "THE GAME NEEDS A 4MB DATA FILE" : "THE NEXT LEVEL NEEDS A 4MB DATA FILE", 1);
+    s_page("CHECKING THE WIFI", "", "", "", "");
+    if (!download_wifi()) {
+        s_page("WIFI IS NOT AVAILABLE HERE", "DOWNLOAD CANDY.DAT FROM", "BITBY.MONSTER", "",
+               "PRESS ANY KEY TO RETURN TO MENU");
+        PortDemoKey();
+        return 0;
+    }
+    s_page(g_pack_stale ? "YOUR DATA FILE NEEDS TO BE UPDATED" : "THE REST OF THE GAME NEEDS MORE DATA",
+           "WHICH CAN BE DOWNLOADED SEPARATELY", "", "PRESS ENTER OR SPACE TO START NOW",
+           "ANY OTHER KEY TO RETURN TO THE MENU");
+    s_plain(14, "WIFI DOWNLOAD TAKES A FEW MINUTES", 0);
+    if (!PortDemoKey())
+        return 0;
+    (void)download_candy(); /* (its result is on the screen) */
+    s_plain(23, "PRESS ANY KEY", 0);
+    PortDemoKey();
+    return g_pack_full;
 }

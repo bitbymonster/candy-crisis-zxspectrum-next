@@ -1851,3 +1851,16 @@ and quantised with sdcc's 16-bit divisions (`* 255 / 7`, `/ 255`) and multiplies
   board and the score shown (15040).  (3) the settings page, DOWNLOAD row: the download on its own
   screen, then the menu again.  `tools/logic_check.sh`: all the same (the hooks are never reached
   with the full pack).  Not run on hardware yet; bank 18 has 40 bytes free.
+
+## 2026-11-23: the offer's wording, the WiFi check, the data file row
+
+* New wording (the author's), the offer page now in `download.c download_ask` (bank 3: bank 18
+  was 269 bytes over; its text is read there, drawn through `PortDownloadText`, the key through
+  `PortDemoKey`).  The WiFi is checked first (`download_wifi`: the module answers and has an
+  address, at 115200, closed again); if not, "WIFI IS NOT AVAILABLE HERE / DOWNLOAD CANDY.DAT FROM
+  BITBY.MONSTER" (the font has no '/' or ','), a key, back.  The settings row is "DATA FILE",
+  cell DOWNLOAD or INSTALLED; installed, the cursor skips it.  JNext: without `--esp` the
+  unavailable page; with it the offer; with candy.dat beside the .nex the row says INSTALLED and
+  the cursor goes from REFRESH to DONE.  Main memory: 771 bytes left for the stack (768 is the
+  build's floor).
+

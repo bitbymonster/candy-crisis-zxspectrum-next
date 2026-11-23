@@ -243,9 +243,8 @@ static uint8_t s_frame(void)
 
 static const uint8_t s_c_row[C_ROWS] = {13, 15, 17, 19, 21, 23, 25, 27}; /* (tile rows: 2 each; 27 at lines 220-235) */
 static const char *const s_c_label[C_ROWS] = {"LEFT", "RIGHT", "ROTATE", "DROP", "JOYSTICK",
-                                              "REFRESH", "DOWNLOAD", "DONE"};
+                                              "REFRESH", "DATA FILE", "DONE"};
 static uint8_t s_c_row_at, s_c_col; /* the cell chosen: its row, column (0, 1: the player) */
-static uint8_t s_get(void);          /* (the demo's section, below: the download and its result) */
 
 /* the text of n characters (at most C_WIDTH: blanks after) at col, row in palette pal */
 static void s_text(uint8_t col, uint8_t row, const char *text, uint8_t n, uint8_t width, uint8_t pal)
@@ -284,7 +283,7 @@ static void s_cell(uint8_t r, uint8_t p, uint8_t waiting)
             for (const char *t = "UNCHANGED"; *t; t++)
                 text[n++] = *t;
     } else if (r == C_DL) {
-        for (const char *t = g_pack_full ? "ALL HERE" : "NOT HERE"; *t; t++)
+        for (const char *t = g_pack_full ? "INSTALLED" : "DOWNLOAD"; *t; t++)
             text[n++] = *t;
     } else if (r == C_JOY) {
         if (g_joystick[p])
@@ -384,9 +383,9 @@ static uint8_t s_settings(void)
         if (pressed & M_BACK)
             break;
         if (pressed & M_UP && r > 0)
-            s_c_move(r - 1, c);
+            s_c_move(r - 1 == C_DL && g_pack_full ? r - 2 : r - 1, c); /* (the data file's row is skipped when it is installed: nothing to do there) */
         else if (pressed & M_DOWN && r < C_ROWS - 1)
-            s_c_move(r + 1, c);
+            s_c_move(r + 1 == C_DL && g_pack_full ? r + 2 : r + 1, c);
         else if (pressed & M_LEFT && c > 0 && r <= C_JOY)
             s_c_move(r, 0);
         else if (pressed & M_RIGHT && c < 1 && r <= C_JOY)
@@ -400,7 +399,8 @@ static uint8_t s_settings(void)
             if (!g_pack_full) { /* (its own screen: the menu then begins again, as after a game) */
                 config_save();
                 video_load_screen(ASSET_SCREEN_0, VIDEO_DIM);
-                (void)s_get();
+                s_yellow();
+                (void)download_ask(1);
                 return 2;
             }
 #endif
@@ -757,18 +757,8 @@ static uint8_t s_demo_key(void)
     }
 }
 
-#ifdef __Z88DK_ZXNEXT__
-/* the download (download.c) and its screen, to a key: whether the whole game is here now */
-static uint8_t s_get(void)
-{
-    (void)download_candy(); /* (its result is on the screen) */
-    PortDownloadText(23, "PRESS ANY KEY", 0);
-    s_demo_key();
-    return g_pack_full;
-}
-#else
-static uint8_t s_get(void) { return 0; }
-#endif
+/* a key (ENTER, SPACE or fire: 1) after one let go, or 0 for any other: download.c's */
+uint8_t PortDemoKey(void) { return s_demo_key(); }
 
 /* where the game needs a level that is not in the pack (port.h PortOfferDownload): the offer on
  * its own screen; if taken and it works, 1, and the game goes on to the level; else (declined,
@@ -786,21 +776,7 @@ unsigned char PortOfferDownload(void)
     video_clear(0, 0, TILEMAP_COLS, TILEMAP_ROWS);
     video_load_screen(ASSET_SCREEN_0, VIDEO_DIM);
     s_yellow();
-    s_text(10, 4, "THE NEXT LEVEL IS NOT HERE", 26, 26, PAL_CHOSEN);
-    if (g_pack_stale) {
-        PortDownloadText(8, "CANDY.DAT IS NOT THIS VERSION", 0);
-        PortDownloadText(10, "THE ONE THAT GOES WITH IT CAN", 0);
-        PortDownloadText(12, "BE DOWNLOADED", 0);
-    } else {
-        PortDownloadText(8, "THE REST OF THE GAME IS IN", 0);
-        PortDownloadText(10, "CANDY.DAT, BESIDE THIS FILE.", 0);
-        PortDownloadText(12, "IT CAN BE DOWNLOADED NOW", 0);
-    }
-    PortDownloadText(14, "OVER WIFI: 4 MB, A FEW MINUTES", 0);
-    PortDownloadText(19, "ENTER OR SPACE TO DOWNLOAD IT", 1);
-    PortDownloadText(21, "ANY OTHER KEY TO GO ON WITHOUT", 0);
-    if (s_demo_key())
-        got = s_get();
+    got = download_ask(0);
     video_clear(0, 0, TILEMAP_COLS, TILEMAP_ROWS);
     if (!got) /* (level.c's last stage, as it was: PrepareStageGraphics; backgroundID's picture) */
         PrepareStageGraphics(backgroundID / 100);
