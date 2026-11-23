@@ -403,6 +403,7 @@ static uint8_t s_settings(void)
 #ifdef __Z88DK_ZXNEXT__
             if (!g_pack_full) { /* (its own screen: the menu then begins again, as after a game) */
                 config_save();
+                video_clear(0, 0, TILEMAP_COLS, TILEMAP_ROWS); /* (the page's text) */
                 video_load_screen(ASSET_SCREEN_0, VIDEO_DIM);
                 s_yellow();
                 (void)download_ask(1);
