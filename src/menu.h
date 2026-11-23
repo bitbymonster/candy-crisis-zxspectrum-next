@@ -27,6 +27,10 @@ uint8_t TitleMenu(void);
 /* (menu.c) the end of the demo (no candy.dat): what it has, and the rest to get, until a key */
 void PortDemoEnd(void);
 
+/* (menu.c) a line of the demo's end and its download's screen: row, text (capitals; the font has
+ * no lower case), bright (yellow) or not */
+void PortDownloadText(uint8_t row, const char *text, uint8_t bright);
+
 /* (menu.c) the start: the video, the pack, the settings, the music, the game's: nonzero if the
  * pack is not there; each game's start: the menu's item (or the test hooks', main.c g_start_level
  * ...) begun - nonzero for Quit */

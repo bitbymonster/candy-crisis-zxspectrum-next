@@ -32,6 +32,7 @@
 #include "tutorial.h"
 #ifdef __Z88DK_ZXNEXT__
 #include <arch/zxn.h>
+#include "download.h"
 #else
 #include <stdlib.h>
 #include <time.h>
@@ -713,34 +714,64 @@ int PortFoldLevel(int lv)
     return PortLevelReady(lv) ? lv : (lv - 1) % g_pack_levels + 1;
 }
 
-void PortDemoEnd(void)
+/* a line of the demo's end and its download (download.c): capitals (the font has no others), at
+ * column 2, 36 wide; bright in the yellow */
+void PortDownloadText(uint8_t row, const char *text, uint8_t bright)
+{
+    char up[36];
+    uint8_t n;
+    for (n = 0; text[n] && n < sizeof(up); n++)
+        up[n] = text[n] >= 'a' && text[n] <= 'z' ? (char)(text[n] - ('a' - 'A')) : text[n];
+    s_text(2, row, up, n, sizeof(up), bright ? PAL_CHOSEN : PAL_DIGITS);
+}
+
+/* a key (ENTER, SPACE or fire: 1) after one let go, or 0 for any other */
+static uint8_t s_demo_key(void)
 {
     uint8_t any, last = 1;
-    video_sprites_begin();
-    video_sprites_end(0);
-    video_clear(0, 0, TILEMAP_COLS, TILEMAP_ROWS);
-    video_load_screen(ASSET_SCREEN_0, VIDEO_DIM);
-    s_yellow();
-    s_text(11, 6, "END OF THE DEMO", 15, 15, PAL_CHOSEN);
-    if (g_pack_stale) {
-        s_text(6, 11, "CANDY.DAT IS NOT THIS VERSION", 29, 29, PAL_DIGITS);
-        s_text(6, 13, "GET THE ONE THAT GOES WITH IT", 29, 29, PAL_DIGITS);
-    } else {
-        s_text(6, 11, "THE REST OF THE GAME IS IN", 26, 26, PAL_DIGITS);
-        s_text(6, 13, "CANDY.DAT, BESIDE THIS FILE", 27, 27, PAL_DIGITS);
-    }
-    s_text(8, 20, "PRESS ANY KEY", 13, 13, PAL_DIGITS);
     for (;;) {
         if (video_frame())
-            return;
+            return 0;
         g_ticks++;
         g_port_seed++;
         input_read();
         any = input_menu() || keys_any() != KEY_NONE;
         if (any && !last)
-            break;
+            return input_menu() & M_SELECT ? 1 : 0;
         last = any;
     }
+}
+
+void PortDemoEnd(void)
+{
+    video_sprites_begin();
+    video_sprites_end(0);
+    video_clear(0, 0, TILEMAP_COLS, TILEMAP_ROWS);
+    video_load_screen(ASSET_SCREEN_0, VIDEO_DIM);
+    s_yellow();
+    s_text(11, 4, "END OF THE DEMO", 15, 15, PAL_CHOSEN);
+    if (g_pack_stale) {
+        PortDownloadText(8, "CANDY.DAT IS NOT THIS VERSION", 0);
+        PortDownloadText(10, "THE ONE THAT GOES WITH IT CAN", 0);
+        PortDownloadText(12, "BE DOWNLOADED", 0);
+    } else {
+        PortDownloadText(8, "THE REST OF THE GAME IS IN", 0);
+        PortDownloadText(10, "CANDY.DAT, BESIDE THIS FILE.", 0);
+        PortDownloadText(12, "IT CAN BE DOWNLOADED NOW", 0);
+    }
+#ifdef __Z88DK_ZXNEXT__
+    PortDownloadText(14, "OVER WIFI: 4 MB, A FEW MINUTES", 0);
+    PortDownloadText(19, "ENTER OR SPACE TO DOWNLOAD IT", 1);
+    PortDownloadText(21, "ANY OTHER KEY FOR THE MENU", 0);
+    if (s_demo_key()) {
+        (void)download_candy(); /* (its result is on the screen: the pack is full if it worked) */
+        PortDownloadText(23, "PRESS ANY KEY", 0);
+        s_demo_key();
+    }
+#else
+    PortDownloadText(21, "PRESS ANY KEY", 0);
+    s_demo_key();
+#endif
     video_clear(0, 0, TILEMAP_COLS, TILEMAP_ROWS);
 }
 

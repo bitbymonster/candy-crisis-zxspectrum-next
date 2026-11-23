@@ -359,6 +359,18 @@ The plan for the rest: the demo fetches candy.dat itself over the ESP-01 WiFi mo
   buffer), `zxnet_download` (a whole file to an open esxDOS file, with retry, resume at `start`, a
   progress callback), `zxnet_close`.  The caller supplies the host, path, buffer and the file; no user
   settings (a download that happens once picks its speed itself: 1152000, else 576000, else 115200).
+* **In the game**: the demo's end (`menu.c PortDemoEnd`) offers it on the Next - ENTER or SPACE
+  downloads, any other key goes on - and `src/download.c` (bank 3, with the library) does it:
+  the song stopped (the receive and each card write hold the interrupts off), candy.dat closed and
+  made new, the chunks (15K) received into the scratch pages at MMU2-3 (the video code puts MMU2
+  back to the game's code after each tile, so every callback maps them again), each written
+  through `pack_call`, the percent shown as text; then `pack_init` opens it again and checks its
+  header, so the game is whole at once.  The server is `-Ddownload_host/_port/_path` (meson;
+  default bitby.monster:80/candy.dat; `download_cfg.h`).  Not done: resuming across runs (a
+  cut-short download is replaced, as a "not this version" file is), a progress bar, a retry
+  button after a failure (the demo's end is left and entered again), a check that the WiFi is
+  there before offering it.  A bank's strings are not readable from another bank's code
+  (menu.c's text drawing is bank 18): download.c copies each text to the stack first.
 * **Prototype**: `tools/net_test/` (a client of the library) (`net_test.c`, `build.sh`, `range_server.py`): a small .nex that
   fetches a file this way and writes it.  In JNext (`--esp --esp-allow IP`, the server on the
   machine's LAN address, since loopback is refused): see notes/progress.md.

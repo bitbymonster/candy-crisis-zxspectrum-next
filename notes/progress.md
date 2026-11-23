@@ -1822,3 +1822,16 @@ and quantised with sdcc's 16-bit divisions (`* 255 / 7`, `/ 255`) and multiplies
   hardware with the shorter waits (the pacing is the risk: 2000000 baud once lost the request's bytes).
   (JNext: the build in `jnext/build` does not run .nex files here; the worktree one,
   `jnext-worktrees/mouse-click-capture-pref/build/jnext`, does; the ESP wants a LAN address, not 127.0.0.1.)
+
+## 2026-11-23: the download in the game
+
+* The demo's end offers the download (see notes/design.md "In the game"): `src/download.c`, the
+  library in bank 3 (`lib/zxnet`, meson `next_zxnet`), `menu.c PortDemoEnd` and `PortDownloadText`.
+  In JNext (`--esp --esp-allow IP`, `range_server.py` serving builddir's candy.dat on the LAN
+  address, `-Ddownload_host=IP -Ddownload_port=8081`, an empty writable `--esxdos-stub-root`; a
+  script sets `g_start_level` 254 for the demo's end and presses ENTER): the screen shows the offer,
+  then the percent, then "DONE"; the `candy.dat` written is byte-identical (`cmp`) to the build's
+  (4,171,857 bytes); and the same build started with that file in the folder plays the real ending
+  (the pack checked complete).  Main memory: 803 bytes left for the stack (from 852), bank 3 has
+  3.1K free.  Not run on hardware yet.  JNext: the build in `jnext/build` does not run .nex here,
+  /Applications/jnext.app does.

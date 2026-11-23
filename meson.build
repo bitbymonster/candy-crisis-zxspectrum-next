@@ -76,9 +76,15 @@ if zcc.found()
   # Each C file compiled on its own (tools/next_cc.sh, with its header dependencies), so
   # ninja compiles them in parallel and only those that changed.
   next_cc_script = files('tools/next_cc.sh')
+  dl_conf = configuration_data()
+  dl_conf.set_quoted('DOWNLOAD_HOST', get_option('download_host'))
+  dl_conf.set('DOWNLOAD_PORT', get_option('download_port'))
+  dl_conf.set_quoted('DOWNLOAD_PATH', get_option('download_path'))
+  configure_file(output : 'download_cfg.h', configuration : dl_conf)
   next_cc = ['sh', next_cc_script, z88dk_path,
              '@DEPFILE@', '@OUTPUT@', '@INPUT@',
              '-D__Z88DK_ZXNEXT__', '-I' + meson.current_source_dir() / 'src',
+             '-I' + meson.current_source_dir() / 'lib/zxnet',
              '-I' + meson.current_build_dir()]
   # The game's code is more than main memory holds (src/next_mem.h): its files' code in bank 20
   # (linked at 0x0000) and bank 21 (0x4000), mapped there by main() and kept; and in the
@@ -95,10 +101,10 @@ if zcc.found()
     'draw_column' : 'BANK_23',
     'keys' : 'BANK_18', 'config' : 'BANK_18', 'pack_open' : 'BANK_18', 'menu' : 'BANK_18', # (the front end's)
     'tutorial' : 'BANK_19', 'balloon' : 'BANK_19', 'glow' : 'BANK_19', # (the tutorial's, with its tables and font; the hints' glow)
-    'ending' : 'BANK_3', # (the end of the game's)
+    'ending' : 'BANK_3', 'download' : 'BANK_3', # (the end of the game's, and the demo's download: lib/zxnet is there too)
   }
   next_platform = ['video_next', 'video_load_next', 'pack_next', 'pack_open', 'input_next', 'music_next', 'music_far',
-                   'sound_next'] # (in src/)
+                   'sound_next', 'download'] # (in src/)
   far_page = { 'BANK_3' : '6', 'BANK_18' : '36', 'BANK_19' : '38', 'BANK_22' : '44', 'BANK_23' : '46' }
   far_files = []
   foreach n, b : next_bank
@@ -110,12 +116,13 @@ if zcc.found()
   far = custom_target('far_stubs',
     output : ['far_names.h', 'far_stubs.asm'],
     input : files('tools/far_stubs.py'),
-    command : [python, '@INPUT@', '@OUTDIR@', '--group', '38'] + far_files, # (bank 19's files call each other directly)
+    command : [python, '@INPUT@', '@OUTDIR@', '--group', '38', '--group', '6'] + far_files, # (banks 19's and 3's files call each other directly)
     depend_files : files('src/game/control.c', 'src/game/tweak.c', 'src/game/random.c', 'src/game/pause.c',
                          'src/game/score.c', 'src/game/level.c', 'src/game/victory.c',
                          'src/game/hiscore.c', 'src/video_load_next.c', 'src/music_far.c',
                          'src/sound_next.c', 'src/draw_column.c', 'src/keys.c', 'src/config.c', 'src/menu.c',
-                         'src/game/tutorial.c', 'src/balloon.c', 'src/glow.c', 'src/ending.c', 'src/pack_open.c'),
+                         'src/game/tutorial.c', 'src/balloon.c', 'src/glow.c', 'src/ending.c', 'src/pack_open.c',
+                         'src/download.c'),
   )
   next_objs = []
   foreach n : common + next_platform
@@ -154,6 +161,14 @@ if zcc.found()
                 (how[1] ? ['--fast'] : []),
     )
   endforeach
+  # lib/zxnet (the download's networking): in bank 3 with its data (src/download.c)
+  next_objs += custom_target('next_zxnet',
+    input : 'lib/zxnet/zxnet.c',
+    output : 'zxnet.o',
+    depfile : 'zxnet.d',
+    depend_files : next_cc_script,
+    command : next_cc + ['--codeseg=BANK_3', '--constseg=BANK_3', '--bss=BANK_3', '-DZXNET_FRAMES=0'], # (the game has no ROM frame counter)
+  )
   foreach n : game
     next_objs += custom_target('next_game_' + n,
       input : 'src/game' / n + '.c',
