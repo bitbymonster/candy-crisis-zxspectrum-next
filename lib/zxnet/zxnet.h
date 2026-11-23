@@ -19,17 +19,19 @@
  *  - A failed chunk is retried; after four failures the link drops back to 115200.  A download
  *    can resume at any byte (the same ranged requests).
  *
- * What it needs: interrupts enabled (the ROM's FRAMES counter, at 23672, is its clock for
- * timeouts), the CPU at 28MHz (set NR 0x07 to 3 before; the loop's timing assumes it), esxDOS for
- * zxnet_download (the caller opens the file).  The ROM's interrupt must be running except
- * inside the receive.  The module must already have joined a WiFi network (NextZXOS's .WIFI
- * program, or the Next's menu).
+ * What it needs: the CPU at 28MHz (set NR 0x07 to 3 first; the receive loop's timing assumes it);
+ * the ROM's FRAMES counter (at 23672, kept by its interrupt) only for the statistics: define
+ * ZXNET_FRAMES to use another clock.  The module must already have joined a WiFi network
+ * (NextZXOS's .WIFI program, or its menu).  No libc formatting is used (sprintf and the like would
+ * be linked into main memory, which a banked program may not have room for); the file is the
+ * caller's, written through a callback.
  *
  * Typical use:
  *
  *     static uint8_t buf[16384 + ZXNET_HEADROOM];
+ *     static uint8_t write_chunk(const uint8_t *data, uint16_t n) { return esx_f_write(h, data, n) == n; }
  *     if (zxnet_open(0) == ZXNET_NO_MODULE) ...
- *     zxnet_job job = { "bitby.monster", 80, "/candy.dat", buf, sizeof(buf), handle, 0, 0, progress, 0 };
+ *     zxnet_job job = { "bitby.monster", 80, "/candy.dat", buf, sizeof(buf), write_chunk, 0, 0, progress, 0 };
  *     if (zxnet_download(&job) != ZXNET_OK) ... zxnet_why() ...
  *     zxnet_close();
  */
@@ -74,14 +76,17 @@ uint16_t zxnet_fetch(const char *host, uint16_t port, const char *path, uint32_t
 /* why the last zxnet_fetch / zxnet_download failed (a short text, valid until the next call) */
 const char *zxnet_why(void);
 
-/* A whole download, to an open esxDOS file. */
+/* A whole download, a chunk at a time to the caller's write function. */
 typedef struct {
     const char *host; /* "bitby.monster" or "192.168.1.5" */
     uint16_t port;    /* 80 */
     const char *path; /* "/candy.dat" */
     uint8_t *buf;     /* the chunk's RAM: bufsize bytes, the chunk is bufsize - ZXNET_HEADROOM */
     uint16_t bufsize;
-    uint8_t handle;  /* an esxDOS file open for writing, positioned at `start` (esx_f_seek) */
+    /* Called with each chunk to write it (to the file, positioned at `start`): nonzero if it was
+     * written.  The caller owns the file and how it is written (esxDOS through the ROM, in a game
+     * that pages things). */
+    uint8_t (*write)(const uint8_t *data, uint16_t n);
     uint32_t start;  /* the first byte wanted (a resumed download: the size so far) */
     uint32_t total;  /* out: the whole file's size (the server's); or in, if the caller knows it */
     /* called after each chunk with the bytes done (counting from 0) and the total; return nonzero
@@ -91,9 +96,9 @@ typedef struct {
     void (*note)(const char *text);
 } zxnet_job;
 
-/* Download from job->start to the end, a chunk at a time, writing each with esx_f_write, retrying
+/* Download from job->start to the end, a chunk at a time, handing each to `write`, retrying
  * a failed chunk up to 5 times (and falling back to 115200 baud after 4).  ZXNET_OK, ZXNET_FAILED
- * or ZXNET_ABORTED.  The file is not closed here.  On return job->start is the bytes done. */
+ * or ZXNET_ABORTED.  On return job->start is the bytes done. */
 uint8_t zxnet_download(zxnet_job *job);
 
 /* Where the time went in the last run: frames (50 or 60 a second) spent connecting, sending

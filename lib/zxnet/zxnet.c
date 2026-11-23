@@ -1,12 +1,7 @@
 /* zxnet: HTTP downloads on the ZX Spectrum Next through its ESP-01 module.  See zxnet.h.
  * Copyright (c) 2026 the Candy Crisis port's authors.  GPLv2 or later (see LICENSE). */
 #include <arch/zxn.h>
-#include <arch/zxn/esxdos.h>
-#include <errno.h>
-#include <intrinsic.h>
 #include <stdint.h>
-#include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 #include <z80.h>
 
@@ -16,7 +11,45 @@
 #define UART_RX 0x143b /* read: a byte; write: the prescaler's bits */
 #define UART_SEL 0x153b
 
-#define FRAMES (*(volatile uint16_t *)23672) /* (the ROM's interrupt counts: 50 or 60 a second) */
+/* The clock for the statistics (a counter of frames); the program may define its own.  Nothing
+ * else needs interrupts: the timeouts are counted in polls. */
+#ifndef ZXNET_FRAMES
+#define ZXNET_FRAMES (*(volatile uint16_t *)23672) /* (the ROM's interrupt counts: 50 or 60 a second) */
+#endif
+#define FRAMES ZXNET_FRAMES
+
+/* ---- small helpers: sprintf, strstr and strtoul would be linked into main memory, which a banked
+ * program may not have room for ---- */
+
+static char *put_s(char *p, const char *s)
+{
+    while (*s)
+        *p++ = *s++;
+    return p;
+}
+
+static char *put_u(char *p, uint32_t v)
+{
+    char d[10];
+    uint8_t n = 0;
+    do {
+        d[n++] = (char)('0' + v % 10);
+        v /= 10;
+    } while (v);
+    while (n)
+        *p++ = d[--n];
+    return p;
+}
+
+static const char *find(const char *s, const char *what)
+{
+    uint8_t n = (uint8_t)strlen(what);
+    for (; *s; s++)
+        if (*s == *what && !memcmp(s, what, n))
+            return s;
+    return NULL;
+}
+
 
 zxnet_stats_t zxnet_stats;
 
@@ -239,11 +272,11 @@ static uint8_t wait_for(const char *a, const char *b, const char *c, uint16_t fr
         }
         line[n++] = (char)ch;
         line[n] = 0;
-        if (a && strstr(line, a))
+        if (a && find(line, a))
             return 1;
-        if (b && strstr(line, b))
+        if (b && find(line, b))
             return 2;
-        if (c && strstr(line, c))
+        if (c && find(line, c))
             return 3;
     }
     return 0;
@@ -265,7 +298,8 @@ static uint8_t at(const char *cmd, uint16_t frames)
  * with '/'), 0 if it is not there */
 static uint32_t header_num(const char *name, char skip)
 {
-    const char *p = strstr(hdr, name);
+    const char *p = find(hdr, name);
+    uint32_t v = 0;
     if (!p)
         return 0;
     p += strlen(name);
@@ -275,7 +309,9 @@ static uint32_t header_num(const char *name, char skip)
             return 0;
         p++;
     }
-    return strtoul(p, NULL, 10);
+    while (*p >= '0' && *p <= '9')
+        v = v * 10 + (uint8_t)(*p++ - '0');
+    return v;
 }
 
 const char *zxnet_why(void)
@@ -296,15 +332,29 @@ uint16_t zxnet_fetch(const char *host, uint16_t port, const char *path, uint32_t
         s_why = "the buffer is too small for the chunk";
         return 0;
     }
-    sprintf(line, "AT+CIPSTART=\"TCP\",\"%s\",%u", host, (unsigned)port);
+    {
+        char *p = put_s(line, "AT+CIPSTART=\"TCP\",\"");
+        p = put_s(p, host);
+        p = put_s(p, "\",");
+        *put_u(p, port) = 0;
+    }
     f0 = FRAMES;
     if (at(line, 500) != 1) {
         s_why = "connect";
         return 0;
     }
-    sprintf(req, "GET %s HTTP/1.1\r\nHost: %s\r\nRange: bytes=%lu-%lu\r\nConnection: close\r\n\r\n", path, host,
-            (unsigned long)from, (unsigned long)from + len - 1);
-    sprintf(line, "AT+CIPSEND=%u", (unsigned)strlen(req));
+    {
+        char *p = put_s(req, "GET ");
+        p = put_s(p, path);
+        p = put_s(p, " HTTP/1.1\r\nHost: ");
+        p = put_s(p, host);
+        p = put_s(p, "\r\nRange: bytes=");
+        p = put_u(p, from);
+        *p++ = '-';
+        p = put_u(p, from + len - 1);
+        *put_s(p, "\r\nConnection: close\r\n\r\n") = 0;
+    }
+    *put_u(put_s(line, "AT+CIPSEND="), (uint16_t)strlen(req)) = 0;
     zxnet_stats.connect += (uint16_t)(FRAMES - f0);
     f0 = FRAMES;
     drain_rx();
@@ -324,9 +374,14 @@ uint16_t zxnet_fetch(const char *host, uint16_t port, const char *path, uint32_t
     rx_outer = 10; /* (a slow server: up to ~2 seconds before the answer starts) */
     got = rx_stream(buf, bufsize);
     if ((rx_ov | z80_inp(UART_TX)) & 4) {
-        sprintf(why, "FIFO overflow: got %u, first at %u, seen %u, st %02x, ends %s", got,
-                (unsigned)(rx_ovp - (uint16_t)buf), rx_ovn, st1,
-                got >= 6 && !memcmp(buf + got - 6, "CLOSED", 6) ? "CLOSED" : "other");
+        char *p = put_s(why, "FIFO overflow: got ");
+        p = put_u(p, got);
+        p = put_s(p, ", first at ");
+        p = put_u(p, rx_ovp - (uint16_t)buf);
+        p = put_s(p, ", seen ");
+        p = put_u(p, rx_ovn);
+        p = put_s(p, got >= 6 && !memcmp(buf + got - 6, "CLOSED", 6) ? ", ends CLOSED" : ", ends other");
+        *p = 0;
         s_why = why;
         return 0;
     }
@@ -366,8 +421,16 @@ uint16_t zxnet_fetch(const char *host, uint16_t port, const char *path, uint32_t
     content = header_num("Content-Length: ", 0);
     tot = header_num("Content-Range: bytes ", '/');
     if (content > len || raw != hl + content) {
-        sprintf(why, "short: raw %u hdr %u content %lu got %u %s", raw, hl, (unsigned long)content, got,
-                got >= 6 && !memcmp(buf + got - 6, "CLOSED", 6) ? "CLOSED" : "timeout");
+        char *p = put_s(why, "short: raw ");
+        p = put_u(p, raw);
+        p = put_s(p, " hdr ");
+        p = put_u(p, hl);
+        p = put_s(p, " content ");
+        p = put_u(p, content);
+        p = put_s(p, " got ");
+        p = put_u(p, got);
+        p = put_s(p, got >= 6 && !memcmp(buf + got - 6, "CLOSED", 6) ? " CLOSED" : " timeout");
+        *p = 0;
         s_why = why;
         return 0;
     }
@@ -439,7 +502,7 @@ static void speed_up(uint32_t want)
     uint8_t i, n = want ? 1 : 2;
     for (i = 0; i < n; i++) {
         uint32_t r = want ? want : rates[i];
-        sprintf(line, "AT+UART_CUR=%lu,8,1,0,0", (unsigned long)r);
+        *put_s(put_u(put_s(line, "AT+UART_CUR="), r), ",8,1,0,0") = 0;
         if (at(line, 50) != 1)
             continue;
         if (answers(r))
@@ -472,7 +535,7 @@ uint8_t zxnet_open(uint32_t baud)
     flush_rx();
     tx_str("AT+CIFSR\r\n");
     wait_for("OK\r\n", "ERROR", NULL, 100);
-    i_have_address = strstr(line, "STAIP") != NULL;
+    i_have_address = find(line, "STAIP") != NULL;
     speed_up(baud);
     return i_have_address ? ZXNET_OK : ZXNET_NO_ADDRESS;
 }
@@ -511,7 +574,7 @@ uint8_t zxnet_download(zxnet_job *job)
             if (++retry > 5)
                 return ZXNET_FAILED;
             if (job->note) {
-                sprintf(note, "retry %u: %s", (unsigned)retry, s_why);
+                *put_s(put_s(put_u(put_s(note, "retry "), retry), ": "), s_why) = 0;
                 job->note(note);
             }
             recover();
@@ -524,7 +587,7 @@ uint8_t zxnet_download(zxnet_job *job)
         }
         retry = 0;
         w = FRAMES;
-        if (esx_f_write(job->handle, body, n) != n) {
+        if (!job->write(body, n)) {
             s_why = "the write to the SD card";
             return ZXNET_FAILED;
         }

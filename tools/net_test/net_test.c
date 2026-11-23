@@ -20,6 +20,12 @@
 
 static uint8_t buf[NT_CHUNK + ZXNET_HEADROOM];
 static uint16_t dots;
+static uint8_t h; /* (the file) */
+
+static uint8_t write_chunk(const uint8_t *data, uint16_t n)
+{
+    return esx_f_write(h, (void *)data, n) == n;
+}
 
 void nt_mark(void) /* (a place for a JNext script to log the time at: on execute @_nt_mark) */
 {
@@ -52,7 +58,7 @@ int main(void)
 {
     zxnet_job job;
     uint16_t t0;
-    uint8_t h, r;
+    uint8_t r;
 
     intrinsic_ei(); /* (the ROM's interrupt counts FRAMES, the library's timeouts' clock) */
     ZXN_NEXTREG(0x07, 3); /* 28MHz */
@@ -73,7 +79,7 @@ int main(void)
     job.path = NT_PATH;
     job.buf = buf;
     job.bufsize = sizeof(buf);
-    job.handle = h;
+    job.write = write_chunk;
     job.start = NT_START;
     job.total = 0;
     job.progress = progress;
