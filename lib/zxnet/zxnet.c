@@ -57,7 +57,7 @@ static uint16_t rx_c;
 static uint16_t rx_ovp;
 static uint8_t rx_ovn;
 static uint8_t rx_c2, rx_outer, rx_ov; /* (rx_stream: its wait's counters, and the FIFO's overflow status, seen) */
-static char hdr[400];
+static char hdr[800]; /* (GitHub Pages sends about 550 bytes of header; a server's may be more) */
 static char line[100];
 static char req[200];
 static char why[100];
@@ -403,7 +403,7 @@ uint16_t zxnet_fetch(const char *host, uint16_t port, const char *path, uint32_t
         p = q + n;
     }
     /* the header, now that nothing is coming */
-    for (i = 0; i + 3 < raw && i < 400; i++)
+    for (i = 0; i + 3 < raw && i < sizeof(hdr) - 4; i++)
         if (!memcmp(buf + i, "\r\n\r\n", 4)) {
             hl = i + 4;
             break;
@@ -420,6 +420,10 @@ uint16_t zxnet_fetch(const char *host, uint16_t port, const char *path, uint32_t
     }
     content = header_num("Content-Length: ", 0);
     tot = header_num("Content-Range: bytes ", '/');
+    if (!tot) {
+        s_why = "no total in Content-Range";
+        return 0;
+    }
     if (content > len || raw != hl + content) {
         char *p = put_s(why, "short: raw ");
         p = put_u(p, raw);
@@ -567,7 +571,7 @@ uint8_t zxnet_download(zxnet_job *job)
     static char note[120];
 
     zxnet_stats.connect = zxnet_stats.request = zxnet_stats.card = 0;
-    do {
+    for (;;) { /* (not do-while: a retry's continue would test start < total, with total still 0 before the first chunk) */
         n = zxnet_fetch(job->host, job->port, job->path, job->start, chunk, job->buf, job->bufsize, &job->total,
                         &body);
         if (!n) {
@@ -595,6 +599,7 @@ uint8_t zxnet_download(zxnet_job *job)
         job->start += n;
         if (job->progress && job->progress(job->start, job->total))
             return ZXNET_ABORTED;
-    } while (job->start < job->total);
-    return ZXNET_OK;
+        if (job->start >= job->total)
+            return ZXNET_OK;
+    }
 }

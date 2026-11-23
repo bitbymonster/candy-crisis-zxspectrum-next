@@ -1870,3 +1870,20 @@ and quantised with sdcc's 16-bit divisions (`* 255 / 7`, `/ 255`) and multiplies
   to the tiles after the font's 41 (`EXTRA_CHARS` in assets.h; `menu.c s_text` finds them).  The
   unavailable page now reads "DOWNLOAD FROM / BITBY.MONSTER/CANDY".  `screen_check.py`: 0 differ.
 
+## 2026-11-23: the site, and two library bugs it found
+
+* The data file is published at http://bitby.monster/candy/1/candy.dat (a landing page at
+  /candy/; the repository `bitbymonster/bitbymonster.github.io`, GitHub Pages).  The `1` is the
+  data file's version: a build is meant to fetch the file that goes with it, so a change to the
+  pack's format gets a `/candy/2/` (the old directory stays for the old builds); the meson option
+  `download_path` defaults to `/candy/1/candy.dat`.  Plain http is answered (no redirect to https),
+  Range with 206 and Content-Range.  `shasum` of the file as served matches the build's.
+* Against it in JNext (`--esp --esp-allow bitby.monster`: the name, not the address): the first
+  runs found (1) `hdr[400]` and the header search stopped at 400 bytes, GitHub's answer is ~550
+  (now 800); (2) a failed first chunk was never retried: `continue` in the do-while tested
+  `start < total` with the total still 0, so the download "succeeded" with nothing (a `for (;;)`
+  now); and a 206 without a total is a failure.  Then the whole file, SHA-1 equal, "DONE".
+  (The hardware's "retry 1: no header" may have been one of these.)  A meson build directory keeps
+  its own `download_*` values: `meson configure BUILDDIR -Ddownload_host=bitby.monster
+  -Ddownload_port=80 -Ddownload_path=/candy/1/candy.dat` to go back to the site.
+

@@ -18,4 +18,4 @@ option('demo_limit', type : 'integer', value : 1400000)
 # the machine's LAN address and a tools/net_test/range_server.py.
 option('download_host', type : 'string', value : 'bitby.monster')
 option('download_port', type : 'integer', value : 80)
-option('download_path', type : 'string', value : '/candy.dat')
+option('download_path', type : 'string', value : '/candy/1/candy.dat')
