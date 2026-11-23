@@ -231,19 +231,21 @@ static uint8_t s_frame(void)
  * (the tilemap's palette 7, the charred blobs' once: no longer used) ---- */
 
 #define PAL_CHOSEN 7
-#define C_ROWS 7       /* the four controls, the joystick, the refresh rate, done */
+#define C_ROWS 8       /* the four controls, the joystick, the refresh rate, the download, done */
 #define C_JOY 4
 #define C_HZ 5         /* (config.h g_force_hz: one cell, in player 1's column) */
-#define C_DONE 6
+#define C_DL 6         /* (the rest of the game, candy.dat: a cell too: whether it is here) */
+#define C_DONE 7
 #define C_LABEL 3      /* (columns: the labels', each player's) */
 #define C_P0 13
 #define C_P1 26
 #define C_WIDTH 12
 
-static const uint8_t s_c_row[C_ROWS] = {13, 15, 17, 19, 21, 24, 27}; /* (tile rows: 2 each; 27 at lines 220-235) */
+static const uint8_t s_c_row[C_ROWS] = {13, 15, 17, 19, 21, 23, 25, 27}; /* (tile rows: 2 each; 27 at lines 220-235) */
 static const char *const s_c_label[C_ROWS] = {"LEFT", "RIGHT", "ROTATE", "DROP", "JOYSTICK",
-                                              "REFRESH", "DONE"};
+                                              "REFRESH", "DOWNLOAD", "DONE"};
 static uint8_t s_c_row_at, s_c_col; /* the cell chosen: its row, column (0, 1: the player) */
+static uint8_t s_get(void);          /* (the demo's section, below: the download and its result) */
 
 /* the text of n characters (at most C_WIDTH: blanks after) at col, row in palette pal */
 static void s_text(uint8_t col, uint8_t row, const char *text, uint8_t n, uint8_t width, uint8_t pal)
@@ -268,7 +270,7 @@ static void s_text(uint8_t col, uint8_t row, const char *text, uint8_t n, uint8_
 static void s_cell(uint8_t r, uint8_t p, uint8_t waiting)
 {
     char text[C_WIDTH + 8];
-    uint8_t n = 0, pal = r == s_c_row_at && (p == s_c_col || r == C_HZ) ? PAL_CHOSEN : PAL_DIGITS;
+    uint8_t n = 0, pal = r == s_c_row_at && (p == s_c_col || r >= C_HZ) ? PAL_CHOSEN : PAL_DIGITS;
     if (waiting) {
         for (const char *t = "PRESS A KEY"; *t; t++)
             text[n++] = *t;
@@ -281,6 +283,9 @@ static void s_cell(uint8_t r, uint8_t p, uint8_t waiting)
         } else
             for (const char *t = "UNCHANGED"; *t; t++)
                 text[n++] = *t;
+    } else if (r == C_DL) {
+        for (const char *t = g_pack_full ? "ALL HERE" : "NOT HERE"; *t; t++)
+            text[n++] = *t;
     } else if (r == C_JOY) {
         if (g_joystick[p])
             text[n++] = (char)('0' + g_joystick[p]);
@@ -316,7 +321,7 @@ static void s_c_draw(void)
         if (r <= C_JOY) {
             s_cell(r, 0, 0);
             s_cell(r, 1, 0);
-        } else if (r == C_HZ)
+        } else if (r == C_HZ || r == C_DL)
             s_cell(r, 0, 0);
     }
 }
@@ -326,7 +331,7 @@ static void s_c_cell_at(uint8_t r, uint8_t c)
 {
     if (r <= C_JOY)
         s_cell(r, c, 0);
-    else if (r == C_HZ)
+    else if (r == C_HZ || r == C_DL)
         s_cell(r, 0, 0);
 }
 
@@ -342,8 +347,6 @@ static void s_c_move(uint8_t r, uint8_t c)
     s_c_cell_at(r, c);
 }
 
-/* the settings page, until done or BREAK (the settings then saved): nonzero if the window was
- * closed */
 static void s_yellow(void)
 {
     uint8_t out[MENU_PENS * 2];
@@ -359,6 +362,8 @@ static void s_yellow(void)
     video_tile_palette(PAL_CHOSEN, out);
 }
 
+/* the settings page, until done or BREAK (the settings then saved): 1 if the window was closed,
+ * 2 after the download (its screen is up: the menu again), else 0 */
 static uint8_t s_settings(void)
 {
     uint8_t last = 0xff;
@@ -390,7 +395,16 @@ static uint8_t s_settings(void)
             continue;
         if (r == C_DONE)
             break;
-        if (r == C_JOY) {
+        if (r == C_DL) {
+#ifdef __Z88DK_ZXNEXT__
+            if (!g_pack_full) { /* (its own screen: the menu then begins again, as after a game) */
+                config_save();
+                video_load_screen(ASSET_SCREEN_0, VIDEO_DIM);
+                (void)s_get();
+                return 2;
+            }
+#endif
+        } else if (r == C_JOY) {
             g_joystick[c] = (uint8_t)((g_joystick[c] + 1) % 3);
             s_cell(r, c, 0);
         } else if (r == C_HZ) {
@@ -498,8 +512,9 @@ uint8_t TitleMenu(void)
             if (s_item != MENU_SETTINGS)
                 break;
             PlayMono(kChime);
-            if (s_settings())
-                return MENU_QUIT;
+            uint8_t done = s_settings();
+            if (done)
+                return done == 1 ? MENU_QUIT : MENU_AGAIN;
             last = 0xff;
             continue;
         }
@@ -742,14 +757,36 @@ static uint8_t s_demo_key(void)
     }
 }
 
-void PortDemoEnd(void)
+#ifdef __Z88DK_ZXNEXT__
+/* the download (download.c) and its screen, to a key: whether the whole game is here now */
+static uint8_t s_get(void)
 {
+    (void)download_candy(); /* (its result is on the screen) */
+    PortDownloadText(23, "PRESS ANY KEY", 0);
+    s_demo_key();
+    return g_pack_full;
+}
+#else
+static uint8_t s_get(void) { return 0; }
+#endif
+
+/* where the game needs a level that is not in the pack (port.h PortOfferDownload): the offer on
+ * its own screen; if taken and it works, 1, and the game goes on to the level; else (declined,
+ * or it failed) the game's screen is back, for the game over and the high score's entry.  The
+ * game's clock is as it was (the key waits count ticks). */
+unsigned char PortOfferDownload(void)
+{
+#ifdef __Z88DK_ZXNEXT__
+    MTicks ticks = g_ticks;
+    uint8_t got = 0;
+    if (g_pack_full)
+        return 0;
     video_sprites_begin();
     video_sprites_end(0);
     video_clear(0, 0, TILEMAP_COLS, TILEMAP_ROWS);
     video_load_screen(ASSET_SCREEN_0, VIDEO_DIM);
     s_yellow();
-    s_text(11, 4, "END OF THE DEMO", 15, 15, PAL_CHOSEN);
+    s_text(10, 4, "THE NEXT LEVEL IS NOT HERE", 26, 26, PAL_CHOSEN);
     if (g_pack_stale) {
         PortDownloadText(8, "CANDY.DAT IS NOT THIS VERSION", 0);
         PortDownloadText(10, "THE ONE THAT GOES WITH IT CAN", 0);
@@ -759,19 +796,37 @@ void PortDemoEnd(void)
         PortDownloadText(10, "CANDY.DAT, BESIDE THIS FILE.", 0);
         PortDownloadText(12, "IT CAN BE DOWNLOADED NOW", 0);
     }
-#ifdef __Z88DK_ZXNEXT__
     PortDownloadText(14, "OVER WIFI: 4 MB, A FEW MINUTES", 0);
     PortDownloadText(19, "ENTER OR SPACE TO DOWNLOAD IT", 1);
-    PortDownloadText(21, "ANY OTHER KEY FOR THE MENU", 0);
-    if (s_demo_key()) {
-        (void)download_candy(); /* (its result is on the screen: the pack is full if it worked) */
-        PortDownloadText(23, "PRESS ANY KEY", 0);
-        s_demo_key();
-    }
+    PortDownloadText(21, "ANY OTHER KEY TO GO ON WITHOUT", 0);
+    if (s_demo_key())
+        got = s_get();
+    video_clear(0, 0, TILEMAP_COLS, TILEMAP_ROWS);
+    if (!got) /* (level.c's last stage, as it was: PrepareStageGraphics; backgroundID's picture) */
+        PrepareStageGraphics(backgroundID / 100);
+    g_ticks = ticks;
+    return got;
 #else
+    return 0;
+#endif
+}
+
+void PortDemoEnd(void)
+{
+    video_sprites_begin();
+    video_sprites_end(0);
+    video_clear(0, 0, TILEMAP_COLS, TILEMAP_ROWS);
+    video_load_screen(ASSET_SCREEN_0, VIDEO_DIM);
+    s_yellow();
+    s_text(11, 4, "END OF THE DEMO", 15, 15, PAL_CHOSEN);
+    PortDownloadText(8, "THE REST OF THE GAME IS IN", 0);
+    PortDownloadText(10, "CANDY.DAT, BESIDE THIS FILE.", 0);
+#ifdef __Z88DK_ZXNEXT__
+    PortDownloadText(12, "THE SETTINGS PAGE OF THE MENU", 0);
+    PortDownloadText(14, "CAN DOWNLOAD IT OVER WIFI", 0);
+#endif
     PortDownloadText(21, "PRESS ANY KEY", 0);
     s_demo_key();
-#endif
     video_clear(0, 0, TILEMAP_COLS, TILEMAP_ROWS);
 }
 
@@ -937,6 +992,11 @@ uint8_t PortMenu(void)
                    g_start_solo ? MENU_SOLITAIRE : g_start_tutorial ? MENU_TUTORIAL : MENU_1P;
     if (item == MENU_QUIT)
         return 1;
+    if (item == MENU_AGAIN) { /* (the download's screen shown: the menu again) */
+        video_clear(0, 0, TILEMAP_COLS, TILEMAP_ROWS);
+        showStartMenu = true;
+        return 0;
+    }
     showStartMenu = false;
     StopBalloon(); /* (the tutorial's, if it was left with one: hiscore.c's in the original) */
     if (item == MENU_HISCORES) {

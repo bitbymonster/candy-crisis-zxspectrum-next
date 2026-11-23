@@ -359,18 +359,27 @@ The plan for the rest: the demo fetches candy.dat itself over the ESP-01 WiFi mo
   buffer), `zxnet_download` (a whole file to an open esxDOS file, with retry, resume at `start`, a
   progress callback), `zxnet_close`.  The caller supplies the host, path, buffer and the file; no user
   settings (a download that happens once picks its speed itself: 1152000, else 576000, else 115200).
-* **In the game**: the demo's end (`menu.c PortDemoEnd`) offers it on the Next - ENTER or SPACE
-  downloads, any other key goes on - and `src/download.c` (bank 3, with the library) does it:
+* **In the game**: where the next level is not in the pack (`level.c BeginRound`, `players.c
+  RetrieveBlobs` - the two places the original's `InitCharacter` says "no more levels", each with
+  a `(port: ...)` call of `PortOfferDownload`), `menu.c` offers the download on its own screen:
+  ENTER or SPACE downloads, any other key goes on without.  Done, the game carries on with the
+  level (the stage graphics are drawn again as for any level change: a solitaire game keeps its
+  board); declined or failed, the game's screen is drawn again (`PrepareStageGraphics(backgroundID
+  / 100)`) and the game ends as before: `TotalVictory`'s high score entry, then `PortDemoEnd`
+  (now a note, "END OF THE DEMO ... THE SETTINGS PAGE CAN DOWNLOAD IT").  The settings page has a
+  DOWNLOAD row (cell "NOT HERE" / "ALL HERE") that does the same on a screen of its own and then
+  begins the menu again (`MENU_AGAIN`).  `src/download.c` (bank 3, with the library) does it:
   the song stopped (the receive and each card write hold the interrupts off), candy.dat closed and
   made new, the chunks (15K) received into the scratch pages at MMU2-3 (the video code puts MMU2
   back to the game's code after each tile, so every callback maps them again), each written
   through `pack_call`, the percent shown as text; then `pack_init` opens it again and checks its
-  header, so the game is whole at once.  The server is `-Ddownload_host/_port/_path` (meson;
-  default bitby.monster:80/candy.dat; `download_cfg.h`).  Not done: resuming across runs (a
-  cut-short download is replaced, as a "not this version" file is), a progress bar, a retry
-  button after a failure (the demo's end is left and entered again), a check that the WiFi is
-  there before offering it.  A bank's strings are not readable from another bank's code
-  (menu.c's text drawing is bank 18): download.c copies each text to the stack first.
+  header, so the game is whole at once.  The retries are silent (the library's `note` is not
+  given: they are not something the player can act on); only the last failure's reason shows.  The
+  server is `-Ddownload_host/_port/_path` (meson; default bitby.monster:80/candy.dat;
+  `download_cfg.h`).  Not done: resuming across runs (a cut-short download is replaced, as a "not
+  this version" file is), a progress bar, a check that the WiFi is there before offering it.  A
+  bank's strings are not readable from another bank's code (menu.c's text drawing is bank 18):
+  download.c copies each text to the stack first.
 * **Prototype**: `tools/net_test/` (a client of the library) (`net_test.c`, `build.sh`, `range_server.py`): a small .nex that
   fetches a file this way and writes it.  In JNext (`--esp --esp-allow IP`, the server on the
   machine's LAN address, since loopback is refused): see notes/progress.md.

@@ -182,7 +182,8 @@ void BeginRound( MBoolean changeMusic )
 	{
 		case 0:
 		case 1:
-			if( InitCharacter( 1, level ) )
+			/* (port: or the rest of the game downloaded, where the demo ends) */
+			if( InitCharacter( 1, level ) || ( PortOfferDownload( ) && InitCharacter( 1, level ) ) )
 			{
 				score[1] = roundStartScore[1] = displayedScore[1] = 0;
 				character[0] = character[1];

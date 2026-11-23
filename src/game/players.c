@@ -809,7 +809,8 @@ void RetrieveBlobs( int player )
 			PlayMono( kLevelUp );
 			
 			level++;
-			if( InitCharacter( 1, level ) )
+			/* (port: or the rest of the game downloaded, where the demo ends) */
+			if( InitCharacter( 1, level ) || ( PortOfferDownload( ) && InitCharacter( 1, level ) ) )
 			{
 				InitCharacter( 1, level );
 				character[0] = character[1];

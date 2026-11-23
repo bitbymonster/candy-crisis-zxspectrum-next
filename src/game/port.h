@@ -46,6 +46,10 @@ void PortTotalVictory( void );
  * for (src/menu.c) */
 int PortLevelReady( int lv );
 int PortFoldLevel( int lv );
+/* (port) where the next level is not in the pack: offers to download candy.dat; nonzero if it
+ * was, and the level is there now.  Else the game's screen is as it was, for the game's end (the
+ * high score) - src/menu.c */
+unsigned char PortOfferDownload( void );
 /* (port) the continue dialog's choice (pause.c HandleDialog): nonzero to continue, with credits
  * left (src/menu.c) */
 unsigned char PortContinue( unsigned char credits );

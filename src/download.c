@@ -156,11 +156,6 @@ static uint8_t s_progress(uint32_t done, uint32_t total)
     return 0;
 }
 
-static void s_note(const char *text)
-{
-    s_say(R_NOTE, text, 0);
-}
-
 /* ---- the download ---- */
 
 static void s_fail(const char *what, const char *more)
@@ -209,7 +204,6 @@ uint8_t download_candy(void)
     job.bufsize = BUF_SIZE;
     job.write = s_write;
     job.progress = s_progress;
-    job.note = s_note;
     r = zxnet_download(&job);
     pack_call(s_do_close);
     s_h = 0;

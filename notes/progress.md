@@ -1835,3 +1835,19 @@ and quantised with sdcc's 16-bit divisions (`* 255 / 7`, `/ 255`) and multiplies
   (the pack checked complete).  Main memory: 803 bytes left for the stack (from 852), bank 3 has
   3.1K free.  Not run on hardware yet.  JNext: the build in `jnext/build` does not run .nex here,
   /Applications/jnext.app does.
+
+## 2026-11-23: the download where the game needs it, and from the settings page
+
+* On hardware the first version took 2:20 for the file, with one "retry 1 no header" message shown
+  to the player.  Changed after that: the retries are silent; the offer is made where the next
+  level is wanted, not at the game's end (see notes/design.md "In the game"); the settings page
+  has a DOWNLOAD row (rows now at 13..27 by 2: the refresh and download rows take the gap the
+  controls' group had, so no second page was needed).
+* Checked in JNext (`--esp`, the test server on the LAN address, an empty writable stub root; a
+  build of `builddir_dl`): (1) `g_start_level` 4 in the demo: the offer at once, ENTER: the
+  download, "DONE", a key, and level 4 plays; the file `cmp`s equal to the build's.  (2) solitaire
+  at level 3, `score` set to 15000 by the script (past levelClear[3]): declined with another key:
+  the level 3 screen is back, then "END OF THE DEMO"; accepted: level 4 goes on with the same
+  board and the score shown (15040).  (3) the settings page, DOWNLOAD row: the download on its own
+  screen, then the menu again.  `tools/logic_check.sh`: all the same (the hooks are never reached
+  with the full pack).  Not run on hardware yet; bank 18 has 40 bytes free.

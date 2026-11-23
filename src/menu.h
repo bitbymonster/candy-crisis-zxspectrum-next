@@ -20,6 +20,7 @@
 #define MENU_HISCORES 4
 #define MENU_SETTINGS 5 /* (the original's "Controls", relettered "Settings": build_assets.py) */
 #define MENU_QUIT 6
+#define MENU_AGAIN 255 /* (TitleMenu's result: the menu again - from the start - after the download) */
 
 /* The menu shown until an item is chosen: that item */
 uint8_t TitleMenu(void);

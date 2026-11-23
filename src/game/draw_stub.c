@@ -47,6 +47,7 @@ int DrawZapScoreWidth( const char *text ) { return 12 * (int)strlen( text ); }
 void DrawZapScore( int player, const char *text, int top, int left, int r, int g, int b, int alpha ) { (void)player; (void)text; (void)top; (void)left; (void)r; (void)g; (void)b; (void)alpha; }
 void PortGameOverScreen( void ) {}
 void PortTotalVictory( void ) {}
+unsigned char PortOfferDownload( void ) { return 0; }
 int PortLevelReady( int lv ) { (void)lv; return 1; }
 int PortFoldLevel( int lv ) { return lv; }
 unsigned char PortContinue( unsigned char credits ) { (void)credits; return 1; }
