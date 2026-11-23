@@ -76,7 +76,7 @@ DEMO_LIMIT = 1_400_000
 DATA_HEADER = 16
 DATA_VERSION = 1  # (candy.dat's format: bump when the code reads it differently)
 BASE_ALWAYS = {"TILES", "PALETTES", "SPRITES", "BLAST", "BALLOON", "SCREEN_MENU", "SCREEN_GAMEOVER",
-               "SFX_AY", "SFX_PCM", "SONG_13", "SONG_0", "SCREEN_12"}
+               "SFX_AY", "SFX_PCM", "SONG_13", "SONG_0", "SCREEN_12", "SCREEN_QR"}
 SONGS = 15  # (the original's music.c k_songs + 1: ChooseMusic(0-14))
 LEVEL_IDS = [1000 + 100 * i for i in range(12)] + [2300]
 OPP_FRAMES = 15         # the opponent's faces: kOppFrames (5) for each of 3 moods (opponent.c)
@@ -1062,6 +1062,36 @@ def picture_asset(res, name, lzsa):
     return bytes(out)
 
 
+QR_TEXT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "art", "qr_candy.txt")
+QR_SCALE = 6   # (pixels a module: a phone's camera reads a television's picture better the larger)
+QR_QUIET = 4   # (modules of white round it)
+
+
+def qr_asset(lzsa):
+    """The WiFi page's QR code (art/qr_candy.txt, tools/make_qr.py) as a screen, as the game over's:
+    black modules in a white square (with its quiet zone) in the middle of the 320x240, on a dark
+    blue"""
+    rows = [r for r in open(QR_TEXT).read().split() if r]
+    n = len(rows)
+    side = (n + 2 * QR_QUIET) * QR_SCALE
+    scr = np.zeros((256, 320, 3), np.uint8)
+    scr[:] = (36, 36, 109)
+    x0, y0 = (320 - side) // 2, 8 + (240 - side) // 2
+    scr[y0:y0 + side, x0:x0 + side] = 255
+    for y, row in enumerate(rows):
+        for x, c in enumerate(row):
+            if c == "#":
+                px, py = x0 + (x + QR_QUIET) * QR_SCALE, y0 + (y + QR_QUIET) * QR_SCALE
+                scr[py:py + QR_SCALE, px:px + QR_SCALE] = 0
+    idx, pal = quantise(scr)
+    out = bytearray(nine_pairs(pal))
+    flat = idx.T.copy().reshape(-1).tobytes()
+    for page in range(10):
+        piece = lzsa2(flat[page * 8192:(page + 1) * 8192], lzsa)
+        out += len(piece).to_bytes(2, "little") + piece
+    return bytes(out)
+
+
 # ---- The end of the game (the original's level.c RegisteredVictory; src/ending.c): 7 pictures
 # (PICT_304-310, 640x730), each scrolled 250 of its rows through the screen, a credits' bubble
 # and two lines of message over it.  Here each picture at half, 320x365 (ENDING_ROWS), by rows,
@@ -1338,6 +1368,9 @@ def main():
              f"#define ENDING_TILE0 {ENDING_TILE0}",
              "#define ENDING_ASSETS { " + ", ".join(f"ASSET_ENDING_{n}" for n in range(ENDING_PICTURES)) + " }",
              "#define ENDING_SIZES { " + ", ".join(f"{{ {p}U, {o}U }}" for p, o in ending) + " } /* (its picture's, its overlay's) */"]
+    add("SCREEN_QR", cached(os.path.join(a.out, "screen_cache"),
+                            f"{SCREEN_VERSION} qr {QR_SCALE} {QR_QUIET}".encode() + open(QR_TEXT, "rb").read(),
+                            lambda: qr_asset(lzsa)))
     add("SCREEN_GAMEOVER", cached(os.path.join(a.out, "screen_cache"),
                                   f"{SCREEN_VERSION} picture".encode() + open(os.path.join(a.res, "PICT_303.jpg"), "rb").read(),
                                   lambda: picture_asset(a.res, "PICT_303", lzsa)))

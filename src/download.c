@@ -266,9 +266,13 @@ uint8_t download_ask(uint8_t settings)
     s_plain(4, settings ? "THE GAME NEEDS A 4MB DATA FILE" : "THE NEXT LEVEL NEEDS A 4MB DATA FILE", 1);
     s_page("CHECKING THE WIFI", "", "", "", "");
     if (!download_wifi()) {
-        s_page("WIFI IS NOT AVAILABLE HERE", "DOWNLOAD FROM", "BITBY.MONSTER/CANDY", "",
-               "PRESS ANY KEY TO RETURN TO MENU");
-        PortDemoKey();
+        s_page("WIFI IS NOT AVAILABLE HERE", "DOWNLOAD FROM", "BITBY.MONSTER/CANDY", "PRESS ENTER FOR A QR CODE",
+               "ANY OTHER KEY TO RETURN TO MENU");
+        if (PortDemoKey()) { /* (the code, to scan from another device: any key ends it) */
+            video_clear(0, 0, TILEMAP_COLS, TILEMAP_ROWS);
+            video_load_screen(ASSET_SCREEN_QR, 0);
+            PortDemoKey();
+        }
         return 0;
     }
     s_page(g_pack_stale ? "YOUR DATA FILE NEEDS TO BE UPDATED" : "THE REST OF THE GAME NEEDS MORE DATA",

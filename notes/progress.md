@@ -1887,3 +1887,13 @@ and quantised with sdcc's 16-bit divisions (`* 255 / 7`, `/ 255`) and multiplies
   its own `download_*` values: `meson configure BUILDDIR -Ddownload_host=bitby.monster
   -Ddownload_port=80 -Ddownload_path=/candy/1/candy.dat` to go back to the site.
 
+## 2026-11-23: the QR code
+
+* The WiFi-unavailable page offers "PRESS ENTER FOR A QR CODE": a screen (`SCREEN_QR`, in the
+  .nex's base) with the code for https://bitby.monster/candy, 29 modules (version 3, error
+  level M) at 6 pixels in a white square with its quiet zone, 222 pixels, on dark blue.  Any key
+  leaves it.  The matrix is `art/qr_candy.txt` (made by `tools/make_qr.py`, which needs `pip
+  install segno`; the build only reads the text, so it has no QR dependency); `build_assets.py
+  qr_asset`.  Checked: JNext's screenshot decodes (OpenCV's QRCodeDetector) to the URL, also
+  scaled to 320x256 and blurred.  Not tried with a phone on a television.
+
