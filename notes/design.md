@@ -375,7 +375,7 @@ The plan for the rest: the demo fetches candy.dat itself over the ESP-01 WiFi mo
   through `pack_call`, the percent shown as text; then `pack_init` opens it again and checks its
   header, so the game is whole at once.  The retries are silent (the library's `note` is not
   given: they are not something the player can act on); only the last failure's reason shows.  The
-  server is `-Ddownload_host/_port/_path` (meson; default bitby.monster:80/candy.dat;
+  server is `-Ddownload_host/_port/_path` (meson; default bitby.monster:80/candy/1/candy.dat;
   `download_cfg.h`).  Not done: resuming across runs (a cut-short download is replaced, as a "not
   this version" file is), a progress bar, a check that the WiFi is there before offering it.  A
   bank's strings are not readable from another bank's code (menu.c's text drawing is bank 18):
