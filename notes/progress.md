@@ -1906,8 +1906,11 @@ and quantised with sdcc's 16-bit divisions (`* 255 / 7`, `/ 255`) and multiplies
   other candy.dat (another version's, whole, no marker) is made new: a stale file cannot be spliced
   with the server's tail.  (Rename and unlink are not in JNext's esxDOS, so a temp file renamed at the end was not used.)
 * The library rejects a chunk whose total differs from the first's (`job.total` is preset to the size
-  the build expects): the user's "THE SERVER HAS ANOTHER FILE" at 90% was the site's candy.dat
-  (4,171,857) being older than the build's (4,628,783: the font and QR assets) - true, not a fault.
-  The message now says both numbers.
+  the build expects).  The user's "THE SERVER HAS ANOTHER FILE" at 90% was true: the QR screen and the
+  font's extra glyphs (both in the .nex's base) took the base 211 bytes over `demo_limit` with
+  level 3, so level 3 (456,926 bytes) moved into candy.dat (4,628,783) and the site's file (4,171,857)
+  was the old split.  `demo_limit` is now 1,405,000 (build_assets.py, meson_options.txt): DEMO_LEVELS
+  3 again, candy.dat byte for byte the site's (SHA-1 9afdaf57...).  A change that grows the base
+  must be checked for DEMO_LEVELS in assets.h and for candy.dat's SHA-1 against the site's.
 * Checked in JNext against the LAN server: 1,000,000 bytes and P -> "CONTINUING", 33% a moment later,
   the whole file's SHA-1 equal to the original's, marker D.

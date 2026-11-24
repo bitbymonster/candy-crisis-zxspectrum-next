@@ -72,7 +72,7 @@ LAYOUTS = [
 # code and loader are the other 270K or so, so a base of 1.4MB makes a .nex of about 1.66MB).
 # Always in it: the shared pictures, the title's song (13), the tutorial's screen (12) and song
 # (0, level 1's too); then levels 1, 2, ... while they fit.  The rest, and the ending, is candy.dat.
-DEMO_LIMIT = 1_400_000
+DEMO_LIMIT = 1_405_000
 DATA_HEADER = 16
 DATA_VERSION = 1  # (candy.dat's format: bump when the code reads it differently)
 BASE_ALWAYS = {"TILES", "PALETTES", "SPRITES", "BLAST", "BALLOON", "SCREEN_MENU", "SCREEN_GAMEOVER",

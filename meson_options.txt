@@ -12,7 +12,7 @@ option('sdcard_dest', type : 'string', value : '/developer/CANDY.NEX')
 option('jnext', type : 'string', value : '/Applications/jnext.app/Contents/MacOS/jnext')
 # The data pack's part in the .nex, in bytes at most (the rest is candy.dat): the demo's levels are
 # those that fit, and GetIt downloads about 1.7MB (the .nex is this, plus about 270K of code)
-option('demo_limit', type : 'integer', value : 1400000)
+option('demo_limit', type : 'integer', value : 1405000)
 # Where the demo downloads candy.dat from (plain http: lib/zxnet; the server must answer a Range
 # request with 206): host, port and path.  For a test against JNext (--esp --esp-allow HOST),
 # the machine's LAN address and a tools/net_test/range_server.py.
