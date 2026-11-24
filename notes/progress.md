@@ -1897,3 +1897,17 @@ and quantised with sdcc's 16-bit divisions (`* 255 / 7`, `/ 255`) and multiplies
   qr_asset`.  Checked: JNext's screenshot decodes (OpenCV's QRCodeDetector) to the URL, also
   scaled to 320x256 and blurred.  Not tried with a phone on a television.
 
+
+### Resuming a failed download
+
+* A failed download left a short candy.dat that the next try truncated.  Now `candy.prt` (one byte)
+  says P while a download is under way and D when it is whole; a try continues from candy.dat's size
+  (F_FSTAT, F_SEEK, opened without truncating) only if the marker says P and the file is short.  Any
+  other candy.dat (another version's, whole, no marker) is made new: a stale file cannot be spliced
+  with the server's tail.  (Rename and unlink are not in JNext's esxDOS, so a temp file renamed at the end was not used.)
+* The library rejects a chunk whose total differs from the first's (`job.total` is preset to the size
+  the build expects): the user's "THE SERVER HAS ANOTHER FILE" at 90% was the site's candy.dat
+  (4,171,857) being older than the build's (4,628,783: the font and QR assets) - true, not a fault.
+  The message now says both numbers.
+* Checked in JNext against the LAN server: 1,000,000 bytes and P -> "CONTINUING", 33% a moment later,
+  the whole file's SHA-1 equal to the original's, marker D.

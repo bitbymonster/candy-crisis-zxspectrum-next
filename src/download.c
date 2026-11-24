@@ -42,7 +42,10 @@ extern uint8_t g_pack_h1; /* (pack_next.c: candy.dat's handle, 0 if it is not op
 /* ---- the card: esxDOS through pack_call (the ROM in; their code and data in 0x4000-0xffff) ---- */
 
 static const char s_name[] = "candy.dat";
-static uint8_t s_h;
+static const char s_mark[] = "candy.prt"; /* (P while a download is under way, D when it is whole: only then is a short candy.dat continued) */
+static const char *s_np;
+static uint8_t s_h, s_mode;
+static uint8_t s_stat[11]; /* (F_FSTAT: '*', 0x81, attributes, time, date, size at +7) */
 static const uint8_t *s_ptr;
 static uint16_t s_n, s_wrote;
 
@@ -50,9 +53,10 @@ static void s_do_open(void) __naked
 {
     __asm
         push ix
-        ld ix, _s_name
+        ld ix, (_s_np)
+        ld a, (_s_mode)     ; (write, with create or create and truncate)
+        ld b, a
         ld a, 0x2a          ; the default drive
-        ld b, 0x0e          ; write, create, truncate
         rst 8
         .db 0x9a            ; F_OPEN
         jr nc, open_ok
@@ -82,6 +86,55 @@ static void s_do_write(void) __naked
     __endasm;
 }
 
+/* F_READ of one byte into s_stat[0] */
+static void s_do_read1(void) __naked
+{
+    __asm
+        push ix
+        ld a, (_s_h)
+        ld ix, _s_stat
+        ld bc, 1
+        rst 8
+        .db 0x9d            ; F_READ
+        pop ix
+        ret
+    __endasm;
+}
+
+/* F_FSTAT of s_h into s_stat; F_SEEK of s_h to the size in s_stat (from the start) */
+static void s_do_fstat(void) __naked
+{
+    __asm
+        push ix
+        ld a, (_s_h)
+        ld ix, _s_stat
+        rst 8
+        .db 0xa1            ; F_FSTAT
+        jr nc, fstat_ok
+        ld hl, 0
+        ld (_s_stat + 7), hl
+        ld (_s_stat + 9), hl
+    fstat_ok:
+        pop ix
+        ret
+    __endasm;
+}
+
+static void s_do_seek(void) __naked
+{
+    __asm
+        push ix
+        ld de, (_s_stat + 7)
+        ld bc, (_s_stat + 9)
+        ld ix, 0            ; (IXL: from the start)
+        ld a, (_s_h)
+        rst 8
+        .db 0x9f            ; F_SEEK
+        pop ix
+        ret
+    __endasm;
+}
+
 static void s_do_close(void) __naked
 {
     __asm
@@ -92,6 +145,35 @@ static void s_do_close(void) __naked
         pop ix
         ret
     __endasm;
+}
+
+static uint8_t s_mark_get(void)
+{
+    s_np = s_mark;
+    s_mode = 0x01; /* read, the file must be there */
+    pack_call(s_do_open);
+    s_stat[0] = 0;
+    if (s_h) {
+        pack_call(s_do_read1);
+        pack_call(s_do_close);
+        s_h = 0;
+    }
+    return s_stat[0] == 'P';
+}
+
+static void s_mark_set(uint8_t c)
+{
+    s_np = s_mark;
+    s_mode = 0x0e;
+    pack_call(s_do_open);
+    if (s_h) {
+        s_stat[0] = c;
+        s_ptr = s_stat;
+        s_n = 1;
+        pack_call(s_do_write);
+        pack_call(s_do_close);
+        s_h = 0;
+    }
 }
 
 /* ---- the screen ---- */
@@ -187,7 +269,7 @@ uint8_t download_wifi(void)
 uint8_t download_candy(void)
 {
     zxnet_job job;
-    uint8_t r, ok = 0;
+    uint8_t r, ok = 0, resume;
 
     music_stop();
     video_clear(0, 0, TILEMAP_COLS, TILEMAP_ROWS);
@@ -203,18 +285,35 @@ uint8_t download_candy(void)
         s_fail("THE WIFI IS NOT SET UP", "USE THE WIFI SETUP IN NEXTZXOS");
         goto out;
     }
-    /* candy.dat as it is now (a short or other one) closed, and made new */
+    /* candy.dat as it is now closed; the part of an earlier try (candy.prt says P) is continued,
+     * anything else (another version's, or whole) made new */
+    resume = !g_pack_full && s_mark_get();
     if (g_pack_h1) {
         s_h = g_pack_h1;
         pack_call(s_do_close);
         g_pack_h1 = 0;
     }
+    s_mark_set('P');
+    s_np = s_name;
+    s_mode = 0x0a; /* write, open or create */
     pack_call(s_do_open);
+    if (s_h) {
+        memset(s_stat, 0, sizeof(s_stat));
+        pack_call(s_do_fstat);
+        if (!resume || *(uint32_t *)(s_stat + 7) >= TOTAL) {
+            pack_call(s_do_close);
+            s_h = 0;
+            s_mode = 0x0e; /* write, create, truncate */
+            pack_call(s_do_open);
+            memset(s_stat, 0, sizeof(s_stat));
+        } else
+            pack_call(s_do_seek);
+    }
     if (!s_h) {
         s_fail("CANNOT WRITE CANDY.DAT", "IS THE CARD FULL OR LOCKED");
         goto out;
     }
-    s_say(R_STATUS, "FETCHING CANDY.DAT", 0);
+    s_say(R_STATUS, *(uint32_t *)(s_stat + 7) ? "CONTINUING CANDY.DAT" : "FETCHING CANDY.DAT", 0);
     s_last_percent = 0xffff;
     memset(&job, 0, sizeof(job));
     job.host = DOWNLOAD_HOST;
@@ -224,6 +323,8 @@ uint8_t download_candy(void)
     job.bufsize = BUF_SIZE;
     job.write = s_write;
     job.progress = s_progress;
+    job.start = *(uint32_t *)(s_stat + 7);
+    job.total = TOTAL; /* (the size it must be: a chunk saying another is retried) */
     r = zxnet_download(&job);
     pack_call(s_do_close);
     s_h = 0;
@@ -240,6 +341,7 @@ uint8_t download_candy(void)
         s_fail("CANDY.DAT IS NOT THIS VERSION", "");
         goto out;
     }
+    s_mark_set('D');
     s_say(R_STATUS, "DONE", 1);
     s_say(R_PERCENT, "THE WHOLE GAME IS HERE", 0);
     ok = 1;

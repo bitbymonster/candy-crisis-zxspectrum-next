@@ -438,8 +438,17 @@ uint16_t zxnet_fetch(const char *host, uint16_t port, const char *path, uint32_t
         s_why = why;
         return 0;
     }
-    if (total)
+    if (total) {
+        if (*total && *total != tot) { /* (a digit lost on the serial line, or another file) */
+            char *p = put_s(why, "total ");
+            p = put_u(p, *total);
+            p = put_s(p, " not ");
+            *put_u(p, tot) = 0;
+            s_why = why;
+            return 0;
+        }
         *total = tot;
+    }
     /* the connection closes (the module says CLOSED, in what was read); if it did not, close it */
     if (got < 8 || memcmp(buf + got - 6, "CLOSED", 6))
         at("AT+CIPCLOSE", 100);
