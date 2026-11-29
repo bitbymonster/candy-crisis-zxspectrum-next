@@ -340,7 +340,14 @@ uint16_t zxnet_fetch(const char *host, uint16_t port, const char *path, uint32_t
     }
     f0 = FRAMES;
     if (at(line, 500) != 1) {
-        s_why = "connect";
+        char *p = put_s(why, "connect: "); /* (what the module said: DNS Fail, ERROR, nothing...) */
+        for (i = 0; line[i] && p < why + 30; i++)
+            if (line[i] >= ' ')
+                *p++ = line[i];
+            else if (p[-1] != ' ')
+                *p++ = ' ';
+        *p = 0;
+        s_why = why;
         return 0;
     }
     {
