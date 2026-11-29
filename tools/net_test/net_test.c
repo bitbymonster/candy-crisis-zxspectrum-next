@@ -1,4 +1,5 @@
-/* A test program for lib/zxnet: download one file over HTTP through the Next's ESP-01 module and
+/* MIT licence (tools/net_test/LICENSE).
+ * A test program for lib/zxnet: download one file over HTTP through the Next's ESP-01 module and
  * write it to the SD card (notes/design.md "Demo").  A small .nex, for JNext (--esp) and hardware.
  *
  * Settings: tools/net_test/build.sh OUT.nex HOST PORT PATH FILE [CHUNK].

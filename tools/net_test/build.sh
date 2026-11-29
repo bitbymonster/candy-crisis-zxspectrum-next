@@ -1,4 +1,5 @@
 #!/bin/sh
+# MIT licence (tools/net_test/LICENSE).
 # Build the download prototype: tools/net_test/build.sh OUT.nex HOST PORT PATH FILE [CHUNK]   (environment: NT_NOFAST=1 stay at the module's baud, NT_QUIET=1 no progress lines, NT_START=N begin at byte N, NT_BAUD=N only this baud)
 #   e.g. build.sh /tmp/nt.nex 192.168.1.77 8080 /candy.dat candy.dat
 # FILE is what is written on the SD card, in the folder the .nex is run from.

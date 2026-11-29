@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# MIT licence (tools/net_test/LICENSE).
 """A plain-HTTP server for tools/net_test: one file, with Range (206) as GitHub Pages, itch.io's CDN
 and S3 give it.  Loopback is refused by JNext's ESP, so give the machine's LAN address.
 Usage: range_server.py FILE [PORT] [--slow]   (serves FILE as /<its name> on 0.0.0.0:PORT, 8080)"""

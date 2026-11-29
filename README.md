@@ -17,6 +17,9 @@ computer opponents and the music are kept.  `notes/design.md` has the plan.
   This port works from Iliyas Jorio's source port
   (<https://github.com/jorio/CandyCrisis>, also GPLv2), and is itself released under the
   GNU GPL version 2: see `LICENSE`.
+* The exceptions are `lib/zxnet` (the WiFi download library) and `tools/net_test` (its test
+  client and server), written for this port without any of the game's code and released under the
+  MIT licence: see the `LICENSE` in each folder, so they can be copied into other projects.
 * The artwork and music are copyright their respective owners, and are **not** in this
   repository.  They are converted at build time from a Candy Crisis checkout's
   `CandyCrisisResources/` directory (below).
