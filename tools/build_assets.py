@@ -738,8 +738,8 @@ def extras_asset(res):
     drgb = half(dimg * dmask[..., None]) / np.maximum(dcov, 1e-6)[..., None]
     digits = [(drgb[:, i * 8:i * 8 + 8], dcov[:, i * 8:i * 8 + 8] >= 0.5) for i in range(DIGITS)]
     digits += extra_glyphs(digits[7])  # (after the font's: menu.c s_text finds them by EXTRA_CHARS)
-    # the score's label, "Score" (the font's '!' and '"', 32 x 32 here), 32 x 16: four more
-    # 8 x 16 glyphs after the extras (draw.c s_put), twice the font's own width (24 was too narrow for the E)
+    # the score's label, "Score" (the font's '!' and '"', 32 x 32 here), 32 x 16 (four 8 x 16 glyphs after the extras, draw.c s_put) for a score of up to 8 digits, 24 x 16
+    # (three more: the E is lost) up to 9, the font's own 16 x 16 above
     lab_rgb = np.concatenate([dimg[:, i * 16:i * 16 + 16] * dmask[:, i * 16:i * 16 + 16, None]
                                                            for i in (37, 38)], axis=1)
     lab_cov = np.concatenate([dmask[:, i * 16:i * 16 + 16] for i in (37, 38)], axis=1)
@@ -748,13 +748,15 @@ def extras_asset(res):
     y0, y1, x0, x1 = ys.min(), ys.max() + 1, xs.min(), xs.max() + 1
     lab_rgb, lab_cov = lab_rgb[y0:y1, x0:x1], lab_cov[y0:y1, x0:x1]
 
-    def box(a):  # (area average to 32 x 16)
-        return np.stack([np.asarray(Image.fromarray(a[..., c].astype(np.float32), "F").resize((32, 16), Image.BOX))
-                         for c in range(a.shape[2])], axis=2)
+    def label(w):  # (area average to w x 16: w / 8 glyphs)
+        def box(a):
+            return np.stack([np.asarray(Image.fromarray(a[..., c].astype(np.float32), "F").resize((w, 16), Image.BOX))
+                             for c in range(a.shape[2])], axis=2)
+        cov = box(lab_cov[..., None])[..., 0]
+        lrgb = box(lab_rgb) / np.maximum(cov, 1e-6)[..., None]
+        return [(lrgb[:, i * 8:i * 8 + 8], cov[:, i * 8:i * 8 + 8] >= 0.4) for i in range(w // 8)]
 
-    cov = box(lab_cov[..., None])[..., 0]
-    lrgb = box(lab_rgb) / np.maximum(cov, 1e-6)[..., None]
-    digits += [(lrgb[:, i * 8:i * 8 + 8], cov[:, i * 8:i * 8 + 8] >= 0.4) for i in range(4)]
+    digits += label(32) + label(24)  # (the 2-tile label is the font's own '!' '"')
     dq, d_pal = quantised(digits)
     return gq, tq, bq, gb_pal, dq, d_pal, w_pal
 
@@ -1321,8 +1323,8 @@ def main():
     defs += [f"#define TILES_SIZE {len(tiles)}", f"#define SPRITES_SIZE {len(sprites)}",
              f"#define TILE_GRAY (TILE_BLOB + {BLOB_FRAMES * 4})",
              f"#define TILE_DIGIT (TILE_GRAY + {GRAY_FRAMES * 4})",
-             f"#define TILES_COUNT (TILE_DIGIT + {(DIGITS + len(EXTRA_CHARS) + 4) * 2})",
-             f"#define FONT_SCORE {DIGITS + len(EXTRA_CHARS)} /* (the score's label: 4 glyphs after the extras) */",
+             f"#define TILES_COUNT (TILE_DIGIT + {(DIGITS + len(EXTRA_CHARS) + 7) * 2})",
+             f"#define FONT_SCORE {DIGITS + len(EXTRA_CHARS)} /* (the score's label: the 4-glyph label, then the 3-glyph one, after the extras) */",
              f'#define EXTRA_CHARS "{EXTRA_CHARS}"',
              "#define SPR_BLOB 0", f"#define SPR_GRAY {BLOB_FRAMES}", f"#define SPR_BOMB_TOP {BLOB_FRAMES + GRAY_FRAMES}",
              f"#define SPR_BOMB_BOTTOM {BLOB_FRAMES + GRAY_FRAMES + BOMB_FRAMES}",

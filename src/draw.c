@@ -453,7 +453,7 @@ static void s_put( uint8_t panel, uint8_t col, uint8_t row, uint8_t c, char ch )
 	if( ch != ' ' )
 	{
 		/* (the font's index: the label's 4 glyphs, the digits, the letters A-Z first) */
-		t = ch < 5 ? FONT_SCORE + ch - 1 : ch >= 'A' ? ch - 'A' : DIGIT_0 + ch - '0';
+		t = ch < 8 ? FONT_SCORE + ch - 1 : ch < 10 ? ch + 29 : /* ('!' '"': 37, 38) */ ch >= 'A' ? ch - 'A' : DIGIT_0 + ch - '0';
 		t = TILE_DIGIT + t * 2;
 		pal = PAL_DIGITS;
 	}
@@ -461,16 +461,19 @@ static void s_put( uint8_t panel, uint8_t col, uint8_t row, uint8_t c, char ch )
 	video_tile( col, row + 1, t + ( pal ? 1 : 0 ), pal );
 }
 
-/* The score: its label's four glyphs (codes 1-4, FONT_SCORE on in the font: build_assets.py), then
- * eight digits.  The stage: "STAGE" in the font, then the number right aligned. */
+/* The score: its label, the widest the digits leave room for: 4 glyphs (codes 1-4, FONT_SCORE on in the
+ * font: build_assets.py) before 8 digits, 3 (codes 5-7) before 9, the font's own 2 (8-9) before 10.  The stage: "STAGE" in the font, then the number right aligned. */
 static void s_panel( uint8_t panel, int16_t x, int16_t y, long n )
 {
 	uint8_t col = (uint8_t)( x >> 3 ), row = (uint8_t)( ( y - TILE_Y0 ) >> 3 ), c, k, d, on = 0;
 	static const char stage[] = "STAGE";
 	if( panel < 2 )
 	{
-		for( c=0; c<4; c++ )
-			s_put( panel, col, row, c, c + 1 );
+		bcd_u32( n < 0 ? 0 : (uint32_t)n ); /* (a score is never below 0) */
+		/* (g_bcd[4]: the digits 9 and 10) */
+		d = g_bcd[4] > 15 ? 2 : g_bcd[4] ? 3 : 4;
+		for( c=0; c<d; c++ )
+			s_put( panel, col, row, c, ( d == 4 ? 1 : d == 3 ? 5 : 8 ) + c );
 	}
 	else
 	{
@@ -478,7 +481,8 @@ static void s_panel( uint8_t panel, int16_t x, int16_t y, long n )
 			s_put( panel, col, row, c, stage[c] );
 		c = 5;
 	}
-	bcd_u32( n < 0 ? 0 : (uint32_t)n ); /* (a score is never below 0) */
+	if( panel == 2 )
+		bcd_u32( n );
 	for( ; c<12; c++ )
 	{
 		k = 11 - c; /* (the digit: 0 the units) */
