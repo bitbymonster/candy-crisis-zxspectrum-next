@@ -102,6 +102,7 @@ music.
   monitor tiles.  Not yet: the hint glow, shadows, the bomb's blast, the floating chain scores,
   the opponent, the texts of a round won.
 * The panels' labels: the score's "Score" is the original's picture (its '!' and '"') cut to its ink and scaled to 32x16, four more font glyphs after the extras (`FONT_SCORE`), so a score of up to 8 digits; a 9-digit one gets a 3-glyph label (24x16, the E is lost) and a 10-digit one the font's own 2 (`s_panel`); the stage says "STAGE" in the font's letters.  (At 24 wide the E was lost.)  Checked: `screen_check.py` 0 (level 3, solitaire, two players).
+* The font's 8: halved, its holes were 2 rows with a 2-row waist and read as a 0; `extras_asset` makes them 3 rows and the waist 1.
 * Assets: the grays (made opaque from their alpha), the bombs, the original's digits at 8x16;
   16 palettes (the 7 colours, 7 charred, grays and bombs, digits) for the tiles and the sprites
   alike; 68 sprite patterns.  The screens are cached by their pictures' digest (a build ~5s).

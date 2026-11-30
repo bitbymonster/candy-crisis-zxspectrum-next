@@ -737,6 +737,12 @@ def extras_asset(res):
     dcov = half(dmask)
     drgb = half(dimg * dmask[..., None]) / np.maximum(dcov, 1e-6)[..., None]
     digits = [(drgb[:, i * 8:i * 8 + 8], dcov[:, i * 8:i * 8 + 8] >= 0.5) for i in range(DIGITS)]
+    # the 8's holes are 2 rows each at half size, with a waist of 2 rows between, and read as the
+    # 0's one hole: make the holes 3 rows each, the waist 1 (rows 4-6 and 8-10, the waist 7)
+    rgb8 = digits[8 + 27][0].copy()
+    for y in (4, 8):
+        rgb8[y, 3:5] = rgb8[5, 3:5]
+    digits[8 + 27] = (rgb8, digits[8 + 27][1])
     digits += extra_glyphs(digits[7])  # (after the font's: menu.c s_text finds them by EXTRA_CHARS)
     # the score's label, "Score" (the font's '!' and '"', 32 x 32 here), 32 x 16 (four 8 x 16 glyphs after the extras, draw.c s_put) for a score of up to 8 digits, 24 x 16
     # (three more: the E is lost) up to 9, the font's own 16 x 16 above
