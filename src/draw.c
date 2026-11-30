@@ -421,23 +421,6 @@ void DrawSprites( void )
 
 /* ---- the digits: the score, the stage ---- */
 
-/* Character c of the original's digits (score.c characterList) at tile column col, row row
- * (and the row below) */
-static void s_char( uint8_t col, uint8_t row, char c )
-{
-	uint8_t i;
-	for( i=0; characterList[i] && characterList[i] != c; i++ )
-		;
-	if( characterList[i] != c )
-	{
-		video_tile( col, row, TILE_BLANK, 0 );
-		video_tile( col, row + 1, TILE_BLANK, 0 );
-		return;
-	}
-	video_tile( col, row, TILE_DIGIT + i * 2, PAL_DIGITS );
-	video_tile( col, row + 1, TILE_DIGIT + i * 2 + 1, PAL_DIGITS );
-}
-
 /* n (0 to 4294967295) as ten BCD digits, two a byte, the lowest first: g_bcd (on the Next in
  * asm, src/game/bcd_asm.asm: a shift and a DAA a bit, not ten divisions by 10 of a 32-bit
  * number) */
@@ -461,33 +444,42 @@ static char s_shown[3][12];
 
 static void s_put( uint8_t panel, uint8_t col, uint8_t row, uint8_t c, char ch )
 {
+	uint16_t t = TILE_BLANK;
+	uint8_t pal = 0;
 	if( s_shown[panel][c] == ch )
 		return;
 	s_shown[panel][c] = ch;
 	col += c;
-	if( ch >= '0' && ch <= '9' )
+	if( ch != ' ' )
 	{
-		uint16_t t = TILE_DIGIT + ( DIGIT_0 + ch - '0' ) * 2;
-		video_tile( col, row, t, PAL_DIGITS );
-		video_tile( col, row + 1, t + 1, PAL_DIGITS );
+		/* (the font's index: the label's 4 glyphs, the digits, the letters A-Z first) */
+		t = ch < 5 ? FONT_SCORE + ch - 1 : ch >= 'A' ? ch - 'A' : DIGIT_0 + ch - '0';
+		t = TILE_DIGIT + t * 2;
+		pal = PAL_DIGITS;
 	}
-	else if( ch == ' ' )
-	{
-		video_tile( col, row, TILE_BLANK, 0 );
-		video_tile( col, row + 1, TILE_BLANK, 0 );
-	}
-	else
-		s_char( col, row, ch );
+	video_tile( col, row, t, pal );
+	video_tile( col, row + 1, t + ( pal ? 1 : 0 ), pal );
 }
 
-/* A label (two characters) at the left of a 12-tile panel, and n right aligned */
-static void s_panel( uint8_t panel, int16_t x, int16_t y, char label, long n )
+/* The score: its label's four glyphs (codes 1-4, FONT_SCORE on in the font: build_assets.py), then
+ * eight digits.  The stage: "STAGE" in the font, then the number right aligned. */
+static void s_panel( uint8_t panel, int16_t x, int16_t y, long n )
 {
 	uint8_t col = (uint8_t)( x >> 3 ), row = (uint8_t)( ( y - TILE_Y0 ) >> 3 ), c, k, d, on = 0;
-	s_put( panel, col, row, 0, label );
-	s_put( panel, col, row, 1, label + 1 );
+	static const char stage[] = "STAGE";
+	if( panel < 2 )
+	{
+		for( c=0; c<4; c++ )
+			s_put( panel, col, row, c, c + 1 );
+	}
+	else
+	{
+		for( c=0; c<5; c++ )
+			s_put( panel, col, row, c, stage[c] );
+		c = 5;
+	}
 	bcd_u32( n < 0 ? 0 : (uint32_t)n ); /* (a score is never below 0) */
-	for( c=2; c<12; c++ )
+	for( ; c<12; c++ )
 	{
 		k = 11 - c; /* (the digit: 0 the units) */
 		d = ( k & 1 ) ? g_bcd[k >> 1] >> 4 : g_bcd[k >> 1] & 15;
@@ -498,12 +490,12 @@ static void s_panel( uint8_t panel, int16_t x, int16_t y, char label, long n )
 
 void DrawScore( int player, long value )
 {
-	s_panel( (uint8_t)player, g_lay.score_x[player], g_lay.score_y[player], kCharacterScore, value );
+	s_panel( (uint8_t)player, g_lay.score_x[player], g_lay.score_y[player], value );
 }
 
 void DrawStageNumber( int level )
 {
-	s_panel( 2, g_lay.stage_x, STAGE_Y, kCharacterStage, level );
+	s_panel( 2, g_lay.stage_x, STAGE_Y, level );
 }
 
 /* ---- the gray monitor ---- */

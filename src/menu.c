@@ -227,7 +227,7 @@ static uint8_t s_frame(void)
  * for each control and the joysticks, a column for each player; the refresh rate (the Next's,
  * config.h g_force_hz: unchanged or 60Hz); then done (no "defaults": the rows within the 16 lines
  * from the foot that a television may not show; a key is set again as easily).  The text
- * in the score's font (score.c characterList, as tiles: draw.c s_char), the chosen in yellow
+ * in the score's font (score.c characterList, as tiles: draw.c s_put), the chosen in yellow
  * (the tilemap's palette 7, the charred blobs' once: no longer used) ---- */
 
 #define PAL_CHOSEN 7
