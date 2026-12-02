@@ -43,7 +43,7 @@ computer opponents and the music are kept.  `notes/design.md` has the plan.
 * meson + ninja, SDL3 (the host build)
 * lzsa (<https://github.com/emmanuel-marty/lzsa>) on the PATH, or rockfall's copy
   (`~/Developer/specnext/rockfall/dependencies/lzsa/lzsa`), for the compressed pictures
-* z88dk 2.4 at `/Users/ascii/Developer/specnext/z88dk-2.4` (the Next build)
+* z88dk at `/Users/ascii/Developer/specnext/z88dk` (the Next build)
 * JNext, to test the Next build
 
 The game will need a 2MB Next: the largest song alone is over half a megabyte.

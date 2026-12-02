@@ -4,7 +4,7 @@
 #   e.g. build.sh /tmp/nt.nex 192.168.1.77 8080 /candy.dat candy.dat
 # FILE is what is written on the SD card, in the folder the .nex is run from.
 here=$(cd "$(dirname "$0")" && pwd)
-z88dk=${Z88DK:-$here/../../../z88dk-2.4}
+z88dk=${Z88DK:-$here/../../../z88dk}
 out=$1
 tmp=$(mktemp -d)
 cat > "$tmp/nt_config.h" <<EOF

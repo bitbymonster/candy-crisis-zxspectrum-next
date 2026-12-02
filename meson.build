@@ -3,7 +3,7 @@ project('candycrisis', 'c',
   default_options : ['warning_level=3', 'c_std=c11'])
 
 # Paths (as rainbowislands')
-z88dk_path = '/Users/ascii/Developer/specnext/z88dk-2.4'
+z88dk_path = '/Users/ascii/Developer/specnext/z88dk'
 python = find_program(meson.current_source_dir() / '.venv/bin/python', 'python3')
 
 # ----------------------------------------------------------------------------

@@ -29,8 +29,8 @@ export ZCCCFG="$z/lib/config"
 export PATH="$z/bin:/usr/bin:/bin"
 # (the same predefined macros as zcc gives ucpp for +zxn -clib=sdcc_iy, so that the same
 # headers are found; it writes the dependencies to its standard output)
-z88dk-ucpp -MM -MT "$out" -D__ZXNEXT -D__Z80 -D__Z80__ -D__Z80N -D__SDCC_IY -D__Z88DK_NEWLIB \
-    -D__Z88DK -D__SDCC -isystem "$z/include/_DEVELOPMENT/sdcc" "$@" "$src" >"$dep" || exit 1
+z88dk-ucpp -MM -MT "$out" -D__ZXNEXT -D__Z80 -D__Z80__ -D__Z80N -D__SDCC_IX -D__Z88DK_NEWLIB \
+    -D__Z88DK -D__SDCC -isystem "$z/include/_DEVELOPMENT/common" "$@" "$src" >"$dep" || exit 1
 if [ -n "$fast" ]; then
     opt=-O2
 else

@@ -13,7 +13,7 @@ seeds=${2-"1 2 3"}
 monkeys=${3-"1 2"}
 solos=${4-"1"}
 tutorial=${5-"1"}
-z=/Users/ascii/Developer/specnext/z88dk-2.4
+z=/Users/ascii/Developer/specnext/z88dk
 out=$here/gen/z80
 mkdir -p "$out/obj"
 py=$here/.venv/bin/python
