@@ -241,7 +241,8 @@ blobs would also be harder to read, at 12 pixels on a television.
   0x4000-0xbfff and banks.  The biggest part of the integration.
 * **Where the songs live**: in the one `.nex`, after the banks NextZXOS loads.  As in
   rainbowislands, the `.nex` loads itself with a small stub (`nex_link.py`, `nex_stub.asm`,
-  V1.2 header byte 140: the file left open, its handle in C); here the stub keeps the file open
+  V1.2 header byte 140: the file left open, its handle in C; the loading screen is the format's
+  own 256x192 Layer 2 one, which Shelf reads, copied by the stub into the 320x256 screen); here the stub keeps the file open
   instead of closing it, and the game reads a song with esxDOS `F_SEEK`/`F_READ` into its pages
   when a level starts (the same `RST 8` calls rainbowislands' `config.c` makes).  The original
   plays one song per level, so a load between levels is natural.  *To measure*: load time on a

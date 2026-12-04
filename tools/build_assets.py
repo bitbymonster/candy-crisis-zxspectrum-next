@@ -7,8 +7,8 @@ Writes, into the output directory:
                as a file
   assets.h     each asset's offset in the pack, and the screen layout (notes/design.md)
   sfx_data.h   the sound effects for the AY (tools/sfx_ay.py), for src/sfx_engine.c
-  loading.scr  the loading screen for the .nex's own loader (a 512-byte palette, then 320x256
-               pixels by columns)
+  loading.scr  the .nex's loading screen (a 512-byte palette, then 256x192 pixels by rows: the
+               centre of the title picture; tools/nex_link.py)
 
 Assets so far:
   * a level's screen: the backdrop at 320x240 (black bands of 8 lines above and below), with
@@ -1284,7 +1284,8 @@ def loading_screen(res):
     scr = Image.new("RGB", (320, 256))
     scr.paste(scaled(load(res, "PICT_300"), 320, 240), (0, 8))
     idx, pal = quantise(np.asarray(scr))
-    return nine_pairs(pal) + idx.T.copy().tobytes()
+    # The centre 256x192, a row at a time: the .nex format's own Layer 2 loading screen
+    return nine_pairs(pal) + idx[32:224, 32:288].tobytes()
 
 
 def main():

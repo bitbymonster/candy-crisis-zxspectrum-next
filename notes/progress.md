@@ -1916,3 +1916,16 @@ and quantised with sdcc's 16-bit divisions (`* 255 / 7`, `/ 255`) and multiplies
   must be checked for DEMO_LEVELS in assets.h and for candy.dat's SHA-1 against the site's.
 * Checked in JNext against the LAN server: 1,000,000 bytes and P -> "CONTINUING", 33% a moment later,
   the whole file's SHA-1 equal to the original's, marker D.
+
+## 2026-12-04: the loading screen is the .nex format's own
+
+* The `.nex` carries the loading screen as a V1.2 Layer 2 one (header byte 10 = 1: the palette
+  at 512, 256x192 pixels at 1024), so other programs can show it (Shelf reads 256x192, ULA or
+  LoRes screens, not 320x256).  It is the centre of the title picture: 16 pixels of stray blobs
+  are outside it.
+* NextZXOS shows it (16K banks 9-11), then loads the stub, which copies it into the middle of
+  the 320x256 screen at pages 214-223, switches there at line 224, and loads the game.  The
+  fade-in has gone (the picture is already up).  The header's border is now black.
+* Checked in JNext (`--load`): after 8 frames the screen equals the picture's centre in black,
+  0 pixels different, and the game reaches its menu.  Not yet tried: NextZXOS's own loader on a
+  real Next or a booted SD image, and Shelf reading it.

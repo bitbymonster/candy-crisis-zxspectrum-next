@@ -1,17 +1,18 @@
-; The .nex's own loader (tools/nex_link.py builds the file round it).  NextZXOS loads only this
+; The .nex's own loader (tools/nex_link.py builds the file round it).  The file has the loading
+; screen as the NEX format's own (256x192 Layer 2 with its palette, so that other programs can
+; show it), which NextZXOS puts up first, in 16K banks 9-11 (pages 18-23); then it loads this
 ; - 16K bank 87, mapped at 0xc000 as the entry bank - and leaves the file open, its handle in
 ; C.  The file stays open for the game, which reads its data pack from it (src/pack.h): the
 ; handle is left at offset 3 of this bank (page 174, offset 3), beside the pack's offset in the
-; file (offsets 4-7, filled in by tools/nex_link.py).  The rest of the file: the loading screen's palette (512 bytes: RRRGGGBB, then the lowest
-; blue bit) and its pixels (320x256, by columns: 81920 bytes), then the game's 16K banks, in
-; the order of the table below.  The picture goes into the game's text layer (16K banks
-; 107-111, pages 214-223) and is shown at once; each bank is read through MMU4-5 (0x8000, out
-; of the way of the ROM's interrupt, which uses bank 5 at 0x4000); then
-; the memory map put back as NextZXOS leaves it for a .nex, and the game started from a few
-; bytes in bank 5 - this page is bank 0's.  The picture fades in (8 steps of 2 frames) before the
-; game loads behind it.  On a read error: a red border, and a stop.
-; (From rainbowislands' tools/nex_stub.asm; there the file is closed and the picture is in
-; banks 107-111.)
+; file (offsets 4-7, filled in by tools/nex_link.py).  The rest of the file: the game's 16K
+; banks, in the order of the table below.
+; The picture is copied into the middle of the game's text layer's screen (320x256, by columns:
+; 16K banks 107-111, pages 214-223), black round it, and shown there with its palette as Layer
+; 2's second (where the game's video_init expects it); each bank is then read through MMU4-5
+; (0x8000, out of the way of the ROM's interrupt, which uses bank 5 at 0x4000); then the memory
+; map put back as NextZXOS leaves it for a .nex, and the game started from a few bytes in bank
+; 5 - this page is bank 0's.  On a read error: a red border, and a stop.
+; (From rainbowislands' tools/nex_stub.asm; there the file is closed.)
 
         org 0xc000
 
@@ -28,29 +29,100 @@ count:
         db 0
 banks:
         defs 112
+black:                          ; (offset 125: the picture's black)
+        db 0
+        defs 2
+palette:                        ; (offset 128: the picture's, as NR 0x44 takes it)
+        defs 512
 
 start:
         ld sp, stack_top
         ld a, c
         ld (handle), a
 
-        ld ix, buf              ; the palette (kept, for the fade)
+        nextreg 0x43, 0x50      ; the palette into Layer 2's second, the first still shown
+        nextreg 0x40, 0
+        ld hl, palette
         ld bc, 512
-        call read
-        xor a                   ; black, to start with
-        ld (fade_k), a
-        call fade_set
+pal:
+        ld a, (hl)
+        nextreg 0x44, a
+        inc hl
+        dec bc
+        ld a, b
+        or c
+        jr nz, pal
 
-        ld e, 214               ; the picture, pages 214-223
-pic:
-        call read_bank
+        ld e, 214               ; pages 214-223 black
+clear:
         ld a, e
-        add a, 2
-        ld e, a
+        nextreg 0x54, a
+        ld a, (black)
+        ld hl, 0x8000
+        ld (hl), a
+        push de
+        ld de, 0x8001
+        ld bc, 0x1fff
+        ldir
+        pop de
+        inc e
+        ld a, e
         cp 224
-        jr nz, pic
+        jr nz, clear
 
-        nextreg 0x12, 107       ; Layer 2 there, 320x256 x 8 bits, unscrolled, unclipped
+; The picture's pages (rows, 32 a page) into the screen's (columns, 32 a page), at (32, 32):
+; picture column x goes to page 215 + x / 32
+        ld c, 0                 ; the picture's page, 0-5
+copy_page:
+        ld a, c
+        add a, 18
+        nextreg 0x55, a         ; (at 0xa000)
+        ld b, 0                 ; the 32 columns' group, 0-7
+copy_group:
+        ld a, b
+        add a, 215
+        nextreg 0x54, a         ; (at 0x8000)
+        ld a, c                 ; E: the first row, 32 + 32 C
+        inc a
+        swapnib
+        add a, a
+        ld e, a
+        ld a, b                 ; L: the first column, 32 B
+        swapnib
+        add a, a
+        ld l, a
+        ld d, 0x80
+copy_column:
+        push de
+        push hl
+        ld h, 0xa0
+        ld ixl, 32
+copy_pixel:
+        ld a, (hl)
+        ld (de), a
+        inc h
+        inc e
+        dec ixl
+        jr nz, copy_pixel
+        pop hl
+        pop de
+        inc l
+        inc d
+        ld a, d
+        cp 0xa0
+        jr nz, copy_column
+        inc b
+        ld a, b
+        cp 8
+        jr nz, copy_group
+        inc c
+        ld a, c
+        cp 6
+        jr nz, copy_page
+
+        call wait_frame         ; over to it: Layer 2 there, 320x256 x 8 bits, unscrolled,
+        nextreg 0x43, 0x54      ; unclipped, its second palette
+        nextreg 0x12, 107
         nextreg 0x70, 0x10
         nextreg 0x16, 0
         nextreg 0x71, 0
@@ -64,17 +136,6 @@ pic:
         ld bc, 0x123b
         ld a, 2
         out (c), a
-
-        ld a, 1                 ; faded in: 8 steps, 2 frames each
-fade:
-        ld (fade_k), a
-        call wait_frame
-        call wait_frame
-        call fade_set
-        ld a, (fade_k)
-        inc a
-        cp 9
-        jr nz, fade
 
         ld hl, banks            ; the game
         ld a, (count)
@@ -111,75 +172,7 @@ go_pc:
         jp 0
 go_end:
 
-; The picture's palette (buf) into Layer 2's second palette, in use (as the game's video_init
-; finds the loading screen: its second screen, src/video_load_next.c s_l2), each component
-; scaled by fade_k / 8
-fade_set:
-        nextreg 0x43, 0x54      ; (written with auto-increment)
-        nextreg 0x40, 0
-        ld hl, buf
-        ld b, 0
-fs_entry:
-        push bc
-        ld a, (hl)              ; RRRGGGBB
-        inc hl
-        ld c, a
-        ld a, (hl)              ; the lowest blue bit
-        inc hl
-        and 1
-        ld b, a
-        ld a, c                 ; red: bits 7-5
-        rlca
-        rlca
-        rlca
-        and 7
-        call scale
-        rrca
-        rrca
-        rrca
-        ld (fs_rg), a           ; (bits 7-5)
-        ld a, c                 ; green: bits 4-2
-        rrca
-        rrca
-        and 7
-        call scale
-        add a, a
-        add a, a
-        ld e, a
-        ld a, (fs_rg)
-        or e
-        ld (fs_rg), a
-        ld a, c                 ; blue: bits 1-0, then the 9th bit
-        and 3
-        add a, a
-        or b
-        call scale
-        ld b, a
-        srl a
-        ld e, a
-        ld a, (fs_rg)
-        or e
-        nextreg 0x44, a
-        ld a, b
-        and 1
-        nextreg 0x44, a
-        pop bc
-        djnz fs_entry
-        ret
-
-; A (0-7) x fade_k / 8
-scale:
-        ld d, a
-        ld a, (fade_k)
-        ld e, a
-        mul d, e
-        ld a, e
-        srl a
-        srl a
-        srl a
-        ret
-
-; until the raster is past line 192 (NR 0x1F, the line's low byte; 192 is in the border)
+; until the raster is at line 224 (NR 0x1F, the line's low byte: the first below the 320x256 picture)
 wait_frame:
         ld bc, 0x243b
         ld a, 0x1f
@@ -187,11 +180,11 @@ wait_frame:
         inc b
 wf_to:
         in a, (c)
-        cp 192
+        cp 224
         jr nz, wf_to
 wf_past:
         in a, (c)
-        cp 192
+        cp 224
         jr z, wf_past
         ret
 
@@ -219,11 +212,5 @@ read:
         di
         halt
 
-fade_k:
-        db 0
-fs_rg:
-        db 0
-buf:
-        defs 512
         defs 64
 stack_top:

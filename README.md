@@ -80,9 +80,10 @@ original's samples by `tools/sfx_ay.py`), from level 1 (`notes/progress.md`).
 
 ### The .nex
 
-As rainbowislands' `.nex`, it loads itself: NextZXOS loads a small loader
-(`tools/nex_stub.asm`), which shows the loading screen (the title picture) while it reads the
-game's banks from the file.  Here it then leaves the file open, and the game reads the rest of
+As rainbowislands' `.nex`, it loads itself: NextZXOS shows the loading screen (the
+title picture, the NEX format's own 256×192 Layer 2 screen, so that other programs can show it
+too) and loads a small loader (`tools/nex_stub.asm`), which copies the picture to the game's
+screen and reads the game's banks from the file.  Here it then leaves the file open, and the game reads the rest of
 it, the data pack (pictures, tiles and the songs), as it needs them, with NextZXOS's
 esxDOS calls (`src/pack_next.c`).  Everything is in the one file, which must stay where it was
 loaded from while the game runs.
